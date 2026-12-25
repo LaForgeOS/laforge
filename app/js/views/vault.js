@@ -50,9 +50,10 @@ const VaultView = (() => {
     // Paid models run on the token balance: anyone signed in can switch
     // them on, and each message draws its price (nice-ai checks).
     const signedIn = !!(typeof State !== 'undefined' && State.get('user'));
+    const canBuy = typeof Subscription === 'undefined' || !Subscription.canBuy || Subscription.canBuy();
     const enabled = State.get('enabled_models') || _defaultEnabled();
 
-    _drawn = _planKey();
+    _drawn = _signedIn();
 
     // The menus' kind goes in the page's header row, level with the
     // sidebar's; drawn on its own (a test), it stays in the page. The token
@@ -82,9 +83,9 @@ const VaultView = (() => {
             <!-- Paid: one token balance, cheapest first -->
             <div class="vault-subsection">
               <h4 class="vault-subsection-title" aria-level="2">Uses credit</h4>
-              <p class="vault-subsection-note">${signedIn
-                ? 'Each reply costs the text tokens it really uses, at the rate on its card, from your credit. <a href="#/billing">Add credit on the Credit page</a>.'
-                : 'Each reply costs the text tokens it really uses, at the rate on its card, from your credit. Sign in to add credit and switch these on.'} A long conversation or large files send more tokens, and thinking counts like the reply. The arrow over a reply, or Details on a phone, shows the tokens it used.</p>
+              <p class="vault-subsection-note">Each reply costs the text tokens it really uses, at the rate on its card, from your credit.${signedIn
+                ? (canBuy ? ' <a href="#/billing">Add credit on the Credit page</a>.' : '')
+                : ` Sign in to ${canBuy ? 'add credit and ' : ''}switch these on.`} A long conversation or large files send more tokens, and thinking counts like the reply. The arrow over a reply, or Details on a phone, shows the tokens it used.</p>
               <div class="${_view === 'list' ? 'intg-list-container' : 'mcp-catalog-grid'} vault-model-grid">
                 ${_paidModels().map(m => _renderModelCard(m, enabled, signedIn, _view)).join('')}
               </div>
@@ -679,18 +680,15 @@ const VaultView = (() => {
     return TokenConfig.defaultEnabledModels();
   }
 
-  /* The plan loads after the page can open (a reload on #/models): draw
-     again when it changes what this page showed. */
-  let _el = null, _drawn = '';
+  /* The sign-in is read after the page can open (a reload on #/models), and
+     it opens the paid models: draw again when it changes. */
+  let _el = null, _drawn = null;
   let _view = 'grid'; // grid or list, for this visit to the app
-  function _planKey() {
-    return JSON.stringify([!!(typeof State !== 'undefined' && State.get('user'))]);
-  }
-  function _onPlan() {
+  const _signedIn = () => !!(typeof State !== 'undefined' && State.get('user'));
+  function _onUser() {
     if (!_el || !_el.isConnected || !_el.querySelector('.vault-wrap')) return;
-    if (_planKey() !== _drawn) render(_el);
+    if (_signedIn() !== _drawn) render(_el);
   }
-  if (typeof document !== 'undefined') document.addEventListener('nice:subscription-change', _onPlan);
 
   /* The whole page drawn again for something the user did not just do (a
      list that came in late: a server that never answered gives up fifteen
@@ -737,7 +735,7 @@ const VaultView = (() => {
     });
     _paintCounts(_el, typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null);
   }
-  if (typeof State !== 'undefined' && State.on) State.on('user', _onPlan);
+  if (typeof State !== 'undefined' && State.on) State.on('user', _onUser);
 
   return { title, render, MODEL_CATALOG };
 })();

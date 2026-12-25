@@ -16,8 +16,27 @@ export function upstreamRequest(request) {
   return new Request(target, new Request(request, { redirect: 'manual' }));
 }
 
+// Supabase sends every page its functions make as plain text, so a sign-in to
+// an app that can't go on would show people page code. The *-oauth functions'
+// own pages (fixed words, everything they echo escaped) go on as pages again,
+// with no script, form or frame allowed in them.
+const SIGN_IN = /^\/functions\/v1\/[a-z-]+-oauth\//;
+export const PAGE_POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+export async function asPage(request, response) {
+  const plain = /^text\/plain\b/i.test(response.headers.get('Content-Type') || '');
+  if (request.method !== 'GET' || !plain || !SIGN_IN.test(new URL(request.url).pathname)) return response;
+  const text = await response.text();
+  const headers = new Headers(response.headers);
+  if (/^\s*<!DOCTYPE html>/i.test(text)) {
+    headers.set('Content-Type', 'text/html; charset=utf-8');
+    headers.set('Content-Security-Policy', PAGE_POLICY);
+  }
+  return new Response(text, { status: response.status, headers });
+}
+
 export default {
-  fetch(request) {
-    return fetch(upstreamRequest(request));
+  async fetch(request) {
+    return asPage(request, await fetch(upstreamRequest(request)));
   },
 };

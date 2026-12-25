@@ -331,6 +331,7 @@ const McpBridge = (() => {
 
   let _retry = null;
   let _retryTimer = 0;
+  const FAILED = 'nice:connections-failed'; // the rows could not be read; a further try waits
   // How long to wait before each further try, the last one repeating.
   const RETRY_MS = [5000, 15000, 60000];
   function _dropRetry() {
@@ -360,8 +361,12 @@ const McpBridge = (() => {
       _retry = () => { _dropRetry(); if (wanted()) _loadAccount(id, tries + 1); };
       window.addEventListener('online', _retry);
       _retryTimer = setTimeout(_retry, RETRY_MS[Math.min(tries, RETRY_MS.length - 1)]);
+      document.dispatchEvent(new CustomEvent(FAILED));
     });
   }
+  /** The last try failed and the next one waits; tryAgain makes it now. */
+  const failed = () => !!_retry;
+  const tryAgain = () => { if (_retry) _retry(); };
 
   function _onUser(user) {
     const id = user ? user.id : null;
@@ -380,5 +385,5 @@ const McpBridge = (() => {
     State.on('mcp_connections', _restoreDefs);
   }
 
-  return { loadTools, unloadTools, getToolIds, discoverTools, watchAccount, toolsOn, setEnabledTools, ENABLED_MAX };
+  return { loadTools, unloadTools, getToolIds, discoverTools, watchAccount, failed, tryAgain, FAILED, toolsOn, setEnabledTools, ENABLED_MAX };
 })();

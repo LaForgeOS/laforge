@@ -1,10 +1,12 @@
 /* electron-builder's config for the La Forge desktop app.
 
-   The app's own files go in its asar archive. The web app it serves through
-   nice://app/ (app/, public/ and assets/, app-protocol.js SERVED_DIRS) goes
-   beside it in Resources/web, which main.js reads when packaged, without
+   The app's own files go in its asar archive, and so does the web app it
+   serves through nice://app/ (app/, public/ and assets/, app-protocol.js
+   SERVED_DIRS), under web/, which main.js reads when packaged, without
    tests, bundles or source-only files (as scripts/build-site.js leaves them
-   out of the website).
+   out of the website). Electron checks the archive against the app itself
+   (electronFuses): as loose files, any program on the computer could change
+   a page and have La Forge run it, with its permissions and saved keys.
 
    Without a certificate the Mac app is signed ad hoc ("-"): no Apple
    account, but a whole, valid seal, which Apple silicon needs to run a
@@ -54,7 +56,7 @@ function checkComputerHelper(context) {
 
 // Dotfiles stay out (a local .env), as on the website.
 const WEB_SKIP = ['**/__tests__/**', '**/*.test.js', 'js/nice.bundle.js', 'js/nice.bundle.min.js', 'icons/generate-icons.html', '**/.*', '**/.*/**'];
-const web = (dir) => ({ from: '../' + dir, to: 'web/' + dir, filter: ['**/*', ...WEB_SKIP.map(p => '!' + p)] });
+const web = (dir) => ({ from: path.join('..', dir), to: 'web/' + dir, filter: ['**/*', ...WEB_SKIP.map(p => '!' + p)] });
 
 module.exports = {
   appId: 'com.laforgeos.desktop',
@@ -79,6 +81,7 @@ module.exports = {
     'app-menu.js',
     'smoke.js',
     'icons/**/*',
+    web('app'), web('public'), web('assets'),
   ],
   // node-pty (Code's terminal) is the one native module. It ships built
   // for macOS and Windows and builds itself on Linux, against Node's stable
@@ -90,7 +93,6 @@ module.exports = {
   protocols: [{ name: 'La Forge', schemes: ['laforge'] }],
   npmRebuild: false,
   asarUnpack: ['node_modules/node-pty/**'],
-  extraResources: [web('app'), web('public'), web('assets')],
   // Transformers.js, which voice and dictation hear with, is not in git
   // (scripts/speech-runtime.js says why): fetched and checked before packing,
   // and the build stops if it can't be. Mac and Windows builds also need
@@ -114,10 +116,18 @@ module.exports = {
   // Windows node-pty would fork to list what runs in a terminal it closes;
   // refused that, it leaves it to Windows, which ends them with the terminal.
   // smoke.js checks the built app really refuses.
+  // The last two keep the app's code the code it was built with: Electron
+  // starts it from the archive only, never from a folder put beside it, and
+  // on a Mac and Windows it checks what it reads there against the
+  // archive's fingerprint, kept in the app's signed part.
+  // scripts/sealed-check.js changes a built app and checks that it won't
+  // start.
   electronFuses: testBuild ? undefined : {
     runAsNode: false,
     enableNodeOptionsEnvironmentVariable: false,
     enableNodeCliInspectArguments: false,
+    onlyLoadAppFromAsar: true,
+    enableEmbeddedAsarIntegrityValidation: true,
   },
   mac: {
     category: 'public.app-category.productivity',

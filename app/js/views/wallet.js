@@ -23,17 +23,20 @@ const WalletView = (() => {
   const _usd = (micros) => TokenConfig.formatDollars(micros);
   const _whole = (dollars) => '$' + dollars.toLocaleString('en-US');
 
-  /* ── Wait for State.token_balance to populate ──
+  // Whether the balance is known: null until nice.js has read it, false when
+  // it could not be. Nothing ever bought is known too, and is $0.00.
+  const _known = () => (State.get('token_balance') ? true : State.get('balance_read') ?? null);
+
+  /* ── Wait for the balance ──
      Fetched by nice.js on startup (credit_balances); the first paint waits
-     for it or the balance reads zero. Resolves as soon as it appears, or
-     after 3s. */
+     for it. Resolves as soon as it is read, or after 3s. */
   function _awaitBalance() {
     return new Promise((resolve) => {
       if (typeof State === 'undefined') return resolve();
-      if (State.get('token_balance')) return resolve();
+      if (_known() !== null) return resolve();
       const start = Date.now();
       const iv = setInterval(() => {
-        if (State.get('token_balance') || Date.now() - start > 3000) {
+        if (_known() !== null || Date.now() - start > 3000) {
           clearInterval(iv);
           resolve();
         }
@@ -43,6 +46,8 @@ const WalletView = (() => {
 
   // What's available, in micros (what replies in progress hold left out).
   const _left = () => TokenConfig.availableMicros(State.get('token_balance'));
+  // In words, for every page that shows it.
+  const creditLeft = () => (_known() ? _usd(_left()) : _known() === false ? 'Could not load' : '…');
 
   // The models a person compares prices on: La Forge's own, cheapest first.
   function _priced() {
@@ -104,11 +109,22 @@ const WalletView = (() => {
     return _draw(el);
   }
 
+  // The amount picked before signing in, once.
+  function _picked() {
+    try {
+      const dollars = Number(sessionStorage.getItem('nice-buy'));
+      sessionStorage.removeItem('nice-buy');
+      return TokenConfig.validDollars(dollars) ? dollars : 0;
+    } catch { return 0; }
+  }
+
   async function _draw(el) {
     // Nothing learnt from an earlier render carries over: it may have been
     // another account's, or a balance that has since moved.
-    _personal = null; _low = false; _pace = null; _summary = null;
+    _personal = null; _low = false; _pace = null; _summary = null; _spend = null;
     const seq = ++_renders;
+    // It could not be read before: ask again, and draw what comes.
+    if (_known() === false && typeof NICE !== 'undefined' && NICE.readBalance) NICE.readBalance();
     // Someone signed out has no balance coming: don't hold the page for it.
     if (Utils.hasAuthSession()) { try { await _awaitBalance(); } catch { /* ignore */ } }
     // Left for another page while the balance loaded: this page is gone,
@@ -119,10 +135,11 @@ const WalletView = (() => {
     const user = State.get('user');
     const paywallEnabled = typeof Subscription !== 'undefined' && Subscription.paywallEnabled ? Subscription.paywallEnabled() : true;
     const left = _left();
-    const start = 25;
+    const start = (user && _picked()) || 25;
     const models = _priced();
     const sonnet = models.find(m => m.id === 'claude-4-6-sonnet') ? 'claude-4-6-sonnet' : (models[0] && models[0].id);
     const stops = TokenConfig.BUY_STOPS;
+    const canBuy = typeof Subscription === 'undefined' || !Subscription.canBuy || Subscription.canBuy();
 
     el.innerHTML = `
       <div class="wallet-wrap">
@@ -135,7 +152,7 @@ const WalletView = (() => {
           <div class="wallet-card wallet-balance">
             ${user ? `
             <div class="wallet-balance-top">
-              <div><span class="wallet-label">Your credit</span><span class="wallet-big">${_usd(left)}</span></div>
+              <div><span class="wallet-label">Your credit</span><span class="wallet-big">${creditLeft()}</span></div>
               <div class="wallet-balance-used"><span class="wallet-label">Used in the last 30 days</span><span class="wallet-mid" id="wallet-used">…</span><span class="wallet-label wallet-used-tokens" id="wallet-used-tokens"></span><a class="wallet-label wallet-usage-link" href="#/usage">See usage by model</a></div>
             </div>
             <div class="wallet-meter" aria-hidden="true"><span id="wallet-meter-fill" style="width:${left > 0 ? 100 : 0}%"></span></div>
@@ -145,17 +162,18 @@ const WalletView = (() => {
             <div class="wallet-low" id="wallet-low" hidden>
               <span class="status-dot dot-a" aria-hidden="true"></span>
               <span id="wallet-low-text"></span>
-              <button type="button" class="btn btn-sm btn-primary" data-action="buy-more">Add credit</button>
+              ${canBuy ? '<button type="button" class="btn btn-sm btn-primary" data-action="buy-more">Add credit</button>' : ''}
             </div>
             ` : user === undefined && Utils.hasAuthSession() ? `
             <p class="wallet-empty">Loading…</p>
             ` : `
-            <p class="wallet-signin">The free models need no credit. Sign in to add credit for the others and see your balance here.</p>
+            <p class="wallet-signin">The free models need no credit. Sign in to ${canBuy ? 'add credit for the others and ' : ''}see your balance here.</p>
             <button type="button" class="btn btn-sm btn-primary" data-action="sign-in">Sign in</button>
             `}
           </div>
         </section>
 
+        ${canBuy ? `
         <section class="wallet-section">
           <div class="wallet-card">
             <div class="wallet-card-head"><h3 class="wallet-section-title" aria-level="2">Add credit</h3><span class="wallet-label">Bigger buys come with bonus credit</span></div>
@@ -174,6 +192,7 @@ const WalletView = (() => {
             <button type="button" class="btn btn-primary wallet-buy" id="wallet-buy">Add ${_whole(start)} of credit</button>
           </div>
         </section>
+        ` : ''}
 
         <section class="wallet-section">
           <div class="wallet-card">
@@ -201,6 +220,7 @@ const WalletView = (() => {
                 </div>`;
               }).join('')}
             </div>
+            <p class="wallet-note">Each web search on a paid model adds 1 to 3 cents. A picture is about 8 cents.</p>
           </div>
         </section>
 
@@ -222,9 +242,9 @@ const WalletView = (() => {
     // header in step with the account menu.
     if (typeof State !== 'undefined' && State.on) {
       if (_offBalance) _offBalance();
-      State.on('token_balance', _onBalance);
-      State.on('credit_usage', _onBalance);
-      _offBalance = () => { if (State.off) { State.off('token_balance', _onBalance); State.off('credit_usage', _onBalance); } _offBalance = null; };
+      const moves = ['token_balance', 'balance_read', 'credit_usage'];
+      moves.forEach(k => State.on(k, _onBalance));
+      _offBalance = () => { clearTimeout(_reread); if (State.off) moves.forEach(k => State.off(k, _onBalance)); _offBalance = null; };
     }
     _bindEvents(el);
     _paintBuy(el, start);
@@ -258,7 +278,7 @@ const WalletView = (() => {
   // Top right of the Credit header: the credit left, for anyone signed in.
   function _paintHeadBalance() {
     const big = document.querySelector('.wallet-balance .wallet-big');
-    if (big) big.textContent = _usd(_left());
+    if (big) big.textContent = creditLeft();
     const slot = typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null;
     if (!slot) return;
     if (!State.get('user')) { slot.innerHTML = ''; return; }
@@ -268,7 +288,7 @@ const WalletView = (() => {
     const tokens = more
       ? `<span class="wallet-head-sep" aria-hidden="true">·</span><span class="wallet-head-part" title="At ${Utils.escAttr(more.name)}'s rate"><span class="wallet-head-num">${_esc(TokenConfig.formatTokens(more.n))}</span> tokens</span>`
       : '';
-    slot.innerHTML = `<span class="wallet-head-balance" aria-label="Credit${_low ? ', running low' : ''}">${_low ? '<span class="status-dot dot-a" aria-hidden="true"></span>' : ''}<span class="wallet-head-part"><span class="wallet-head-num">${_esc(_usd(_left()))}</span> credit</span>${tokens}</span>`;
+    slot.innerHTML = `<span class="wallet-head-balance" aria-label="Credit${_low ? ', running low' : ''}">${_low ? '<span class="status-dot dot-a" aria-hidden="true"></span>' : ''}<span class="wallet-head-part"><span class="wallet-head-num">${creditLeft()}</span> credit</span>${tokens}</span>`;
   }
 
   /* ── The slider ────────────────────────────────────────────── */
@@ -401,7 +421,7 @@ const WalletView = (() => {
     return spend;
   }
 
-  async function _loadTransactions(seq = _renders) {
+  async function _loadTransactions(seq = _renders, again = false) {
     const historyEl = document.getElementById('wallet-transactions');
     if (!historyEl) return;
     if (typeof SB === 'undefined' || !SB.client) {
@@ -417,18 +437,32 @@ const WalletView = (() => {
       _paintPace(spend);
     } catch {
       if (seq !== _renders) return;
-      // The headline figure waited on "…" for good.
+      // The headline figure waited on "…" for good. One read before stays.
       const used = document.getElementById('wallet-used');
-      if (used) used.textContent = 'Could not load';
+      if (used && !_spend) used.textContent = 'Could not load';
     }
 
     try {
       const rows = await _historyRows(0, HISTORY_FIRST);
       if (seq !== _renders) return;
+      // Read again with nothing new in it, it stays as it is: more of it may be open.
+      const newest = JSON.stringify(rows[0] || null);
+      if (historyEl.dataset.newest === newest) return;
+      historyEl.dataset.newest = newest;
       historyEl.innerHTML = _renderHistory(rows.slice(0, HISTORY_FIRST));
       if (rows.length > HISTORY_FIRST) _offerMore(historyEl, rows.slice(0, HISTORY_FIRST), seq);
     } catch {
-      historyEl.innerHTML = '<p class="wallet-empty">Could not load your history.</p>';
+      // What was read before stays.
+      if (seq !== _renders || historyEl.dataset.newest) return;
+      historyEl.innerHTML = '<p class="wallet-empty" role="alert">Could not load your history.</p><p class="wallet-note"><button type="button" class="btn btn-sm">Try again</button></p>';
+      const btn = historyEl.querySelector('button');
+      btn.addEventListener('click', () => {
+        historyEl.innerHTML = '<p class="wallet-empty">Loading history…</p>';
+        const used = document.getElementById('wallet-used');
+        if (used && used.textContent === 'Could not load') used.textContent = '…';
+        _loadTransactions(seq, true);
+      });
+      if (again) btn.focus();
     }
   }
 
@@ -499,6 +533,8 @@ const WalletView = (() => {
   let _personal = null; // { perDay, top: [{ id, name, cost }] } once usage loads
   let _low = false;
   let _pace = null;     // { spent, perDay } from the last 30 days, once loaded
+  let _spend = null;    // the charges they come from
+  let _reread = 0;
 
   // Under a week left at this pace, or spent and empty: the card's prompt
   // and the header's dot. Recomputed whenever the balance moves.
@@ -506,7 +542,7 @@ const WalletView = (() => {
     const left = _left();
     const p = _pace;
     const daysLeft = p && p.perDay ? left / p.perDay : Infinity;
-    _low = !!State.get('user') && !!p && p.spent > 0 && daysLeft < LOW_DAYS;
+    _low = !!State.get('user') && !!_known() && !!p && p.spent > 0 && daysLeft < LOW_DAYS;
     const low = document.getElementById('wallet-low');
     if (low) {
       low.hidden = !_low;
@@ -517,15 +553,19 @@ const WalletView = (() => {
     }
   }
 
-  // The balance moved (a reply elsewhere, a purchase landing).
+  // The balance moved (a reply elsewhere, a purchase landing): the card goes
+  // with it, and what was used and bought is read again.
   function _onBalance() {
-    _paintLow();
-    _paintHeadBalance();
-    _paintMoreTokens();
+    if (_spend) _paintPace(_spend);
+    else { _paintLow(); _paintHeadBalance(); _paintMoreTokens(); }
+    if (!_offBalance) return; // the page is only now being drawn
+    clearTimeout(_reread);
+    _reread = setTimeout(() => _loadTransactions(), 500);
   }
 
   function _paintPace(spend) {
-    const left = _left();
+    _spend = spend;
+    const left = _left(), known = _known();
     const spent = spend.reduce((n, r) => n + Math.abs(Number(r.amount_micros) || 0), 0);
     const firstAt = spend.reduce((t, r) => { const at = new Date(r.created_at).getTime(); return Number.isFinite(at) ? Math.min(t, at) : t; }, Date.now());
     const days = Math.min(USAGE_DAYS, Math.max(1, (Date.now() - firstAt) / 86400000));
@@ -544,9 +584,9 @@ const WalletView = (() => {
     const fill = document.getElementById('wallet-meter-fill');
     if (fill) fill.style.width = `${pct}%`;
     const caption = document.getElementById('wallet-meter-caption');
-    if (caption) caption.textContent = spent ? `${pct}% left, after ${_usd(spent)} used in the last 30 days.` : '';
+    if (caption) caption.textContent = known && spent ? `${pct}% left, after ${_usd(spent)} used in the last 30 days.` : '';
     document.querySelectorAll('.wallet-balance-pace[data-pace]').forEach(el => {
-      el.textContent = paceText(left, spent, firstAt);
+      el.textContent = known ? paceText(left, spent, firstAt) : '';
     });
 
     _pace = { spent, perDay };
@@ -657,5 +697,5 @@ const WalletView = (() => {
 
   function destroy() { _renders++; if (_offBalance) _offBalance(); _summary = null; }
 
-  return { title, render, destroy, paceText, tokensLeft: _moreTokens, loadSpend, usageHTML };
+  return { title, render, destroy, paceText, creditLeft, tokensLeft: _moreTokens, loadSpend, usageHTML };
 })();

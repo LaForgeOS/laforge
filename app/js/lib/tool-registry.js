@@ -3,7 +3,7 @@
    Registry of tools that agents can use during execution.
    Each tool has: id, name, description, execute(input), schema.
    Supports name/alias resolution so blueprints can reference tools by
-   human-readable label (e.g. "Web Search" → "web-search").
+   human-readable label (e.g. "Code Generator" → "code-gen").
 ═══════════════════════════════════════════════════════════════════ */
 
 const ToolRegistry = (() => {
@@ -123,9 +123,9 @@ const ToolRegistry = (() => {
       ...(typeof tool.source === 'string' && tool.source ? { source: tool.source } : {}),
       execute:     tool.execute,
     });
-    // Auto-alias on the display name so "Web Search" resolves to "web-search".
+    // Auto-alias on the display name so "Code Generator" resolves to "code-gen".
     // First-registration wins — later tools registering the same display name
-    // (e.g. browser-search also named "Web Search") do not clobber the alias.
+    // do not clobber the alias.
     // Explicit registerAlias() calls always override.
     const nameKey = _normalize(tool.name);
     if (nameKey && !_aliases.has(nameKey)) _aliases.set(nameKey, tool.id);
@@ -157,7 +157,7 @@ const ToolRegistry = (() => {
     const normalized = _normalize(nameOrId);
     const aliasedId = _aliases.get(normalized);
     if (aliasedId) return _tools.get(aliasedId) || null;
-    // 3. Try normalized id match (in case blueprint stores "Web-Search")
+    // 3. Try normalized id match (in case blueprint stores "Code-Gen")
     for (const [id, tool] of _tools) {
       if (_normalize(id) === normalized) return tool;
     }
@@ -240,26 +240,6 @@ const ToolRegistry = (() => {
   }
 
   /* ═══ Built-in Tools ═══ */
-
-  /* ── web-search: a model's own web search through nice-ai (BrowserTools.search) ── */
-  register({
-    id:          'web-search',
-    name:        'Web Search',
-    description: 'Searches the web. Returns what was found and the pages it came from.',
-    schema: {
-      type: 'object',
-      properties: {
-        query: { type: 'string', description: 'The search query' },
-        limit: { type: 'number', description: 'Max number of results (default 5)' },
-      },
-      required: ['query'],
-    },
-    execute: async (input) => {
-      if (typeof BrowserTools === 'undefined' || !BrowserTools.search || !BrowserTools.searchText) throw new Error('Web search is not loaded. Reload the app and try again.');
-      const limit = Math.max(1, Math.min(10, Number(input.limit) || 5));
-      return BrowserTools.searchText(await BrowserTools.search(input.query), limit);
-    },
-  });
 
   /** The words of a nice-ai answer: all the model that asked needs of it. */
   function _replyText(data) {
@@ -627,12 +607,6 @@ const ToolRegistry = (() => {
      Auto-normalized lookup also handles case and spacing variants, but
      explicit aliases cover labels that don't share the tool's display name.
   ═══ */
-  // Web search variants
-  registerAlias('web search',       'web-search');
-  registerAlias('search',           'web-search');
-  registerAlias('google search',    'web-search');
-  registerAlias('google',           'web-search');
-  registerAlias('scraping',         'web-search');
   // Summarize variants
   registerAlias('summary gen',      'summarize');
   registerAlias('summary',          'summarize');

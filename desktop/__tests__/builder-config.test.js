@@ -55,7 +55,7 @@ describe('the desktop build config', () => {
   it('builds an app no other program can run as plain Node or attach a debugger to', () => {
     for (const env of [{}, { CSC_LINK: 'MIIK...base64' }]) {
       const c = load(env);
-      expect(c.electronFuses).toEqual({ runAsNode: false, enableNodeOptionsEnvironmentVariable: false, enableNodeCliInspectArguments: false });
+      expect(c.electronFuses).toMatchObject({ runAsNode: false, enableNodeOptionsEnvironmentVariable: false, enableNodeCliInspectArguments: false });
       expect(c.extraMetadata.testBuild).toBe(false);
     }
   });
@@ -68,11 +68,26 @@ describe('the desktop build config', () => {
     expect(() => load({ LAFORGE_TEST_BUILD: '1', MAC_SIGN_IDENTITY: 'Developer ID Application: Test (ABC123)' })).toThrow(/not signed or released/);
   });
 
+  // As loose files, any program on the computer could change a page, and La
+  // Forge ran it with its permissions and saved keys.
+  it('keeps all of its code in the archive, which Electron checks before it runs any', () => {
+    for (const env of [{}, { CSC_LINK: 'MIIK...base64' }]) {
+      const c = load(env);
+      expect(c.electronFuses).toMatchObject({ onlyLoadAppFromAsar: true, enableEmbeddedAsarIntegrityValidation: true });
+      expect(c.extraResources).toBeUndefined();
+      expect(c.asarUnpack).toEqual(['node_modules/node-pty/**']);
+    }
+    // What stays outside is signed as the app is, and macOS loads no other.
+    const plist = require('fs').readFileSync(require('path').join(__dirname, '..', load().mac.entitlements), 'utf8');
+    expect(plist).not.toContain('<key>com.apple.security.cs.disable-library-validation</key>');
+    expect(require('fs').readFileSync(require('path').join(__dirname, '..', 'main.js'), 'utf8')).toContain("const ROOT = path.join(__dirname, app.isPackaged ? 'web' : '..');");
+  });
+
   it('ships every folder nice://app/ serves, without tests, bundles or dotfiles', () => {
     const { SERVED_DIRS } = require('../app-protocol.js');
-    const c = load();
-    expect(c.extraResources.map(r => r.to)).toEqual(SERVED_DIRS.map(d => 'web/' + d));
-    for (const r of c.extraResources) {
+    const web = load().files.filter(f => typeof f === 'object');
+    expect(web.map(r => r.to)).toEqual(SERVED_DIRS.map(d => 'web/' + d));
+    for (const r of web) {
       expect(r.filter).toEqual(expect.arrayContaining(['!**/__tests__/**', '!js/nice.bundle.js', '!**/.*']));
     }
   });

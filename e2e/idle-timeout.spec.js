@@ -37,7 +37,7 @@ test('the idle sign-out goes by use in any tab', async ({ context }) => {
   await context.clock.fastForward('31:00');
   await expect(warning(a)).toHaveCount(1);
   await expect(warning(b)).toHaveCount(1);
-  await expect(a.getByRole('alertdialog', { name: 'Session Expiring' })).toHaveAccessibleDescription(/5 minutes/);
+  await expect(a.getByRole('alertdialog', { name: 'Session expiring', exact: true })).toHaveAccessibleDescription(/5 minutes/);
   // Its button on a computer, the window itself on a touch screen (Utils.openWindow).
   const mouse = await a.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches);
   await expect(a.locator(mouse ? '#idle-dismiss-btn' : '#idle-warning-modal [role="alertdialog"]')).toBeFocused();

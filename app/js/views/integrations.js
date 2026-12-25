@@ -63,15 +63,25 @@ const IntegrationsView = (() => {
   // can't open a second insert while the first is unconfirmed.
   const _connecting = new Set();
 
+  // Google shows a box for each of its services, and connects only those
+  // ticked. The rest come back as "gmail,drive".
+  const NOTHING_TICKED = 'No box was ticked on Google\'s page. Connect again and tick the ones La Forge may read.';
+  const _unticked = (list) => String(list || '').split(',').map(k => ({ gmail: 'Gmail', calendar: 'Calendar', drive: 'Drive' })[k]).filter(Boolean);
+
   // Back from a provider whose sign-in could not be saved
   // (?google_oauth_error=…). Any link can say so: only its name is used.
   function _sayNotSaved() {
     const [path, query] = window.location.hash.split('?');
-    const key = [...new URLSearchParams(query || '').keys()].find(k => k.endsWith('_error'));
+    const params = new URLSearchParams(query || '');
+    const key = [...params.keys()].find(k => k.endsWith('_error'));
     const service = key && MCP_CATALOG.find(m => key.startsWith(m.id.replace(/-/g, '_') + '_'));
     if (!service) return;
     history.replaceState(null, '', path);
-    if (typeof Notify !== 'undefined') Notify.send({ title: 'Connection failed', message: `Could not finish connecting ${service.name}, please try again.`, type: 'error' });
+    const why = {
+      declined: ['Not connected', `Signing in to ${service.name} didn't finish. Connect it again when you're ready.`],
+      nothing_ticked: ['Not connected', NOTHING_TICKED],
+    }[params.get(key)] || ['Connection failed', `Could not finish connecting ${service.name}, please try again.`];
+    if (typeof Notify !== 'undefined') Notify.send({ title: why[0], message: why[1], type: 'error' });
   }
 
   /* ── OAuth Return Handler ─────────────────────────────────────── */
@@ -103,7 +113,7 @@ const IntegrationsView = (() => {
   };
 
   let _oauthHandled = false;
-  let _returned = ''; // the connector a provider sent the user back from, until the rows are read
+  let _returned = null; // the connector a provider sent the user back from, and what was left out there, until the rows are read
   let _bar = null; // where the toolbar is drawn: the page's header row, or the view
   function _handleOAuthReturn(el) {
     if (_oauthHandled) return;
@@ -115,7 +125,7 @@ const IntegrationsView = (() => {
 
     _oauthHandled = true;
     // Any link can carry it, so it is said once the account's rows have it so.
-    _returned = key.replace('_connected', '').replace(/_/g, '-');
+    _returned = [key.replace('_connected', '').replace(/_/g, '-'), _unticked(params.get('google_missing'))];
     // Clean URL first so a re-render won't see the param a second time.
     const cleanHash = hashParts[0] || '#/connections';
     history.replaceState(null, '', cleanHash);
@@ -125,11 +135,14 @@ const IntegrationsView = (() => {
     if (!_pending()) _loadMcps();
   }
 
-  function _sayConnected(service) {
+  function _sayConnected(service, without) {
     const conn = _matchConnection(service, _conns());
     const toast = OAUTH_RETURN_TOASTS[service.replace(/-/g, '_') + '_connected'];
     if (!toast || !conn || conn.status === 'error' || typeof Notify === 'undefined') return;
-    Notify.send({ title: toast.title, message: toast.message, type: 'system' });
+    const [boxes, them] = without[1] ? ['their boxes were', 'them'] : ['its box was', 'it'];
+    const message = !without.length ? toast.message
+      : `Connected without ${without.join(' and ')}: ${boxes} not ticked. To add ${them}, disconnect Google Workspace and connect it again.`;
+    Notify.send({ title: toast.title, message, type: 'system' });
   }
 
   /* ── Render ───────────────────────────────────────────────────── */
@@ -778,9 +791,9 @@ const IntegrationsView = (() => {
       if (!Array.isArray(rows)) throw new Error('No rows');
       if (!current()) return;
       State.set('mcp_connections', rows);
-      const service = _returned;
-      _returned = '';
-      if (service) _sayConnected(service);
+      const back = _returned;
+      _returned = null;
+      if (back) _sayConnected(...back);
     }).catch(() => {
       if (!current()) return;
       _loadFailed = true;
@@ -1084,21 +1097,23 @@ const IntegrationsView = (() => {
     const say = (title, message, type) => { if (typeof Notify !== 'undefined') Notify.send({ title, message, type }); };
     // The user said no on the provider's page: nothing was saved or held.
     if (declined === true) return say('Not connected', `Signing in to ${name} didn't finish. Connect it again when you're ready.`, 'error');
+    let done = null;
     if (claim && desk) {
       let session = null;
       try { session = await SB.auth.getSession(); } catch (_) { /* treated as signed out */ }
       if (!session?.access_token) return say('Sign in required', `Sign in to La Forge to finish connecting ${name}.`, 'error');
       try {
-        await desk.connectorClaim(service, claim, session.access_token);
+        done = await desk.connectorClaim(service, claim, session.access_token);
       } catch (e) {
         const code = e && e.code;
         if (code === 'EOTHERACCOUNT') return say('Not connected', 'This sign-in was started for a different La Forge account.', 'error');
         if (code === 'EEXPIRED') return say('Not connected', `This sign-in expired. Connect ${name} again.`, 'error');
+        if (code === 'ENOTHING') return say('Not connected', NOTHING_TICKED, 'error');
         return say('Connection failed', `Could not finish connecting ${name}, please try again.`, 'error');
       }
     }
     try { await _loadMcps(); } catch (_) { return; }
-    _sayConnected(String(service));
+    _sayConnected(String(service), _unticked(done && done.missing));
   }
 
   function _initiateGoogleOAuth()     { _initiateOAuthGeneric('Google services', GOOGLE_OAUTH_URL); }

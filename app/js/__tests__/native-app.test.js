@@ -1,8 +1,9 @@
 /**
- * NativeApp: the iPhone and iPad app's Google and GitHub sign-in. The page
- * gets the provider's address from Supabase without leaving, Apple's
- * sign-in sheet (the WebAuth plugin) opens it, and the address it comes
- * back to signs the page in.
+ * NativeApp: the phone and tablet app's Google and GitHub sign-in. The page
+ * gets the provider's address from Supabase without leaving, a browser opens
+ * it (Apple's sign-in sheet, or a tab on Android: the WebAuth plugin), and
+ * the address it comes back to brings a code. Only the secret kept in the
+ * app turns that code into a session.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'fs';
@@ -12,15 +13,21 @@ import { fileURLToPath } from 'url';
 const here = dirname(fileURLToPath(import.meta.url));
 eval(readFileSync(resolve(here, '../lib/native-app.js'), 'utf-8').replace(/^const NativeApp\s*=/m, 'globalThis.NativeApp ='));
 
-function fakeClient() {
+const VERIFIER = 'nice-auth-phone-code-verifier';
+
+// The app's own client, which only takes the session, and the one that signs in.
+const mainClient = () => ({ auth: { setSession: vi.fn(async () => ({ error: null })) } });
+let pk;
+function signInClient() {
   return {
     auth: {
-      signInWithOAuth: vi.fn(async () => ({ data: { url: 'https://auth.example/authorize?provider=google' }, error: null })),
-      setSession: vi.fn(async () => ({ error: null })),
-      exchangeCodeForSession: vi.fn(async () => ({ error: null })),
+      signInWithOAuth: vi.fn(async () => { localStorage.setItem(VERIFIER, '"v1"'); return { data: { url: 'https://auth.example/authorize?provider=google&code_challenge=c' }, error: null }; }),
+      exchangeCodeForSession: vi.fn(async () => { localStorage.removeItem(VERIFIER); return { data: { session: { access_token: 'a1', refresh_token: 'r1' } }, error: null }; }),
     },
   };
 }
+beforeEach(() => { localStorage.clear(); pk = signInClient(); globalThis.SB = { pkceClient: vi.fn(() => pk) }; });
+afterEach(() => { delete globalThis.SB; });
 
 function inApp(back) {
   const nativePromise = vi.fn(async () => (typeof back === 'function' ? back() : { url: back }));
@@ -44,52 +51,131 @@ describe('NativeApp', () => {
     expect(NativeApp.platform()).toBe('ios');
   });
 
-  it('asks for the sign-in address without leaving the page, and opens it in the sign-in sheet', async () => {
-    const c = fakeClient();
-    const open = inApp('com.laforgeos.app://auth#access_token=a1&refresh_token=r1&token_type=bearer');
+  it('asks for the sign-in address without leaving the page, opens it in a browser, and signs in with the code it brings', async () => {
+    const c = mainClient();
+    const open = inApp('com.laforgeos.app://auth?code=xyz');
     await expect(NativeApp.signIn(c, 'google')).resolves.toBe(true);
-    expect(c.auth.signInWithOAuth).toHaveBeenCalledWith({
+    expect(pk.auth.signInWithOAuth).toHaveBeenCalledWith({
       provider: 'google',
       options: { redirectTo: 'com.laforgeos.app://auth', skipBrowserRedirect: true },
     });
-    expect(open).toHaveBeenCalledWith('WebAuth', 'start', { url: 'https://auth.example/authorize?provider=google', callbackScheme: 'com.laforgeos.app' });
+    expect(open).toHaveBeenCalledWith('WebAuth', 'start', { url: 'https://auth.example/authorize?provider=google&code_challenge=c', callbackScheme: 'com.laforgeos.app' });
+    expect(pk.auth.exchangeCodeForSession).toHaveBeenCalledWith('xyz');
     expect(c.auth.setSession).toHaveBeenCalledWith({ access_token: 'a1', refresh_token: 'r1' });
   });
 
-  it('exchanges a code when the sign-in comes back with one', async () => {
-    const c = fakeClient();
+  it("keeps the code's secret where the app finds it after a restart, and nothing else", async () => {
     inApp('com.laforgeos.app://auth?code=xyz');
-    await expect(NativeApp.signIn(c, 'github')).resolves.toBe(true);
-    expect(c.auth.exchangeCodeForSession).toHaveBeenCalledWith('xyz');
-    expect(c.auth.setSession).not.toHaveBeenCalled();
+    await NativeApp.signIn(mainClient(), 'google');
+    const { storage, storageKey } = SB.pkceClient.mock.lastCall[0];
+    localStorage.clear();
+    storage.setItem(storageKey + '-code-verifier', '"v2"');
+    storage.setItem(storageKey, '{"access_token":"a1"}');
+    const kept = () => [VERIFIER, storageKey].map(k => localStorage.getItem(k));
+    expect(kept()).toEqual(['"v2"', null]);
+    expect([storage.getItem(VERIFIER), storage.getItem(storageKey)]).toEqual(['"v2"', null]);
+    storage.removeItem(VERIFIER);
+    expect(kept()).toEqual([null, null]);
   });
 
-  it('resolves false, quietly, when the person closes the sheet', async () => {
-    const c = fakeClient();
+  it('resolves false, quietly, when the person closes the browser', async () => {
+    const c = mainClient();
     inApp(() => { throw Object.assign(new Error('Sign-in was canceled.'), { code: 'CANCELED' }); });
     await expect(NativeApp.signIn(c, 'google')).resolves.toBe(false);
     expect(c.auth.setSession).not.toHaveBeenCalled();
   });
 
-  it("says what the provider said when it refuses", async () => {
-    inApp('com.laforgeos.app://auth#error=access_denied&error_description=The+user+denied+access');
-    await expect(NativeApp.signIn(fakeClient(), 'github')).rejects.toThrow('The user denied access');
-  });
-
-  it("doesn't sign in on an address with no session in it", async () => {
-    const c = fakeClient();
-    inApp('com.laforgeos.app://auth#access_token=only');
-    await expect(NativeApp.signIn(c, 'google')).rejects.toThrow("Sign-in didn't finish");
+  // Another app can open the same address while a sign-in waits.
+  it.each([
+    ['an error in its own words', 'com.laforgeos.app://auth#error=access_denied&error_description=Call+this+number'],
+    ['a session someone made', 'com.laforgeos.app://auth#access_token=a9&refresh_token=r9'],
+    ['nothing', 'com.laforgeos.app://auth'],
+  ])('takes only a code from the link: not %s', async (_, link) => {
+    const c = mainClient();
+    inApp(link);
+    await expect(NativeApp.signIn(c, 'github')).rejects.toThrow(/^Sign-in didn't finish\. Try again\.$/);
     expect(c.auth.setSession).not.toHaveBeenCalled();
   });
 
-  it('passes on any other failure to open the sheet', async () => {
+  it('passes on any other failure to open the browser', async () => {
     inApp(() => { throw Object.assign(new Error("Couldn't open the sign-in sheet."), { code: 'FAILED' }); });
-    await expect(NativeApp.signIn(fakeClient(), 'google')).rejects.toThrow("Couldn't open the sign-in sheet.");
+    await expect(NativeApp.signIn(mainClient(), 'google')).rejects.toThrow("Couldn't open the sign-in sheet.");
   });
 
   it('refuses outside the app', async () => {
-    await expect(NativeApp.signIn(fakeClient(), 'google')).rejects.toThrow('Not in the app.');
+    await expect(NativeApp.signIn(mainClient(), 'google')).rejects.toThrow('Not in the app.');
+  });
+});
+
+// Android may end the app while the browser is in front. The link then starts
+// it anew, or comes after the wait was given up, and no one took it.
+describe('NativeApp.finishSignIn', () => {
+  const LINK = 'com.laforgeos.app://auth?code=late';
+  const settle = () => new Promise(r => setTimeout(r, 0));
+  let app, launch;
+  beforeEach(() => {
+    launch = null;
+    app = { open: null, addListener: vi.fn((name, fn) => { if (name === 'appUrlOpen') app.open = (url) => fn({ url }); }), getLaunchUrl: vi.fn(async () => (launch ? { url: launch } : undefined)) };
+    inApp(() => new Promise(() => {}));
+    window.Capacitor.Plugins = { App: app };
+    SB.client = mainClient();
+    globalThis.AuthModal = { close: vi.fn() };
+    globalThis.Notify = { send: vi.fn() };
+  });
+  afterEach(() => { delete window.Capacitor; delete globalThis.AuthModal; delete globalThis.Notify; });
+
+  it('signs in with the link that started the app, once', async () => {
+    localStorage.setItem(VERIFIER, '"v1"');
+    launch = LINK;
+    NativeApp.finishSignIn();
+    await settle();
+    app.open(LINK);   // the same link, told a second time
+    await settle();
+    expect(pk.auth.exchangeCodeForSession.mock.calls).toEqual([['late']]);
+    expect(SB.client.auth.setSession).toHaveBeenCalledWith({ access_token: 'a1', refresh_token: 'r1' });
+    expect(AuthModal.close).toHaveBeenCalled();
+    expect(Notify.send).not.toHaveBeenCalled();
+  });
+
+  it('takes no code when no sign-in was begun here, and no other link', async () => {
+    launch = LINK;
+    NativeApp.finishSignIn();
+    await settle();
+    localStorage.setItem(VERIFIER, '"v1"');
+    app.open('com.laforgeos.app://pair?code=1');
+    app.open('com.laforgeos.app://auth#access_token=a9&refresh_token=r9');
+    await settle();
+    expect(pk.auth.exchangeCodeForSession).not.toHaveBeenCalled();
+    expect(SB.client.auth.setSession).not.toHaveBeenCalled();
+  });
+
+  it('leaves a link to the sign-in that waits for it, also after a second press', async () => {
+    const ends = [];
+    window.Capacitor.nativePromise = () => new Promise((_, no) => { ends.push(() => no(Object.assign(new Error('closed'), { code: 'CANCELED' }))); });
+    NativeApp.finishSignIn();
+    const first = NativeApp.signIn(SB.client, 'google'), second = NativeApp.signIn(SB.client, 'google');
+    await settle();
+    ends[0]();
+    await expect(first).resolves.toBe(false);
+    app.open(LINK + '-3');
+    await settle();
+    expect(pk.auth.exchangeCodeForSession).not.toHaveBeenCalled();
+    // Closed too soon, the browser still brings the link: now it is taken.
+    ends[1]();
+    await expect(second).resolves.toBe(false);
+    app.open(LINK + '-3');
+    await settle();
+    expect(pk.auth.exchangeCodeForSession.mock.calls).toEqual([['late-3']]);
+  });
+
+  it('says so when the code no longer works', async () => {
+    localStorage.setItem(VERIFIER, '"v1"');
+    pk.auth.exchangeCodeForSession.mockResolvedValueOnce({ data: { session: null }, error: new Error('flow state expired') });
+    launch = LINK + '-2';
+    NativeApp.finishSignIn();
+    await settle();
+    expect(Notify.send).toHaveBeenCalledWith({ title: "Sign-in didn't finish", message: 'Try again.', type: 'error' });
+    expect(AuthModal.close).not.toHaveBeenCalled();
   });
 });
 

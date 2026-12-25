@@ -15,16 +15,9 @@
 ═══════════════════════════════════════════════════════════════════ */
 
 const TokenConfig = (() => {
-  /* One balance: every paid model draws on it. Kept as a map so code that
-     walks pools keeps working. */
+  /* One balance: every paid model draws on it, and a free one on none. */
   const POOLS = {
-    standard: {
-      id: 'standard',
-      label: 'Credit',
-      description: 'Your credit, in dollars. Every paid model draws on it.',
-      monthlyAllowance: 0,
-      requiresAddon: null,
-    },
+    standard: { id: 'standard', label: 'Credit' },
   };
 
   /* ── Models ───────────────────────────────────────────────── */
@@ -64,8 +57,8 @@ const TokenConfig = (() => {
      is charged as output, so a level has no price of its own: higher effort
      costs more by thinking longer. `default` is the level the model runs at
      when none is chosen: its provider's default (null when it doesn't say),
-     or the low nice-ai sends Kimi and Mistral Large 4, which at their own
-     can spend the whole reply thinking.
+     or the low nice-ai sends Kimi, Mistral Large 4 and Grok, which at their
+     own can spend the whole reply, or minutes, thinking.
      Max runs only on a streamed reply (nice-ai runs it as High otherwise). */
   const LMH = ['low', 'medium', 'high'];
   const EFFORT = {
@@ -78,7 +71,7 @@ const TokenConfig = (() => {
     'openai-o3':         { default: null,     levels: LMH },
     'gpt-5-4-pro':       { default: null,     levels: LMH },
     'gemini-2-5-pro':    { default: 'medium', levels: LMH },
-    'grok-4-3':          { default: 'high',   levels: [...LMH, 'max'] },
+    'grok-4-3':          { default: 'low',    levels: [...LMH, 'max'] },
     'gpt-oss-120b':      { default: null,     levels: LMH },
     'deepseek-v4-flash': { default: 'high',   levels: ['low', 'high', 'max'] },
     'kimi-k2-6':         { default: 'low',    levels: ['low', 'high', 'max'] },
@@ -130,12 +123,6 @@ const TokenConfig = (() => {
     return Math.ceil(Math.max(0, input || 0) * r.input + Math.max(0, output || 0) * r.output);
   }
 
-  function modelsInPool(poolId) {
-    return Object.keys(MODELS).filter(k => MODELS[k].pool === poolId);
-  }
-  function monthlyAllowance(poolId) { return POOLS[poolId]?.monthlyAllowance || 0; }
-  function requiredAddon(poolId) { return POOLS[poolId]?.requiresAddon || null; }
-
   /** The effort levels a model offers, lowest first ([] for none); Max only when `streamed`. */
   function effortLevels(modelId, { streamed = false } = {}) {
     const e = EFFORT[modelId];
@@ -148,13 +135,18 @@ const TokenConfig = (() => {
   }
 
   /* ── Estimates ────────────────────────────────────────────── */
-  /* The input a conversation holds, at 4 characters a token, an image at
-     IMAGE_TOKENS and any other attached file at FILE_TOKENS
+  /* The input a conversation holds, at 4 characters a token, and a file at
+     what it holds on that model (FileTokens), or where nothing can be read
+     of it, an image at IMAGE_TOKENS and any other at FILE_TOKENS
      (estimateInputTokens, for the context meter: its system messages left
      out). */
   const CHARS_PER_TOKEN = 4;
   const IMAGE_TOKENS = 1600;
   const FILE_TOKENS = 3000;
+  /* A text's length as the count takes it: a character of Chinese, Japanese
+     or Korean is most of a token by itself, so it counts as three (nice-ai's
+     _shared/blocks.ts counts the same way). */
+  const _charsOf = (text) => text.length + 2 * text.replace(/[^\u2e80-\uffff]+/g, '').length;
   /* What a message costs before it goes (estimateMicros) errs a little high,
      as nice-ai's hold does (_shared/credit.ts creditInputEstimate): it
      counts everything sent, the system prompt and the tools' schemas too,
@@ -172,52 +164,55 @@ const TokenConfig = (() => {
      send with connectors on. 5¢ (Ben, 2026-12-04). */
   const ESTIMATE_LINE_MICROS = 50_000;
 
-  function _partTokens(p) {
-    if (typeof p === 'string') return { chars: p.length, extra: 0 };
+  const _fileTokens = (part, model, flat) => (part && part.url && typeof FileTokens !== 'undefined' && FileTokens.of(part.url, model)) || flat;
+
+  function _partTokens(p, model) {
+    if (typeof p === 'string') return { chars: _charsOf(p), extra: 0 };
     if (!p || typeof p !== 'object') return { chars: 0, extra: 0 };
     const t = p.type;
-    if (t === 'text') return { chars: String(p.text == null ? '' : p.text).length, extra: 0 };
-    if (t === 'image_url' || t === 'image') return { chars: 0, extra: IMAGE_TOKENS };
-    if (t === 'document' || t === 'media' || t === 'file' || t === 'input_audio') return { chars: 0, extra: FILE_TOKENS };
-    if (t === 'tool_use') return { chars: JSON.stringify(p.input || {}).length + String(p.name == null ? '' : p.name).length, extra: 0 };
+    if (t === 'text') return { chars: _charsOf(String(p.text == null ? '' : p.text)), extra: 0 };
+    if (t === 'image_url' || t === 'image') return { chars: 0, extra: _fileTokens(p.image_url, model, IMAGE_TOKENS) };
+    if (t === 'document' || t === 'media' || t === 'file' || t === 'input_audio') return { chars: 0, extra: _fileTokens(p.document || p.media, model, FILE_TOKENS) };
+    if (t === 'tool_use') return { chars: _charsOf(JSON.stringify(p.input || {})) + String(p.name == null ? '' : p.name).length, extra: 0 };
     if (t === 'tool_result') {
       const c = p.content;
-      if (Array.isArray(c)) return c.map(_partTokens).reduce((a, b) => ({ chars: a.chars + b.chars, extra: a.extra + b.extra }), { chars: 0, extra: 0 });
-      return { chars: typeof c === 'string' ? c.length : JSON.stringify(c == null ? '' : c).length, extra: 0 };
+      if (Array.isArray(c)) return c.map(x => _partTokens(x, model)).reduce((a, b) => ({ chars: a.chars + b.chars, extra: a.extra + b.extra }), { chars: 0, extra: 0 });
+      return { chars: _charsOf(typeof c === 'string' ? c : JSON.stringify(c == null ? '' : c)), extra: 0 };
     }
     return { chars: 0, extra: 0 };
   }
 
-  /** The estimated input tokens of a conversation, its system messages left out. */
-  function estimateInputTokens(messages) {
+  /** The estimated input tokens of a conversation on a model, its system messages left out. */
+  function estimateInputTokens(messages, model) {
     if (!Array.isArray(messages)) return 0;
     let chars = 0, extra = 0;
     for (const m of messages) {
       if (!m || typeof m !== 'object' || m.role === 'system') continue;
       const parts = Array.isArray(m.content) ? m.content : [m.content];
-      for (const p of parts) { const t = _partTokens(p); chars += t.chars; extra += t.extra; }
+      for (const p of parts) { const t = _partTokens(p, model); chars += t.chars; extra += t.extra; }
     }
     return Math.ceil(chars / CHARS_PER_TOKEN) + extra;
   }
 
   /** The input a send holds, erring high: every message, system ones too,
-      the tools' schemas, nice-ai's own lines, and INPUT_MARGIN. */
-  function estimateSendTokens(messages, { tools } = {}) {
+      the tools' schemas, nice-ai's own lines, and INPUT_MARGIN. With `fit`,
+      what it takes of a window: a file's count needs no margin there. */
+  function estimateSendTokens(messages, { tools, model, fit } = {}) {
     let chars = SERVER_SYSTEM_CHARS, extra = 0;
     for (const m of Array.isArray(messages) ? messages : []) {
       if (!m || typeof m !== 'object') continue;
       const parts = Array.isArray(m.content) ? m.content : [m.content];
-      for (const p of parts) { const t = _partTokens(p); chars += t.chars; extra += t.extra; }
+      for (const p of parts) { const t = _partTokens(p, model); chars += t.chars; extra += t.extra; }
     }
-    if (Array.isArray(tools) && tools.length) chars += JSON.stringify(tools).length;
-    return Math.ceil((Math.ceil(chars / CHARS_PER_TOKEN) + extra) * INPUT_MARGIN);
+    if (Array.isArray(tools) && tools.length) chars += _charsOf(JSON.stringify(tools));
+    return Math.ceil((Math.ceil(chars / CHARS_PER_TOKEN) + (fit ? 0 : extra)) * INPUT_MARGIN) + (fit ? extra : 0);
   }
 
   /** About what a message costs on a model, in micros, erring a little
       high: what it sends (estimateSendTokens) and a reply allowance. */
   function estimateMicros(modelId, messages, opts) {
     const { tools, outputTokens = REPLY_ALLOWANCE_TOKENS } = opts || {};
-    return costMicros(modelId, estimateSendTokens(messages, { tools }), outputTokens);
+    return costMicros(modelId, estimateSendTokens(messages, { tools, model: modelId }), outputTokens);
   }
 
   /** About what a short message costs on a model, in micros. */
@@ -347,9 +342,8 @@ const TokenConfig = (() => {
 
   return {
     POOLS, MODELS, MARKUP,
-    getModel, poolFor, isFreeModel, modelsInPool, pricingFor, rateFor, costMicros, ratePair, rateLabel,
+    getModel, poolFor, isFreeModel, pricingFor, rateFor, costMicros, ratePair, rateLabel,
     EFFORT_LEVELS, effortLevels, effortDefault,
-    monthlyAllowance, requiredAddon,
     availableMicros, defaultEnabledModels,
     estimateInputTokens, estimateMicros, shortMessageMicros, formatDollars, formatTokens, summarizeUsage, tokensFor, IN_SHARE,
     REPLY_ALLOWANCE_TOKENS, INPUT_MARGIN, SERVER_SYSTEM_CHARS, SHORT_MESSAGE, ESTIMATE_LINE_MICROS, estimateSendTokens,

@@ -1552,7 +1552,10 @@ describe('laforge:// links and connector sign-in in the browser', () => {
     expect(init.method).toBe('POST');
     expect(init.headers.Authorization).toBe('Bearer jwt-abc');
     expect(JSON.parse(init.body)).toEqual({ claim });
-    for (const [status, code] of [[403, 'EOTHERACCOUNT'], [404, 'EEXPIRED'], [502, 'ECLAIM']]) {
+    // Google's boxes left unticked, for the page to name.
+    globalThis.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ connected: true, missing: 'gmail,drive' }) }));
+    expect(await t.invoke('desktop:connector-claim', 'google', claim, 'jwt-abc')).toEqual({ ok: true, value: { missing: 'gmail,drive' } });
+    for (const [status, code] of [[403, 'EOTHERACCOUNT'], [404, 'EEXPIRED'], [422, 'ENOTHING'], [502, 'ECLAIM']]) {
       globalThis.fetch = vi.fn(async () => ({ ok: false, status, json: async () => ({ error: 'x' }) }));
       const r = await t.invoke('desktop:connector-claim', 'stripe', claim, 'jwt-abc');
       expect(r.ok).toBe(false);

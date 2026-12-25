@@ -4,8 +4,9 @@
  * it on GitHub's Windows runner): the built helper, driven through
  * computer-host.js as the app drives it, opens Notepad, maximizes it, clicks
  * in it and types two lines. UI Automation then reads Notepad's text back.
- * It also checks that a stop stops it and that the helper answers what the
- * host asks about apps and fields.
+ * It also checks that nothing is typed into a password field, that a stop
+ * stops it and that the helper answers what the host asks about apps and
+ * fields.
  *
  * Without Electron there is no screenshot: the screen is described from the
  * helper's own measure, at 100% scale as on the runner.
@@ -13,12 +14,33 @@
  *   node scripts/computer-helper-check.js   (after node scripts/computer-helper.js)
  */
 
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 const { createComputerHost, createHelper, geometry } = require('../computer-host');
-const { outFor } = require('./computer-helper');
+const { outFor, findCsc } = require('./computer-helper');
 
 const LINE_1 = 'Hello from La Forge';
 const LINE_2 = 'Typed with SendInput, 2 + 2 = 4 (ok)';
+
+/** An app of its own, with a password field in the middle of the screen. */
+function openSignIn(dir) {
+  const source = path.join(dir, 'sign-in-check.cs'), exe = path.join(dir, 'sign-in-check.exe');
+  fs.writeFileSync(source, `
+    using System.Drawing; using System.Windows.Forms;
+    static class SignIn {
+      [System.STAThread] static void Main() {
+        var form = new Form { Text = "Members", ClientSize = new Size(600, 300), StartPosition = FormStartPosition.CenterScreen, TopMost = true };
+        var field = new TextBox { UseSystemPasswordChar = true, Font = new Font("Segoe UI", 60), Width = 500 };
+        field.Location = new Point(50, (300 - field.Height) / 2);
+        form.Controls.Add(field);
+        Application.Run(form);
+      }
+    }`);
+  execFileSync(findCsc().csc, ['/nologo', '/target:winexe', '/out:' + exe, '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', source], { stdio: 'inherit' });
+  return spawn(exe, { stdio: 'ignore' });
+}
 
 function readNotepad(pid) {
   // Notepad's text, asked of the window that has its keyboard focus
@@ -59,7 +81,8 @@ async function main() {
   const found = {};
   const helper = createHelper({ file: outFor('win32'), spawn });
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-  let notepad = null;
+  let notepad = null, signIn = null;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-check-'));
   try {
     const info = await helper.call('info');
     found.info = info;
@@ -103,6 +126,19 @@ async function main() {
     found.asked = asked;
     if (asked.length !== 1 || !/:full$/.test(asked[0])) throw new Error('Asked ' + JSON.stringify(asked));
 
+    // A password field takes nothing, though the app itself may be used. Its
+    // name says nothing of a password, so only Windows can have told.
+    signIn = openSignIn(dir);
+    await sleep(3000);
+    found.click2 = await host.act('click', { x: Math.round(geo.imageWidth / 2), y: Math.round(geo.imageHeight / 2) });
+    found.secret = await helper.call('focus');
+    if (found.secret.secure !== true) throw new Error('A password field should read as one: ' + JSON.stringify(found.secret));
+    for (const [action, input] of [['type', { text: 'x' }], ['key', { keys: 'x' }]]) {
+      try { await host.act(action, input); throw new Error(action + ' went into a password field'); }
+      catch (e) { if (e.code !== 'ESENSITIVE') throw e; }
+    }
+    if (asked.length !== 2 || !/sign-in-check:full$/i.test(asked[1])) throw new Error('Asked ' + JSON.stringify(asked));
+
     // A stop holds until the next message, and lets go of every key.
     host.stop();
     try { await host.act('type', { text: 'x' }); throw new Error('typed after a stop'); }
@@ -115,7 +151,9 @@ async function main() {
     found.error = (e && e.message) || String(e);
   } finally {
     if (notepad && notepad.pid) { try { process.kill(notepad.pid); } catch {} }
+    if (signIn) signIn.kill();
     helper.close();
+    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } catch {}
   }
   console.log(JSON.stringify(found, null, 2));
   process.exit(found.ok ? 0 : 1);

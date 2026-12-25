@@ -65,7 +65,19 @@ describe('DocsView Pricing page', () => {
     DocsView.render(el);
     expect(el.textContent).not.toMatch(/under each reply/i);
     expect(el.textContent).toContain('The arrow beside the model\'s name over a reply opens the tokens it used');
-    expect(el.textContent).toContain('On a phone, both are in Details, under the reply.');
+    expect(el.textContent).toContain('what that came to in dollars. On a phone, they are in Details, under the reply.');
+  });
+
+  // The phone apps sell nothing: app.css hides these parts there.
+  it.each(['tokens', 'models'])('marks what it says of adding credit: %s', (section) => {
+    const el = document.createElement('div');
+    window.location.hash = '#/docs?s=' + section;
+    DocsView.render(el);
+    const article = el.querySelector('.docs-content') || el;
+    expect(article.querySelector('.docs-buy')).not.toBeNull();
+    article.querySelectorAll('.docs-buy').forEach(n => n.remove());
+    expect(article.querySelector('.docs-article, .docs-body') || article).toBeTruthy();
+    expect(article.textContent).not.toMatch(/Adding credit|You pay|Bonus|with the slider|add to your credit/);
   });
 });
 
@@ -187,6 +199,11 @@ describe('DocsView, what it says', () => {
     for (const words of ['sync', 'memory', 'temporary', 'archive', 'attach', 'export', 'two-step', 'recovery', 'delete account', 'Calendly', 'Ctrl+K']) {
       expect(find(words), words).not.toEqual([]);
     }
+  });
+
+  it('says what a web search and a picture cost', () => {
+    el.querySelector('[data-section="tokens"]').click();
+    expect(el.querySelector('#docs-content').textContent).toContain('each web search adds 1 to 3 cents, and a picture is about 8 cents');
   });
 
   it('speaks of nothing the app does not have', () => {

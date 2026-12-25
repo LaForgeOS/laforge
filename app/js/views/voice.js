@@ -311,6 +311,8 @@ const VoiceView = (() => {
       onState: _onState,
       onHeard: (text) => {
         _text('#voice-heard', text);
+        // Talking is being here: no key or pointer moves in a conversation.
+        if (text && typeof IdleTimeout !== 'undefined') IdleTimeout.use();
         // The user speaks again: what went wrong last turn has been read.
         if (text && _problem) { _problem = false; _say(STATUS.listening); }
       },

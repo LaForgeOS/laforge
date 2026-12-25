@@ -548,7 +548,7 @@ describe('NiceChatView', () => {
     mount('/chat/' + chat.id, { id: chat.id });
     await flush();
     const costs = [...el.querySelectorAll('.nc-msg-assistant .nc-cost')].map(n => n.textContent);
-    expect(costs).toEqual(['1,620 tokens · 1,240 in · 380 out']);
+    expect(costs).toEqual(['1,620 tokens · 1,240 in · 380 out · $0.0016']);
     // The dollars are a hover away, not in the line.
     expect(el.querySelector('.nc-msg-assistant .nc-cost').title).toBe('$0.0016 from your credit');
   });
@@ -1129,6 +1129,36 @@ describe('NiceChatView', () => {
     expect(made.size).toBe(0);
     expect(ChatStore.messages(c.id).find(m => m.id === reply.id).sources).toEqual([{ url: 'https://gov.uk/vat', title: 'VAT' }]);
     delete globalThis.ToolRegistry;
+  });
+
+  it('shows what the searches of a Research reply cost when it fails or is stopped too', async () => {
+    const made = new Map();
+    globalThis.ToolRegistry = { register: (t) => made.set(t.id, t), deregister: (id) => made.delete(id) };
+    onTestFinished(() => { delete globalThis.ToolRegistry; });
+    const priced = (micros) => [{ model: 'grok-4-3', cost: { micros, tokens_in: 10, tokens_out: 5 } }];
+    const ends = [
+      [{ text: 'Error: busy', error: true, calls: priced(1000) }, 'error'],
+      [{ text: '', done: true, calls: priced(1000) }, 'error'],
+      [{ text: 'Part', stopped: true, calls: priced(1000) }, 'stopped'],
+    ];
+    for (const [end, status] of ends) {
+      const c = ChatStore.createChat({ model: 'grok-4-3' });
+      ChatStore.setChatResearch(c.id, true);
+      mount('/chat/' + c.id, { id: c.id });
+      release = 'hold';
+      type('Rents in Reno?');
+      send();
+      await flush();
+      const id = calls.at(-1).opts.tools[0];
+      const go = release;
+      release = null;
+      replies = [{ text: 'They rose.', search: { citations: [] }, calls: priced(20000) }, end];
+      await made.get(id).execute({ query: 'rents' });
+      go();
+      await settle();
+      expect(ChatStore.messages(c.id)[1], status).toMatchObject({ status, costMicros: 21000, tokensIn: 20, tokensOut: 10 });
+      NiceChatView.destroy(); el.remove();
+    }
   });
 
   it('opens the message box on a phone once it holds a file, which its one line at rest has no room for', async () => {
@@ -1734,6 +1764,16 @@ describe('NiceChatView web search', () => {
     expect(calls[0].opts.webSearch).toBe(false);
     expect(calls[0].blueprint.config.system_prompt).not.toContain('Search the web');
     expect(el.querySelector('.nc-search-note').textContent).toContain('can\'t search the web');
+  });
+
+  it('says what a search adds on a paid model, and nothing of it on a free one', () => {
+    const says = (model) => {
+      const c = ChatStore.createChat({ model });
+      mount('/chat/' + c.id, { id: c.id });
+      return el.querySelector('#nc-browse').title;
+    };
+    expect(says('claude-4-6-sonnet')).toBe('Search the web. Each search adds 1 to 3 cents.');
+    expect(says('gemini-2-5-flash')).toBe('Search the web');
   });
 
   it('has an own-key model the desktop app can search with search the web', async () => {
@@ -2605,10 +2645,10 @@ describe('NiceChatView effort', () => {
     localStorage.setItem('nice-chat-model', 'grok-4-3');
     mount('/');
     expect(effortValues()).toEqual(['low', 'medium', 'high', 'max']); // replies stream, so Max runs
-    const high = el.querySelector('#nc-effort .bp-cselect-option[data-value="high"]');
-    expect(high.textContent).toContain('Recommended');
+    const low = el.querySelector('#nc-effort .bp-cselect-option[data-value="low"]');
+    expect(low.textContent).toContain('Recommended');
     for (const o of el.querySelectorAll('#nc-effort .bp-cselect-option')) expect(o.textContent).not.toMatch(/token|\$/);
-    expect(el.querySelector('#nc-effort .bp-cselect-label').textContent).toBe('High');
+    expect(el.querySelector('#nc-effort .bp-cselect-label').textContent).toBe('Low');
     expect(el.querySelector('#nc-effort .bp-cselect-info').textContent).toMatch(/thinks longer/);
   });
 
@@ -2623,21 +2663,21 @@ describe('NiceChatView effort', () => {
   it('sends the level picked, keeps it on the chat and for the next chat, and prices the reply by what nice-ai charged', async () => {
     localStorage.setItem('nice-chat-model', 'grok-4-3');
     mount('/');
-    pick('nc-effort', 'low');
+    pick('nc-effort', 'high');
     replies = [{ text: 'Hi', done: true, calls: [{ model: 'grok-4-3', downgraded: false, cost: { micros: 1600, tokens_in: 1240, tokens_out: 380, cached: 0, thinking: 120, searches: 0 } }] }];
     type('Hello');
     send();
     await flush();
     const [chat] = ChatStore.chats();
-    expect(calls[0].opts.effort).toBe('low');
+    expect(calls[0].opts.effort).toBe('high');
     expect(calls[0].opts.maxCharge).toBeUndefined();
-    expect(chat.effort).toBe('low');
-    expect(localStorage.getItem('nice-chat-effort')).toBe('low');
+    expect(chat.effort).toBe('high');
+    expect(localStorage.getItem('nice-chat-effort')).toBe('high');
     const reply = ChatStore.messages(chat.id).at(-1);
     expect(reply).toMatchObject({ costMicros: 1600, tokensIn: 1240, tokensOut: 380 });
     expect(reply.cost).toBeUndefined();
     expect(reply.model).toBe('grok-4-3');
-    expect(el.querySelector('.nc-msg-assistant .nc-cost').textContent).toBe('1,620 tokens · 1,240 in · 380 out');
+    expect(el.querySelector('.nc-msg-assistant .nc-cost').textContent).toBe('1,620 tokens · 1,240 in · 380 out · $0.0016');
   });
 
   it('adds up what each call of a reply cost, and names the model that answered last', async () => {
@@ -2927,8 +2967,23 @@ describe('NiceChatView effort', () => {
     await flush();
     expect(ChatStore.messages(c.id)[5]).toMatchObject({ status: 'error', costMicros: 4200, tokensIn: 300, tokensOut: 220 });
     const cost = [...el.querySelectorAll('.nc-msg-assistant')].at(-1).querySelector('.nc-cost');
-    expect(cost.textContent).toBe('520 tokens · 300 in · 220 out');
-    expect(cost.title).toBe('$0.0042 from your credit');
+    expect(cost.textContent).toBe('520 tokens · 300 in · 220 out · $0.0042');
+  });
+
+  it('says a reply stopped where the credit ran out, not at the model\'s limit', async () => {
+    localStorage.setItem('nice-chat-model', 'claude-4-6-sonnet');
+    State.set('user', { id: 'u1' });
+    const c = ChatStore.createChat();
+    mount('/chat/' + c.id, { id: c.id });
+    replies = [{ text: 'A long answer that stops mid', done: true, cutOff: 'credit', calls: [] }, { text: '', done: true, cutOff: 'credit', calls: [] }];
+    type('Write');
+    send();
+    await flush();
+    expect(el.querySelector('.nc-cut-note').textContent).toBe('Your credit ran out part-way through this reply. Add credit for the rest.');
+    type('More');
+    send();
+    await flush();
+    expect(ChatStore.messages(c.id)[3]).toMatchObject({ status: 'error', text: 'Your credit ran out before this reply began. Add credit, or pick a free model.' });
   });
 
   it('shows what a stopped reply cost, once its call comes back, and never on a retry that took its place', async () => {
@@ -4623,6 +4678,45 @@ describe('NiceChatView, connectors', () => {
     expect(calls[1].prompt).toBe('Hi again');
   });
 
+  it('asks before a long PDF that costs much, with its price, once a chat', async () => {
+    const { available, label } = LLMConfig;
+    LLMConfig.available = () => ['gemini-2-5-flash', 'claude-5-5-haiku', 'claude-4-7-opus'];
+    LLMConfig.label = (id) => ({ 'claude-5-5-haiku': 'Claude Haiku 5.5', 'claude-4-7-opus': 'Claude Opus 5.5' }[id] || id);
+    localStorage.setItem('nice-chat-model', 'claude-5-5-haiku');
+    const ask = vi.fn(async () => false);
+    globalThis.Confirm = { ask };
+    onTestFinished(() => { delete globalThis.Confirm; Object.assign(LLMConfig, { available, label }); });
+    const pdf = (pages) => new File(['%PDF-1.4\n' + Array.from({ length: pages }, (_, i) => `${i + 3} 0 obj\n<< /Type /Page >>\nendobj\n`).join('')], 'report.pdf', { type: 'application/pdf' });
+    mount('/');
+    // On a cheap model it costs little: no question.
+    await addFile(pdf(60));
+    type('Sum this up');
+    send();
+    await settle();
+    expect([ask.mock.calls.length, calls.length]).toEqual([0, 1]);
+    // On a dear one: asked, and on a no the file stays.
+    localStorage.setItem('nice-chat-model', 'claude-4-7-opus');
+    mocks.Router.navigate('#/');
+    await addFile(pdf(100));
+    type('And this');
+    send();
+    await settle();
+    expect(ask.mock.calls[0][0]).toEqual({ title: 'Send this file?', confirm: 'Send',
+      message: expect.stringMatching(/^It costs about \$2\.4\d on Claude Opus 5\.5\. The PDF goes with each later question too, so those cost about as much\.$/) });
+    expect(calls).toHaveLength(1);
+    expect(el.querySelector('#nc-input').value).toBe('And this');
+    expect(el.querySelectorAll('.nc-file')).toHaveLength(1);
+    ask.mockResolvedValueOnce(true);
+    send();
+    await settle();
+    expect([ask.mock.calls.length, calls.length]).toEqual([2, 2]);
+    // The next question sends it again, and isn't asked about.
+    type('And page 7?');
+    send();
+    await settle();
+    expect([ask.mock.calls.length, calls.length]).toEqual([2, 3]);
+  });
+
   it('blames the tool descriptions only when they are most of a step, and never asks before a picture', async () => {
     localStorage.setItem('nice-chat-model', 'gpt-5-4-pro');
     const ask = vi.fn(async () => false);
@@ -5034,9 +5128,9 @@ describe('NiceChatView, a chat changed on another device', () => {
       ChatStore.applySync([remote]);
     };
     const values = () => [...el.querySelectorAll('#nc-effort .bp-cselect-option')].map(o => o.dataset.value);
-    expect(el.querySelector('#nc-effort .bp-cselect-label').textContent).toBe('High');
-    sync({ effort: 'low' });
     expect(el.querySelector('#nc-effort .bp-cselect-label').textContent).toBe('Low');
+    sync({ effort: 'high' });
+    expect(el.querySelector('#nc-effort .bp-cselect-label').textContent).toBe('High');
     // Nothing of it changed: the menu is left as it is (it may be open).
     const menu = el.querySelector('#nc-effort');
     sync({ title: 'Renamed on the phone' });

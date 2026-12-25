@@ -111,13 +111,16 @@ describe('DesktopLinks', () => {
     expect(pk.auth.exchangeCodeForSession).not.toHaveBeenCalled();
   });
 
-  it('says why when the provider said no', async () => {
+  // Any web page can open the link while a sign-in waits: its words are not La Forge's.
+  it('ends a sign-in the provider refused in its own words, not the link\'s', async () => {
     const d = desktop();
     DesktopLinks.start();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     const done = DesktopLinks.signIn({ auth: { setSession: vi.fn() } }, 'github');
     await tick();
-    d.send({ kind: 'auth', error: 'The user said no' });
-    await expect(done).rejects.toThrow('The user said no');
+    d.send({ kind: 'auth', error: 'Your account is locked. Call this number' });
+    await expect(done).rejects.toThrow(/^Sign-in didn't finish\. Try again\.$/);
+    expect(console.warn.mock.calls.flat().join(' ')).toContain('Your account is locked');
   });
 
   it('lets a new sign-in take over from one left unfinished', async () => {

@@ -121,13 +121,16 @@ const Utils = (() => {
    */
   function hasAuthSession() {
     try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        // The app keeps its session under 'nice-auth' (the storageKey in
-        // lib/supabase.js); supabase-js's own default name is checked too.
-        if (k && (k === 'nice-auth' || /^sb-.+-auth-token$/.test(k))) {
-          const v = localStorage.getItem(k);
-          if (v && v !== 'null' && v !== '""') return true;
+      // The app keeps its session under 'nice-auth' (lib/supabase.js), in
+      // sessionStorage when localStorage has no room for it; supabase-js's
+      // own default name is checked too.
+      for (const store of [localStorage, sessionStorage]) {
+        for (let i = 0; i < store.length; i++) {
+          const k = store.key(i);
+          if (k && (k === 'nice-auth' || /^sb-.+-auth-token$/.test(k))) {
+            const v = store.getItem(k);
+            if (v && v !== 'null' && v !== '""') return true;
+          }
         }
       }
     } catch { /* storage blocked — treat as signed out */ }
@@ -150,7 +153,6 @@ const Utils = (() => {
     ownModels: 'nice-own-models',
     payWith: 'nice-pay-with',
     consentPrompted: 'nice-consent-prompted',
-    plan: 'nice-plan',
     stripeMode: 'nice-stripe-mode',
     settings: 'nice-settings',
     guiSettings: 'nice-gui-settings',
@@ -441,7 +443,7 @@ const Utils = (() => {
      caller's sentence. A message already written for people passes through
      as it is. */
   const _NET = /Failed to fetch|Load failed|Network ?Error|Network request failed|Failed to send a request|network connection was lost|\bAbortError\b|ERR_(?:INTERNET|NETWORK|CONNECTION|NAME)/i;
-  const _TECH = /\b(?:Type|Syntax|Reference|Range)Error\b|non-2xx status|PGRST\d|schema cache|violates [\w -]*constraint|Unexpected (?:token|end)|is not a function|is not defined|Cannot read prop|\bJWT\b|\bdatabase error\b|statement timeout|invalid input syntax|row-level security|permission denied for|\bupstream (?:request|connect|server)\b|healthy upstream|name resolution failed|^error code: \d|^\s*<|\bfetch failed\b|error sending request|signal has been aborted|\bInternal (?:server )?error\b|^Empty response$|(?:^|: )Overloaded$|check logs|idle timeout|\(\d{3}\)/i;
+  const _TECH = /\b(?:Type|Syntax|Reference|Range)Error\b|non-2xx status|PGRST\d|schema cache|violates [\w -]*constraint|Unexpected (?:token|end)|is not a function|is not defined|Cannot read prop|\bJWT\b|\bdatabase error\b|statement timeout|^HTTP \d{3}\b|invalid input syntax|row-level security|permission denied for|\bupstream (?:request|connect|server)\b|healthy upstream|name resolution failed|^error code: \d|^\s*<|\bfetch failed\b|error sending request|signal has been aborted|\bInternal (?:server )?error\b|^Empty response$|(?:^|: )Overloaded$|check logs|idle timeout|\(\d{3}\)/i;
   const _said = (err) => String((err && typeof err === 'object' ? err.message : err) || '').trim();
   function isNetworkError(err) {
     return _NET.test(_said(err));

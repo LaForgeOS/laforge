@@ -394,7 +394,10 @@ const AttachmentUtils = (() => {
     }
     const drawn = kind === 'image' ? await _picture(file) : null;
     if (drawn) return { name: String(file.name || 'Picture').replace(/\.[^.]*$/, '') + drawn.ending, dataUrl: drawn.dataUrl };
-    return { name: file.name, dataUrl: await _load(await withoutPlace(file), 'readAsDataURL') };
+    const dataUrl = await _load(await withoutPlace(file), 'readAsDataURL');
+    // Its pages are counted now, for the price shown before it goes.
+    if (kind === 'pdf' && typeof FileTokens !== 'undefined') await FileTokens.whole(dataUrl);
+    return { name: file.name, dataUrl };
   }
 
   /** What to do about a file `read` could not take. */

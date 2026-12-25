@@ -8,9 +8,27 @@
 const NativeApp = (() => {
   // Where Google and GitHub send the sign-in back to: the app's own
   // address, which Apple's sign-in sheet watches for (WebAuthPlugin in
-  // mobile/ios/App/App/CapacitorView.swift).
+  // mobile/ios/App/App/CapacitorView.swift). On Android another app may
+  // claim it too, so it brings only a code (SB.pkceClient).
   const SCHEME = 'com.laforgeos.app';
   const RETURN_URL = SCHEME + '://auth';
+  const UNFINISHED = "Sign-in didn't finish";
+
+  // The secret that code needs is kept on the device, for Android may end
+  // the app while the browser is in front (finishSignIn). The session is
+  // not: the app's own client keeps it.
+  const KEEP_KEY = 'nice-auth-phone';
+  const VERIFIER = KEEP_KEY + '-code-verifier';
+  const _keep = {
+    storageKey: KEEP_KEY,
+    storage: {
+      getItem: (k) => (k === VERIFIER ? localStorage.getItem(k) : null),
+      setItem: (k, v) => { if (k === VERIFIER) localStorage.setItem(k, v); },
+      removeItem: (k) => { if (k === VERIFIER) localStorage.removeItem(k); },
+    },
+  };
+  let _waiting = 0;   // sign-ins that wait for their link, and take it themselves
+  let _used = '';     // the last code taken: a link can be told twice
 
   function _cap() {
     const cap = typeof window !== 'undefined' ? window.Capacitor : null;
@@ -25,54 +43,75 @@ const NativeApp = (() => {
     return cap && typeof cap.getPlatform === 'function' ? cap.getPlatform() : '';
   }
 
-  /* The session in the address the sign-in came back to: tokens in the
-     '#…' part (Supabase's implicit flow) or a ?code= (its PKCE flow), or
-     the provider's error. */
-  function _readReturn(raw) {
-    const url = new URL(raw);
-    const hash = new URLSearchParams(url.hash.replace(/^#/, ''));
-    const query = url.searchParams;
-    const error = hash.get('error_description') || query.get('error_description') || hash.get('error') || query.get('error');
-    return {
-      error,
-      code: query.get('code'),
-      access_token: hash.get('access_token'),
-      refresh_token: hash.get('refresh_token'),
-    };
+  /* The code in the address a sign-in came back to, '' without one. What
+     else the link says is not used: any app can open it. */
+  function _codeIn(raw) {
+    try { return new URL(raw).searchParams.get('code') || ''; } catch { return ''; }
+  }
+
+  /* Turns the link's code into a session, and signs the app in with it. */
+  async function _finish(client, pk, raw) {
+    const code = _codeIn(raw);
+    if (!code) throw new Error(UNFINISHED + '. Try again.');
+    _used = code;
+    const { data, error } = await pk.auth.exchangeCodeForSession(code);
+    if (error) throw error;
+    const s = data && data.session;
+    if (!s || !s.access_token || !s.refresh_token) throw new Error(UNFINISHED + '. Try again.');
+    const { error: e } = await client.auth.setSession({ access_token: s.access_token, refresh_token: s.refresh_token });
+    if (e) throw e;
   }
 
   /**
    * Google or GitHub sign-in in the phone app: Supabase gives the provider's
-   * address without leaving the page, Apple's sign-in sheet opens it, and
-   * the session it brings back signs the page in. Resolves false when the
-   * person closes the sheet, true once signed in; throws on any other failure.
+   * address without leaving the page, a browser opens it (Apple's sign-in
+   * sheet, a tab on Android), and the code it brings back signs the page in.
+   * Resolves false when the person closes the browser, true once signed in;
+   * throws on any other failure.
    */
   async function signIn(client, provider) {
     const cap = _cap();
     if (!cap) throw new Error('Not in the app.');
-    const { data, error } = await client.auth.signInWithOAuth({
-      provider,
-      options: { redirectTo: RETURN_URL, skipBrowserRedirect: true },
-    });
-    if (error) throw error;
-    let back;
+    const pk = SB.pkceClient(_keep);
+    if (!pk) throw new Error('Service unavailable');
+    _waiting++;   // a second press ends the first, which then counts itself out
     try {
-      back = await cap.nativePromise('WebAuth', 'start', { url: data.url, callbackScheme: SCHEME });
+      const { data, error } = await pk.auth.signInWithOAuth({
+        provider,
+        options: { redirectTo: RETURN_URL, skipBrowserRedirect: true },
+      });
+      if (error) throw error;
+      const back = await cap.nativePromise('WebAuth', 'start', { url: data.url, callbackScheme: SCHEME });
+      await _finish(client, pk, back.url);
+      return true;
     } catch (err) {
       if (err && err.code === 'CANCELED') return false;
       throw err;
-    }
-    const r = _readReturn(back.url);
-    if (r.error) throw new Error(r.error);
-    if (r.code) {
-      const { error: e } = await client.auth.exchangeCodeForSession(r.code);
-      if (e) throw e;
-      return true;
-    }
-    if (!r.access_token || !r.refresh_token) throw new Error("Sign-in didn't finish. Try again.");
-    const { error: e } = await client.auth.setSession({ access_token: r.access_token, refresh_token: r.refresh_token });
-    if (e) throw e;
-    return true;
+    } finally { _waiting--; }
+  }
+
+  /**
+   * A sign-in whose link nobody waits for any more: Android had ended the
+   * app while the browser was open, or the person came back to the app in
+   * between. Only a sign-in begun on this device has the secret for its code.
+   */
+  function finishSignIn() {
+    const app = _cap() && _cap().Plugins && _cap().Plugins.App;
+    if (!app || typeof app.addListener !== 'function') return;
+    const take = async (url) => {
+      if (_waiting || !String(url || '').startsWith(RETURN_URL)) return;
+      const code = _codeIn(url);
+      if (!code || code === _used || !localStorage.getItem(VERIFIER)) return;
+      try {
+        await _finish(SB.client, SB.pkceClient(_keep), url);
+        AuthModal.close();
+      } catch (err) {
+        console.warn('[NativeApp] sign-in not finished:', err && err.message);
+        Notify.send({ title: UNFINISHED, message: 'Try again.', type: 'error' });
+      }
+    };
+    app.addListener('appUrlOpen', (e) => take(e && e.url));
+    if (typeof app.getLaunchUrl === 'function') app.getLaunchUrl().then((r) => take(r && r.url)).catch(() => {});
   }
 
   function _base64(blob) {
@@ -201,5 +240,5 @@ const NativeApp = (() => {
     });
   }
 
-  return { isApp, platform, signIn, save, matchBars, followBack, RETURN_URL, _readReturn, _isDark };
+  return { isApp, platform, signIn, finishSignIn, save, matchBars, followBack, RETURN_URL, _isDark };
 })();

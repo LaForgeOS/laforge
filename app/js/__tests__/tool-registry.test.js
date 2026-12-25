@@ -14,7 +14,6 @@ describe('ToolRegistry', () => {
 
     it('registers built-in tools on load', () => {
       const ids = ToolRegistry.list().map(t => t.id);
-      expect(ids).toContain('web-search');
       expect(ids).toContain('code-gen');
       expect(ids).toContain('data-transform');
       expect(ids).toContain('summarize');
@@ -40,19 +39,19 @@ describe('ToolRegistry', () => {
     });
 
     it('resolves by exact id', () => {
-      const tool = ToolRegistry.resolve('web-search');
+      const tool = ToolRegistry.resolve('code-gen');
       expect(tool).toBeTruthy();
-      expect(tool.id).toBe('web-search');
+      expect(tool.id).toBe('code-gen');
     });
 
     it('resolves by display name', () => {
-      expect(ToolRegistry.resolve('Web Search')?.id).toBe('web-search');
+      expect(ToolRegistry.resolve('Code Generator')?.id).toBe('code-gen');
       expect(ToolRegistry.resolve('Summarizer')?.id).toBe('summarize');
       expect(ToolRegistry.resolve('Calculator')?.id).toBe('calculator');
     });
 
     it('resolves case-insensitively', () => {
-      expect(ToolRegistry.resolve('WEB SEARCH')?.id).toBe('web-search');
+      expect(ToolRegistry.resolve('CODE GENERATOR')?.id).toBe('code-gen');
       expect(ToolRegistry.resolve('summarize')?.id).toBe('summarize');
       expect(ToolRegistry.resolve('Summarize')?.id).toBe('summarize');
     });
@@ -61,7 +60,6 @@ describe('ToolRegistry', () => {
       expect(ToolRegistry.resolve('Analytics')?.id).toBe('data-transform');
       expect(ToolRegistry.resolve('Database')?.id).toBe('data-transform');
       expect(ToolRegistry.resolve('Code Review')?.id).toBe('code-gen');
-      expect(ToolRegistry.resolve('Scraping')?.id).toBe('web-search');
       expect(ToolRegistry.resolve('HTTP')?.id).toBe('fetch-url');
     });
 
@@ -402,21 +400,5 @@ describe('ToolRegistry', () => {
       expect(await reply({ content: [{ type: 'text', text: 'one' }], stop_reason: 'max_tokens', usage })).toBe('one\n\n[Cut off here: it reached the length limit.]');
       await expect(reply({ content: [], usage })).rejects.toThrow('The model sent back nothing.');
     });
-  });
-});
-
-describe('web-search tool', () => {
-  afterEach(() => { delete globalThis.BrowserTools; });
-  it('searches through BrowserTools and caps the pages it lists', async () => {
-    const found = { query: 'q', summary: 'S', results: [] };
-    globalThis.BrowserTools = { search: vi.fn(async () => found), searchText: vi.fn(() => 'out') };
-    const out = await ToolRegistry.get('web-search').execute({ query: 'q', limit: 50 });
-    expect(out).toBe('out');
-    expect(BrowserTools.search).toHaveBeenCalledWith('q');
-    expect(BrowserTools.searchText).toHaveBeenCalledWith(found, 10);
-  });
-  it('says so when web search isn\'t loaded', async () => {
-    globalThis.BrowserTools = { search: async () => ({}) };
-    await expect(ToolRegistry.get('web-search').execute({ query: 'q' })).rejects.toThrow('not loaded');
   });
 });

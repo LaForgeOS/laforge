@@ -14,7 +14,7 @@ const SITE = resolve(ROOT, 'site');
 const read = (name) => readFileSync(resolve(SITE, name), 'utf-8');
 const doc = (html) => new DOMParser().parseFromString(html, 'text/html');
 const words = (el) => el.textContent.replace(/\s+/g, ' ').trim();
-const PAGES = ['index', 'download', 'open-source', 'accessibility'];
+const PAGES = ['index', 'download', 'open-source', 'accessibility', 'privacy', 'terms'];
 
 /** The app's own lists of models, for what the site says about them. */
 const load = (file, name) => (0, eval)('(() => { ' + readFileSync(resolve(ROOT, 'app/js/lib', file), 'utf-8') + `\nreturn ${name}; })()`);

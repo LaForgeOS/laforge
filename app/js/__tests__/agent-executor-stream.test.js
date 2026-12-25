@@ -97,6 +97,17 @@ describe('AgentExecutor streaming', () => {
     delete globalThis.Subscription;
   });
 
+  it('has the sign-in checked when the server no longer takes it, renewed or not, and says so', async () => {
+    seen = [];
+    SB.client.auth.refreshSession = vi.fn(async () => ({ data: {}, error: null }));
+    SB.auth = { ...SB.auth, checkUser: vi.fn(async () => ({ user: null, reachable: true })) };
+    globalThis.fetch = vi.fn(async () => sse([], { status: 401, json: { error: 'Unauthorized' } }));
+    const turn = await chat().send('Hi');
+    expect(SB.auth.checkUser).toHaveBeenCalledTimes(1);
+    expect(turn).toMatchObject({ error: true, text: 'Error: Your sign-in had ended. Sign in and try again.' });
+    delete SB.auth.checkUser;
+  });
+
   it('asks for a whole reply when there is no onDelta, tools, or a web search', async () => {
     globalThis.fetch = vi.fn();
     const plain = AgentExecutor.converse(
@@ -316,17 +327,28 @@ describe('AgentExecutor streaming, stopped: the cost of what it wrote', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it('finds a charge that came late, for an answer after a long think', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] });
+    try {
+      const book = ledger([[], [], [], [], [], [], [{ amount_micros: -1600, tokens_in: 12, tokens_out: 40, tokens_cached: 0, tokens_thinking: 0, searches: 0 }]]);
+      Object.assign(globalThis.SB.client, { from: book.from });
+      const p = stoppedTurn({ hold: 'h-5' });
+      await vi.advanceTimersByTimeAsync(24000);
+      expect((await p).calls[0].cost).toEqual(COST);
+    } finally { vi.useRealTimers(); }
+  });
+
   it('shows no cost when the charge has not settled in time, and never an estimate', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] });
     try {
       const book = ledger([[]]);
       Object.assign(globalThis.SB.client, { from: book.from });
       const p = stoppedTurn({ hold: 'h-2' });
-      await vi.advanceTimersByTimeAsync(6000);
+      await vi.advanceTimersByTimeAsync(24000);
       const turn = await p;
       expect(turn.stopped).toBe(true);
       expect(turn.calls[0].cost).toBeUndefined();
-      expect(book.calls.length).toBe(5);
+      expect(book.calls.length).toBe(7);
     } finally { vi.useRealTimers(); }
   });
 
@@ -422,6 +444,23 @@ describe('AgentExecutor streaming, meta in pieces', () => {
     ).send('Hi');
     expect(turn.stopped).toBe(true);
     expect(turn.calls[0].downgraded).toBeTruthy();
+  });
+});
+
+describe('AgentExecutor streaming, a reply the balance made shorter', () => {
+  it('says the credit ended it, and only when it ended at its limit', async () => {
+    seen = [];
+    const turn = async (meta, stop) => {
+      globalThis.fetch = vi.fn(async () => sse([
+        ev('meta', meta), delta('Part'),
+        ev('message_delta', { type: 'message_delta', delta: { stop_reason: stop }, usage: { output_tokens: 40 } }),
+        ev('message_stop', { type: 'message_stop' }),
+      ]));
+      return (await chat().send('Hi')).cutOff;
+    };
+    expect(await turn({ limited_by_credit: true }, 'max_tokens')).toBe('credit');
+    expect(await turn({ limited_by_credit: true }, 'end_turn')).toBeUndefined();
+    expect(await turn({ effort: null }, 'max_tokens')).toBe(true);
   });
 });
 

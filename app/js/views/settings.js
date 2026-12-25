@@ -177,7 +177,9 @@ const SettingsView = (() => {
               <span class="settings-row-name">Balance</span>
               <span class="settings-row-desc" id="set-plan-name">The free models need no credit.</span>
             </div>
-            <button class="btn btn-sm btn-primary" id="btn-buy-tokens-settings">Add credit</button>
+            ${typeof Subscription !== 'undefined' && Subscription.canBuy && !Subscription.canBuy()
+              ? '<button class="btn btn-sm" id="btn-buy-tokens-settings">Open</button>'
+              : '<button class="btn btn-sm btn-primary" id="btn-buy-tokens-settings">Add credit</button>'}
           </div>
           <div class="settings-row">
             <div class="settings-row-info">
@@ -621,7 +623,7 @@ const SettingsView = (() => {
         await NICE.signOut({ scope: 'global' });
       } catch (err) {
         btn.disabled = false;
-        if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign out failed', message: err?.message || 'Could not sign out of all devices. Try again.', type: 'error' });
+        if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign out failed', message: Utils.plainError(err, 'Could not sign out of all devices. Try again.'), type: 'error' });
       }
     });
 
