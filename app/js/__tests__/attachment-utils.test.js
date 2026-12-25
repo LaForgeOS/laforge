@@ -188,3 +188,89 @@ describe('AttachmentUtils.buildUserContent', () => {
     expect(out).toEqual([{ type: 'image_url', image_url: { url: 'data:image/png;base64,ZZZ' } }]);
   });
 });
+
+/* Files as a phone writes them, made here byte by byte. */
+const bytes = (...p) => Uint8Array.from(p.flatMap(x => typeof x === 'string' ? [...x].map(c => c.charCodeAt(0)) : x instanceof Uint8Array ? [...x] : x));
+const u16 = (n) => [n >> 8, n & 255];
+const u32 = (n) => [n >>> 24, (n >> 16) & 255, (n >> 8) & 255, n & 255];
+const seg = (mark, body) => bytes([0xff, mark], u16(body.length + 2), body);
+// An Exif block: which way up, the camera's name, and a place at 51 degrees.
+const PLACE = [...u32(51), ...u32(1), ...u32(30), ...u32(1), ...u32(26), ...u32(1)];
+function exif(turn) {
+  const ifd0 = 8, name = ifd0 + 2 + 36 + 4, gps = name + 8, lat = gps + 2 + 24 + 4;
+  return bytes('MM', [0, 42], u32(ifd0), u16(3),
+    u16(0x010f), u16(2), u32(8), u32(name),
+    u16(0x0112), u16(3), u32(1), u16(turn), [0, 0],
+    u16(0x8825), u16(4), u32(1), u32(gps),
+    u32(0), 'Acme 15\0',
+    u16(2), u16(1), u16(2), u32(2), 'N\0\0\0', u16(2), u16(5), u32(3), u32(lat), u32(0), PLACE);
+}
+const DATA = [0x11, 0xff, 0x00, 0x22, 0xff, 0xd0, 0x33];
+function jpeg(turn) {
+  return bytes([0xff, 0xd8], seg(0xe0, bytes('JFIF\0', [1, 2, 0, 0, 1, 0, 1, 0, 0])),
+    seg(0xe1, bytes('Exif\0\0', exif(turn))),
+    seg(0xe1, bytes('http://ns.adobe.com/xap/1.0/\0<x exif:GPSLatitude="51,30.4N"/>')),
+    seg(0xe2, bytes('ICC_PROFILE\0', [1, 1], 'the colours')), seg(0xe2, bytes('MPF\0', 'where the others are')),
+    seg(0xed, bytes('Photoshop 3.0\0London')), seg(0xfe, bytes('a note')),
+    seg(0xdb, bytes([0, 1, 2, 3])), seg(0xc2, bytes([8, 0, 1, 0, 1, 1, 1, 0x11, 0])),
+    seg(0xda, bytes([1, 1, 0, 0, 0, 0])), DATA, seg(0xc4, bytes([0, 9])), seg(0xda, bytes([1, 1, 0, 1, 63, 0])), DATA, [0xff, 0xd9],
+    [0xff, 0xd8], seg(0xe1, bytes('Exif\0\0', exif(1))), [0xff, 0xd9]);
+}
+const read = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(new Uint8Array(r.result)); r.onerror = rej; r.readAsArrayBuffer(blob); });
+const text = (b) => Array.from(b, c => String.fromCharCode(c)).join('');
+const clean = async (b, name, type) => read(await AttachmentUtils.withoutPlace(new File([b], name, { type })));
+
+describe('AttachmentUtils.withoutPlace', () => {
+  it('cuts the place, the time and the camera from a JPEG, and leaves the picture', async () => {
+    const out = await clean(jpeg(1), 'a.jpg', 'image/jpeg'), t = text(out);
+    for (const gone of ['Exif', 'GPS', 'Acme', 'Photoshop', 'a note', 'MPF', text(bytes(PLACE))]) expect(t).not.toContain(gone);
+    expect(t).toContain('JFIF');
+    expect(t).toContain('ICC_PROFILE\0\u0001\u0001the colours');
+    // Both passes of the picture's data, byte for byte, and one end.
+    expect(t.split(text(bytes(DATA))).length - 1).toBe(2);
+    expect([...out.slice(-2)]).toEqual([0xff, 0xd9]);
+    expect(t.split('\u00ff\u00d9').length - 1).toBe(1);
+  });
+
+  it('keeps which way up a photo goes, and only that', async () => {
+    const out = await clean(jpeg(6), 'a.jpg', 'image/jpeg');
+    expect([...out.slice(2, 6)]).toEqual([0xff, 0xe1, 0, 34]);
+    expect([...out.slice(6, 38)]).toEqual([...bytes('Exif\0\0MM', [0, 42], u32(8), u16(1), u16(0x0112), u16(3), u32(1), u16(6), [0, 0], u32(0))]);
+    expect(text(out)).not.toContain('Acme');
+  });
+
+  it('cuts the notes from a PNG and a WebP', async () => {
+    const chunk = (type, body) => bytes(u32(body.length), type, body, [1, 2, 3, 4]);
+    const png = bytes([0x89], 'PNG\r\n', [0x1a], '\n', chunk('IHDR', bytes([1])), chunk('eXIf', exif(1)), chunk('iTXt', bytes('GPSLatitude')), chunk('IDAT', bytes('picture')), chunk('IEND', bytes()), 'more');
+    expect(text(await clean(png, 'a.png', 'image/png'))).toBe(text(bytes([0x89], 'PNG\r\n', [0x1a], '\n', chunk('IHDR', bytes([1])), chunk('IDAT', bytes('picture')), chunk('IEND', bytes()))));
+    const le = (n) => [...u32(n)].reverse(), riff = (type, body) => bytes(type, le(body.length), body, body.length & 1 ? [0] : []);
+    const parts = [riff('VP8X', bytes([0x2c, 0, 0, 0, 0, 0, 0, 0, 0, 0])), riff('ICCP', bytes('abc')), riff('VP8 ', bytes('picture!')), riff('EXIF', exif(1)), riff('XMP ', bytes('GPS'))];
+    const body = bytes(...parts);
+    const out = await clean(bytes('RIFF', le(body.length + 4), 'WEBP', body), 'a.webp', 'image/webp');
+    expect(text(out)).toBe(text(bytes('RIFF', le(4 + 18 + 12 + 16), 'WEBP', riff('VP8X', bytes([0x20, 0, 0, 0, 0, 0, 0, 0, 0, 0])), riff('ICCP', bytes('abc')), riff('VP8 ', bytes('picture!')))));
+  });
+
+  it('writes over the place in a HEIC photo and a video, which stay the same size', async () => {
+    const heic = bytes(u32(16), 'ftypheic', [0, 0, 0, 0], 'Everything', 'Exif\0\0', exif(3), 'the picture');
+    const out = await clean(heic, 'a.heic', 'image/heic');
+    expect(out.length).toBe(heic.length);
+    expect(text(out)).not.toContain(text(bytes(PLACE)));
+    expect(text(out)).toContain('Acme');
+    expect(text(out)).toContain('the picture');
+    const box = (type, body) => bytes(u32(body.length + 8), type, body);
+    const movie = bytes(box('ftyp', bytes('qt  ')), box('mdat', bytes('+12.3456-123.4567/ is picture data here')), box('moov', bytes('location.ISO6709 +51.5074-000.1278+035.000/ end')));
+    const film = text(await clean(movie, 'a.mov', 'video/quicktime'));
+    expect(film.length).toBe(movie.length);
+    expect(film).toContain('+00.0000-000.0000+000.000/ end');
+    expect(film).toContain('+12.3456-123.4567/ is picture data here');
+  });
+
+  it('gives back what it does not know, or cannot follow, as it was', async () => {
+    const same = async (b, name, type) => { const f = new File([b], name, { type }); expect(await AttachmentUtils.withoutPlace(f)).toBe(f); };
+    await same(bytes('Exif\0\0', exif(1)), 'notes.txt', 'text/plain');
+    await same(bytes('GIF89a...'), 'a.gif', 'image/gif');
+    await same(bytes([0xff, 0xd8, 0x00, 0x01, 0x02]), 'broken.jpg', 'image/jpeg');
+    await same(bytes(), 'empty.jpg', 'image/jpeg');
+    await same(bytes(u32(0), 'mdat', 'x'), 'a.mp4', 'video/mp4');
+  });
+});

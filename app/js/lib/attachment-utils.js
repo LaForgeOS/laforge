@@ -142,7 +142,173 @@ const AttachmentUtils = (() => {
     return parts;
   }
 
-  return { classify, maxBytes, requiredCapability, buildUserContent, MAX_COUNT, CAPS, FALLBACK_MODEL };
+  /* ── What a camera wrote in a file ──
+     A phone's photo says where it was taken, when and on what, and carries
+     small copies of itself. None of that is for a model or the account, so
+     it is cut out before a file is read in. The picture is not made again:
+     its own bytes stay as they are, with its colours and which way up it
+     goes. A kind that can't be cut (HEIC, AVIF, video) has its place
+     written over with zeros instead. */
+  const _ascii = (b, at, n) => String.fromCharCode(...b.subarray(at, at + n));
+  const _view = (b) => new DataView(b.buffer, b.byteOffset, b.byteLength);
+
+  // An Exif block's directory: its entries as [tag, where the entry is].
+  function _entries(v, at, le) {
+    const n = v.getUint16(at, le);
+    return Array.from({ length: n }, (_, i) => at + 2 + i * 12).map(e => [v.getUint16(e, le), e]);
+  }
+  function _exif(b, tiff) {
+    const v = _view(b), le = v.getUint16(tiff) === 0x4949;
+    return { v, le, entries: _entries(v, tiff + v.getUint32(tiff + 4, le), le) };
+  }
+  // Which way up a photo goes, 1 to 8 (1: as it is stored).
+  function _orientation(b, tiff) {
+    try {
+      const { v, le, entries } = _exif(b, tiff);
+      const e = entries.find(([tag]) => tag === 0x0112);
+      const o = e ? v.getUint16(e[1] + 8, le) : 1;
+      return o >= 1 && o <= 8 ? o : 1;
+    } catch { return 1; }
+  }
+  // An Exif block that says only that.
+  const _upright = (o) => [0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, o, 0, 0, 0, 0, 0, 0];
+
+  function _cutJpeg(b) {
+    const v = _view(b), keep = [];
+    let at = 2, turn = 1, picture = false;
+    while (at + 4 <= b.length) {
+      if (b[at] !== 0xff) return null;
+      const mark = b[at + 1];
+      if (mark === 0xff) { at++; continue; }
+      // The end. A phone adds more pictures after it, each with its own place.
+      if (mark === 0xd9) break;
+      const end = at + 2 + v.getUint16(at + 2);
+      if (end > b.length) return null;
+      if (mark === 0xe1 && _ascii(b, at + 4, 6) === 'Exif\0\0' && turn === 1) turn = _orientation(b, at + 10);
+      // Kept of what programs add: the JFIF header, the colour profile and
+      // Adobe's note on how the colours are stored.
+      const added = (mark >= 0xe0 && mark <= 0xef) || mark === 0xfe;
+      if (!added || mark === 0xe0 || mark === 0xee || (mark === 0xe2 && _ascii(b, at + 4, 11) === 'ICC_PROFILE')) keep.push(b.subarray(at, end));
+      at = end;
+      // The picture's data follows its header, up to the next marker.
+      if (mark === 0xda) {
+        let p = b.indexOf(0xff, at);
+        while (p >= 0 && p + 1 < b.length && (b[p + 1] === 0 || b[p + 1] === 0xff || (b[p + 1] >= 0xd0 && b[p + 1] <= 0xd7))) p = b.indexOf(0xff, p + 1);
+        if (p < 0 || p + 1 >= b.length) p = b.length;
+        keep.push(b.subarray(at, p));
+        at = p;
+        picture = true;
+      }
+    }
+    if (!picture) return null;
+    const exif = turn === 1 ? [] : [Uint8Array.of(0xff, 0xe1, 0, 34, 0x45, 0x78, 0x69, 0x66, 0, 0, ..._upright(turn))];
+    return [Uint8Array.of(0xff, 0xd8), ...exif, ...keep, Uint8Array.of(0xff, 0xd9)];
+  }
+
+  function _cutPng(b) {
+    const v = _view(b), keep = [b.subarray(0, 8)];
+    for (let at = 8; at + 12 <= b.length;) {
+      const type = _ascii(b, at + 4, 4), end = at + 12 + v.getUint32(at);
+      if (end > b.length) return null;
+      if (!['eXIf', 'tEXt', 'zTXt', 'iTXt', 'tIME'].includes(type)) keep.push(b.subarray(at, end));
+      if (type === 'IEND') return keep;
+      at = end;
+    }
+    return null;
+  }
+
+  function _cutWebp(b) {
+    const v = _view(b), keep = [];
+    for (let at = 12; at + 8 <= b.length;) {
+      const type = _ascii(b, at, 4), size = v.getUint32(at + 4, true), end = at + 8 + size + (size & 1);
+      if (type === 'VP8X') {
+        const head = b.slice(at, end);
+        head[8] &= ~0x0c; // it says no Exif and no XMP follow
+        keep.push(head);
+      } else if (type !== 'EXIF' && type !== 'XMP ') keep.push(b.subarray(at, end));
+      at = end;
+    }
+    if (!keep.length) return null;
+    const head = b.slice(0, 12);
+    _view(head).setUint32(4, 4 + keep.reduce((n, c) => n + c.length, 0), true);
+    return [head, ...keep];
+  }
+
+  // Zeros over the place in each Exif block found in the file.
+  const TYPE_BYTES = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8];
+  function _blankPhotoPlace(b) {
+    const out = b.slice();
+    let hit = false;
+    for (let at = out.indexOf(0x45); at >= 0; at = out.indexOf(0x45, at + 1)) {
+      if (_ascii(out, at, 6) !== 'Exif\0\0' || !['II', 'MM'].includes(_ascii(out, at + 6, 2))) continue;
+      const tiff = at + 6;
+      try {
+        const { v, le, entries } = _exif(out, tiff);
+        for (const [tag, e] of entries) {
+          if (tag !== 0x8825) continue;
+          const gps = tiff + v.getUint32(e + 8, le);
+          const inside = _entries(v, gps, le);
+          for (const [, g] of inside) {
+            const size = (TYPE_BYTES[v.getUint16(g + 2, le)] || 1) * v.getUint32(g + 4, le);
+            if (size > 4) { const from = tiff + v.getUint32(g + 8, le); out.fill(0, from, from + size); }
+          }
+          out.fill(0, gps, gps + 2 + inside.length * 12);
+          hit = true;
+        }
+      } catch { /* not an Exif block after all */ }
+    }
+    return hit ? [out] : null;
+  }
+
+  // A video's place is a line of text in its index: +37.3349-122.0090/.
+  function _blankVideoPlace(b) {
+    const v = _view(b);
+    for (let at = 0; at + 8 <= b.length;) {
+      const type = _ascii(b, at + 4, 4);
+      let size = v.getUint32(at);
+      if (size === 1 && at + 16 <= b.length) size = Number(v.getBigUint64(at + 8));
+      if (size === 0) size = b.length - at;
+      if (size < 8) return null;
+      if (type === 'moov') {
+        const out = b.slice(), index = out.subarray(at, Math.min(at + size, out.length));
+        const text = new TextDecoder('latin1').decode(index);
+        let hit = false;
+        for (const m of text.matchAll(/[+-]\d{2,6}(?:\.\d+)?[+-]\d{3,7}(?:\.\d+)?(?:[+-]\d+(?:\.\d+)?)?(?=\/)/g)) {
+          hit = true;
+          for (let i = m.index; i < m.index + m[0].length; i++) if (index[i] >= 0x30 && index[i] <= 0x39) index[i] = 0x30;
+        }
+        return hit ? [out] : null;
+      }
+      at += size;
+    }
+    return null;
+  }
+
+  /**
+   * The picked file without what its camera wrote in it, as a Blob of the
+   * same type. A file with nothing to take out, or of a kind not known
+   * here, comes back as it is.
+   */
+  async function withoutPlace(file) {
+    const kind = classify(file);
+    if (kind !== 'image' && kind !== 'video') return file;
+    try {
+      const b = new Uint8Array(await new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(r.result);
+        r.onerror = () => reject(r.error);
+        r.readAsArrayBuffer(file);
+      }));
+      const parts = kind === 'video' ? _blankVideoPlace(b)
+        : (b[0] === 0xff && b[1] === 0xd8 ? _cutJpeg(b)
+          : _ascii(b, 1, 3) === 'PNG' ? _cutPng(b)
+            : _ascii(b, 0, 4) === 'RIFF' && _ascii(b, 8, 4) === 'WEBP' ? _cutWebp(b)
+              : null) || _blankPhotoPlace(b);
+      return parts ? new Blob(parts, { type: file.type }) : file;
+    } catch { return file; }
+  }
+
+  return { classify, maxBytes, requiredCapability, buildUserContent, withoutPlace, MAX_COUNT, CAPS, FALLBACK_MODEL };
 })();
 
 if (typeof window !== 'undefined') window.AttachmentUtils = AttachmentUtils;

@@ -968,12 +968,14 @@ ${_esc(_draft)}</textarea>
     const input = _el.querySelector('#code-input');
     if (input) input.focus();
   }
-  function _readFile(file, asText) {
+  // A photo is read without the place it was taken.
+  async function _readFile(file, asText) {
+    const from = asText ? file : await AttachmentUtils.withoutPlace(file);
     return new Promise((resolve, reject) => {
       const r = new FileReader();
       r.onload = () => resolve(r.result);
       r.onerror = () => reject(r.error);
-      if (asText) r.readAsText(file); else r.readAsDataURL(file);
+      if (asText) r.readAsText(from); else r.readAsDataURL(from);
     });
   }
 

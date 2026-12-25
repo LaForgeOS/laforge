@@ -2134,12 +2134,14 @@ const NiceChatView = (() => {
     if (typeof Notify !== 'undefined') Notify.send({ title, message, type: 'error' });
   }
 
-  function _read(file, how) {
+  // A photo or video is read without the place it was taken.
+  async function _read(file, how) {
+    const from = how === 'text' ? file : await AttachmentUtils.withoutPlace(file);
     return new Promise((resolve, reject) => {
       const r = new FileReader();
       r.onload = () => resolve(r.result);
       r.onerror = () => reject(r.error);
-      if (how === 'text') r.readAsText(file); else r.readAsDataURL(file);
+      if (how === 'text') r.readAsText(from); else r.readAsDataURL(from);
     });
   }
 
