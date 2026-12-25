@@ -15,16 +15,9 @@
 ═══════════════════════════════════════════════════════════════════ */
 
 const TokenConfig = (() => {
-  /* One balance: every paid model draws on it. Kept as a map so code that
-     walks pools keeps working. */
+  /* One balance: every paid model draws on it, and a free one on none. */
   const POOLS = {
-    standard: {
-      id: 'standard',
-      label: 'Credit',
-      description: 'Your credit, in dollars. Every paid model draws on it.',
-      monthlyAllowance: 0,
-      requiresAddon: null,
-    },
+    standard: { id: 'standard', label: 'Credit' },
   };
 
   /* ── Models ───────────────────────────────────────────────── */
@@ -129,12 +122,6 @@ const TokenConfig = (() => {
     if (!r) return 0;
     return Math.ceil(Math.max(0, input || 0) * r.input + Math.max(0, output || 0) * r.output);
   }
-
-  function modelsInPool(poolId) {
-    return Object.keys(MODELS).filter(k => MODELS[k].pool === poolId);
-  }
-  function monthlyAllowance(poolId) { return POOLS[poolId]?.monthlyAllowance || 0; }
-  function requiredAddon(poolId) { return POOLS[poolId]?.requiresAddon || null; }
 
   /** The effort levels a model offers, lowest first ([] for none); Max only when `streamed`. */
   function effortLevels(modelId, { streamed = false } = {}) {
@@ -355,9 +342,8 @@ const TokenConfig = (() => {
 
   return {
     POOLS, MODELS, MARKUP,
-    getModel, poolFor, isFreeModel, modelsInPool, pricingFor, rateFor, costMicros, ratePair, rateLabel,
+    getModel, poolFor, isFreeModel, pricingFor, rateFor, costMicros, ratePair, rateLabel,
     EFFORT_LEVELS, effortLevels, effortDefault,
-    monthlyAllowance, requiredAddon,
     availableMicros, defaultEnabledModels,
     estimateInputTokens, estimateMicros, shortMessageMicros, formatDollars, formatTokens, summarizeUsage, tokensFor, IN_SHARE,
     REPLY_ALLOWANCE_TOKENS, INPUT_MARGIN, SERVER_SYSTEM_CHARS, SHORT_MESSAGE, ESTIMATE_LINE_MICROS, estimateSendTokens,

@@ -10,11 +10,9 @@ code = code.replace(/^const (\w+)\s*=/gm, 'globalThis.$1 =');
 eval(code);
 
 describe('TokenConfig — one balance in dollars', () => {
-  it('has a single pool, the credit balance, with no allowance or add-on', () => {
+  it('has a single pool, the credit balance', () => {
     expect(Object.keys(TokenConfig.POOLS)).toEqual(['standard']);
     expect(TokenConfig.POOLS.standard.label).toBe('Credit');
-    expect(TokenConfig.monthlyAllowance('standard')).toBe(0);
-    expect(TokenConfig.requiredAddon('standard')).toBeNull();
   });
 
   it('puts every paid model on that balance', () => {
@@ -234,7 +232,7 @@ describe('TokenConfig — pricing table', () => {
   it('prices retired ids for history rows but keeps them out of the lineup', () => {
     expect(TokenConfig.rateFor('grok-4-1-fast')).toEqual({ input: 0.4, output: 1 });
     expect(TokenConfig.pricingFor('llama-4-scout')).toEqual({ input: 0.11, output: 0.34 });
-    expect(TokenConfig.modelsInPool('standard')).not.toContain('grok-4-1-fast');
+    expect(TokenConfig.MODELS['grok-4-1-fast']).toBeUndefined();
     expect(TokenConfig.defaultEnabledModels()['llama-4-scout']).toBeUndefined();
   });
 });

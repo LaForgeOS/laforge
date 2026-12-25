@@ -899,11 +899,9 @@ test.describe('Dashboard', () => {
 
   test('the account menu names no plan (tokens replaced plans)', async ({ page }) => {
     await waitForApp(page);
-    const plan = page.locator('#side-account-plan');
     await page.evaluate(() => { State.set('user', { id: 'acct-a', email: 'a@example.com' }); });
     await expect(page.locator('#hdr-username')).toHaveText('a');
-    await page.evaluate(() => { document.dispatchEvent(new CustomEvent('nice:subscription-change', { detail: { userId: 'acct-a' } })); });
-    await expect(plan).toBeHidden();
+    await expect(page.locator('.side-account-text')).toHaveText('a');
   });
 
   test('the shortcuts the account menu advertises work', async ({ page }) => {

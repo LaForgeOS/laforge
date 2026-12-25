@@ -53,7 +53,7 @@ const VaultView = (() => {
     const canBuy = typeof Subscription === 'undefined' || !Subscription.canBuy || Subscription.canBuy();
     const enabled = State.get('enabled_models') || _defaultEnabled();
 
-    _drawn = _planKey();
+    _drawn = _signedIn();
 
     // The menus' kind goes in the page's header row, level with the
     // sidebar's; drawn on its own (a test), it stays in the page. The token
@@ -680,18 +680,15 @@ const VaultView = (() => {
     return TokenConfig.defaultEnabledModels();
   }
 
-  /* The plan loads after the page can open (a reload on #/models): draw
-     again when it changes what this page showed. */
-  let _el = null, _drawn = '';
+  /* The sign-in is read after the page can open (a reload on #/models), and
+     it opens the paid models: draw again when it changes. */
+  let _el = null, _drawn = null;
   let _view = 'grid'; // grid or list, for this visit to the app
-  function _planKey() {
-    return JSON.stringify([!!(typeof State !== 'undefined' && State.get('user'))]);
-  }
-  function _onPlan() {
+  const _signedIn = () => !!(typeof State !== 'undefined' && State.get('user'));
+  function _onUser() {
     if (!_el || !_el.isConnected || !_el.querySelector('.vault-wrap')) return;
-    if (_planKey() !== _drawn) render(_el);
+    if (_signedIn() !== _drawn) render(_el);
   }
-  if (typeof document !== 'undefined') document.addEventListener('nice:subscription-change', _onPlan);
 
   /* The whole page drawn again for something the user did not just do (a
      list that came in late: a server that never answered gives up fifteen
@@ -738,7 +735,7 @@ const VaultView = (() => {
     });
     _paintCounts(_el, typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null);
   }
-  if (typeof State !== 'undefined' && State.on) State.on('user', _onPlan);
+  if (typeof State !== 'undefined' && State.on) State.on('user', _onUser);
 
   return { title, render, MODEL_CATALOG };
 })();

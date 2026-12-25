@@ -202,12 +202,9 @@ const LLMConfig = (() => {
 
     // Capability fallback: if the resolved model isn't accessible to the
     // user (not in enabled_models and not the always-free Flash), walk
-    // DOWN the capability chain to the first accessible model. Without
-    // this, blueprints that hard-code a paid-tier model (e.g. all eleven
-    // captain specialists ship with `claude-sonnet-4-6`) hit a 402
-    // "subscription is inactive" when a free-tier user invokes them.
-    // The fallbackChain below only fires on 503/429 overload — hard
-    // subscription rejection has to be intercepted before the call.
+    // DOWN the capability chain to the first accessible model, so an agent
+    // that names a paid model still answers for someone who switched that
+    // model off. (The fallbackChain below only fires on 503/429 overload.)
     // Guard: skip the check when enabled_models is unset/empty (test
     // env, pre-bootstrap state) so the existing free-default behavior
     // is preserved when we can't determine access.

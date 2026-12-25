@@ -310,12 +310,11 @@ describe('VaultView header row', () => {
   });
 
   it('unlocks the paid models when the user signs in', async () => {
+    loadModule('views/vault.js'); // it listens to State, and the harness clears that before each test
     const { el } = await mountView(VaultView, { state: { enabled_models: {}, token_balance: { pools: {} } } });
     const locked = () => el.querySelector('.vault-model-card[data-model="gpt-5-mini"]').classList.contains('vault-model-locked');
     expect(locked()).toBe(true);
     mocks.State.set('user', { id: 'u1' });
-    // The app announces a sign-in's account load with this event.
-    document.dispatchEvent(new CustomEvent('nice:subscription-change'));
     expect(locked()).toBe(false);
   });
 

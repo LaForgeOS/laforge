@@ -1656,12 +1656,6 @@ const NICE = (() => {
   }
 
   /* ── Header user info (Name) ── */
-  let _planUserId = null;   // the account whose subscription has finished loading
-  document.addEventListener('nice:subscription-change', (e) => {
-    _planUserId = e.detail?.userId || null;
-    _updateHeaderUser();
-  });
-
   function _updateHeaderUser() {
     const user = State.get('user');
     const nameEl = document.getElementById('hdr-username');
@@ -1670,14 +1664,6 @@ const NICE = (() => {
     const name = String(meta.display_name || user?.email?.split('@')[0] || '');
     nameEl.textContent = name || Terminology.label('account');
 
-    // The plan shows only once this account's subscription has loaded, so it
-    // never reads "Free" for a paying user or carries over from another account.
-    const planEl = document.getElementById('side-account-plan');
-    if (planEl) {
-      // No plans since 2026-12-03: the menu's Credit row shows the balance.
-      planEl.textContent = '';
-      planEl.hidden = true;
-    }
     const idEl = document.getElementById('side-menu-id');
     if (idEl) idEl.textContent = user?.email || 'Sign in';
     const logout = document.getElementById('btn-logout');
@@ -1852,13 +1838,9 @@ const NICE = (() => {
         }
         _loadTokenBalance(user);
         _loadAdminFlag(user);
-        // Load subscription + auto-enable entitled models. Settings view
-        // also calls this, but the app needs it up front so the prompt
-        // panel's model dropdown populates with the user's paid-tier
-        // models the moment they land on any view.
-        if (typeof Subscription !== 'undefined' && Subscription.init) {
-          Subscription.init().catch(() => {}).then(() => document.dispatchEvent(new CustomEvent('nice:subscription-change', { detail: { userId: user.id } })));
-        }
+        // An account's first sign-in here switches every model on, before
+        // any view lists them.
+        if (typeof Subscription !== 'undefined' && Subscription.init) Subscription.init();
         if (typeof Notify !== 'undefined') Notify.subscribePush().catch(() => {});
         // Hydrate the notification store from Supabase so the Alerts page and
         // PWA badge survive a reload (the store was previously session-only).
@@ -2616,12 +2598,10 @@ const NICE = (() => {
   /* Seed State.enabled_models synchronously at boot so consumers that
      resolve models early (llm-config's capability-downgrade guard,
      mission-runner, the prompt-panel dropdown) never observe `undefined`
-     during the async window before Subscription.init() lands. Reads the
-     user's saved toggles from localStorage; if absent, falls back to the
-     free-only default via the TokenConfig SSOT. Subscription.init() still
-     runs later and *widens* this additively as entitlements resolve, so a
-     paid user's premium models light up once their subscription loads.
-     Decouples first-paint model access from the subscription module. */
+     before the sign-in is read. Reads the user's saved toggles from
+     localStorage; if absent, falls back to every model on (the TokenConfig
+     SSOT). Subscription.init() switches them all on once more for an
+     account that has not had that yet. */
   function _hydrateEnabledModels() {
     if (typeof State === 'undefined') return;
     if (State.get('enabled_models')) return; // already seeded this session

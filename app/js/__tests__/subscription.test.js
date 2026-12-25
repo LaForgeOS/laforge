@@ -5,33 +5,7 @@ import { fileURLToPath } from 'url';
 
 const __dir = dirname(fileURLToPath(import.meta.url));
 
-// Stub globals that subscription.js's IIFE accesses at definition time.
-// Everything is optional (the module guards with `typeof X !== 'undefined'`),
-// but providing them gets us predictable behavior in tests.
-globalThis.window = globalThis;
-globalThis.localStorage = {
-  _s: {},
-  getItem(k) { return this._s[k] ?? null; },
-  setItem(k, v) { this._s[k] = v; },
-  removeItem(k) { delete this._s[k]; },
-};
-globalThis.Utils = { KEYS: { plan: 'nice-plan', enabledModels: 'nice-enabled-models' } };
-
-// Do NOT redefine localStorage or State — the global setup.js already
-// provides mocks for both (with State._reset for beforeEach cleanup).
-// Patch localStorage._s onto the global mock so our existing tests'
-// reset semantics still work the way they used to.
-if (!globalThis.localStorage._s) globalThis.localStorage._s = {};
-const _realGet = globalThis.localStorage.getItem.bind(globalThis.localStorage);
-const _realSet = globalThis.localStorage.setItem.bind(globalThis.localStorage);
-// Bridge the _s proxy for tests that poke it directly.
-globalThis.localStorage._s = new Proxy({}, {
-  get: (_, k) => _realGet(k),
-  set: (_, k, v) => { _realSet(k, v); return true; },
-  deleteProperty: (_, k) => { globalThis.localStorage.removeItem(k); return true; },
-});
-
-// TokenConfig is needed by _autoEnableEntitled but isn't in setup.
+// The real price list and models (setup.js mocks State and localStorage).
 {
   let tcCode = readFileSync(resolve(__dir, '../lib/token-config.js'), 'utf-8');
   tcCode = tcCode.replace(/^const (\w+)\s*=/gm, 'globalThis.$1 =');
@@ -202,306 +176,70 @@ describe('Subscription in the phone apps', () => {
   });
 });
 
-describe('Subscription._aggregate (multi-row status)', () => {
-  it('keeps an active Pro user active when a SEPARATE add-on row is past_due', () => {
-    // Regression: subscriptions are multi-row (one Stripe sub per Payment
-    // Link). A past_due Claude add-on must not downgrade a paid, active Pro.
-    const agg = Subscription._aggregate([
-      { plan: 'pro', status: 'active', addons: [] },
-      { plan: 'free', status: 'past_due', addons: ['claude'] },
-    ]);
-    expect(agg.plan).toBe('pro');
-    expect(agg.status).toBe('active');
-    expect(agg.addons).toEqual([]); // the dunning add-on is not a live entitlement
-  });
+describe('Subscription with billing off (self-hosters)', () => {
+  afterEach(() => { delete window.NICE_CONFIG; delete globalThis.SB; });
 
-  it('surfaces past_due only when no row is live', () => {
-    const agg = Subscription._aggregate([
-      { plan: 'free', status: 'past_due', addons: ['claude'] },
-    ]);
-    expect(agg.status).toBe('past_due');
-  });
-
-  it('is active when every entitlement-bearing row is active', () => {
-    const agg = Subscription._aggregate([
-      { plan: 'pro', status: 'active', addons: [] },
-      { plan: 'free', status: 'active', addons: ['claude'] },
-    ]);
-    expect(agg.plan).toBe('pro');
-    expect(agg.status).toBe('active');
-    expect(agg.addons).toEqual(['claude']);
-  });
-
-  it('falls back to the first row status when nothing is live or past_due', () => {
-    const agg = Subscription._aggregate([
-      { plan: 'pro', status: 'canceled', addons: [] },
-    ]);
-    expect(agg.status).toBe('canceled');
-  });
-
-  it('normalizes add-on identity casing/whitespace so the entitlement check matches', () => {
-    // Regression: the entitlement check matches against lowercase pool keys
-    // from TokenConfig. A webhook row writing 'Claude' or ' premium ' must not
-    // silently revoke a paying customer's models.
-    const agg = Subscription._aggregate([
-      { plan: 'pro', status: 'active', addons: ['Claude', ' PREMIUM '] },
-    ]);
-    expect(agg.addons).toEqual(['claude', 'premium']);
-  });
-
-  it('ignores non-string and empty add-on entries', () => {
-    const agg = Subscription._aggregate([
-      { plan: 'pro', status: 'active', addons: ['claude', '', null, 42, '  '] },
-    ]);
-    expect(agg.addons).toEqual(['claude']);
-  });
-
-  it('surfaces trialing as its real status, not a synthetic active', () => {
-    // A trial grants no paid access (isPro gates on 'active'). The plan still
-    // reflects the subscription they hold, but the status must stay 'trialing'
-    // so isPro() can deny premium access until the trial converts.
-    const agg = Subscription._aggregate([
-      { plan: 'pro', status: 'trialing', addons: ['claude'] },
-    ]);
-    expect(agg.status).toBe('trialing');
-    expect(agg.plan).toBe('pro');
-  });
-
-  it('lets an active row outrank a separate trialing row', () => {
-    const agg = Subscription._aggregate([
-      { plan: 'pro', status: 'active', addons: [] },
-      { plan: 'free', status: 'trialing', addons: ['premium'] },
-    ]);
-    expect(agg.status).toBe('active');
-  });
-});
-
-describe('Subscription._tryStripeSubscribe (fallback-safe edge fn call)', () => {
-  afterEach(() => { delete globalThis.SB; });
-
-  it('returns null when SB is not ready (caller falls back to the Payment Link)', async () => {
-    globalThis.SB = { isReady: () => false, client: {} };
-    expect(await Subscription._tryStripeSubscribe({ planId: 'pro' })).toBeNull();
-  });
-
-  it('returns the checkout url when the function responds with one', async () => {
-    globalThis.SB = { isReady: () => true, client: { functions: { invoke: async () => ({ data: { url: 'https://checkout.x' }, error: null }) } } };
-    expect(await Subscription._tryStripeSubscribe({ planId: 'pro' })).toBe('https://checkout.x');
-  });
-
-  it('returns null when the function errors (missing / undeployed)', async () => {
-    globalThis.SB = { isReady: () => true, client: { functions: { invoke: async () => ({ data: null, error: { message: 'Function not found' } }) } } };
-    expect(await Subscription._tryStripeSubscribe({ planId: 'pro' })).toBeNull();
-  });
-
-  it('returns null when the response carries no url', async () => {
-    globalThis.SB = { isReady: () => true, client: { functions: { invoke: async () => ({ data: {}, error: null }) } } };
-    expect(await Subscription._tryStripeSubscribe({ action: 'addon_add', addonId: 'claude' })).toBeNull();
-  });
-
-  it('swallows a thrown invoke (network failure) and returns null', async () => {
-    globalThis.SB = { isReady: () => true, client: { functions: { invoke: async () => { throw new Error('network down'); } } } };
-    expect(await Subscription._tryStripeSubscribe({ planId: 'pro' })).toBeNull();
-  });
-});
-
-describe('Subscription.getActiveShipLimit (Free = 1, Pro = unlimited)', () => {
-  beforeEach(() => {
-    globalThis.Notify = { send: vi.fn() };
-    // Plain store — the file's localStorage Proxy recurses on a real getItem,
-    // and the free path reads localStorage.getItem(plan). Mirrors the
-    // auto-enable suite's reset.
-    globalThis.localStorage._s = {};
-    delete window.NICE_CONFIG;
-  });
-
-  it('returns 1 for a free user (paywall on, no Pro subscription)', () => {
-    expect(Subscription.isPro()).toBe(false);
-    expect(Subscription.getActiveShipLimit()).toBe(1);
-  });
-
-  it('returns Infinity for a Pro user', () => {
-    window.NICE_CONFIG = { paywallEnabled: false };
-    expect(Subscription.isPro()).toBe(true);
-    expect(Subscription.getActiveShipLimit()).toBe(Infinity);
-    delete window.NICE_CONFIG;
-  });
-});
-
-describe('Subscription paywall-disabled bypass (self-hosters)', () => {
-  beforeEach(() => {
-    globalThis.Notify = { send: vi.fn() };
-  });
-
-  it('reports Pro + all add-ons when paywall is disabled via window.NICE_CONFIG', async () => {
-    window.NICE_CONFIG = { paywallEnabled: false };
-    // getSubscription caches, so we call it then inspect shape.
-    const sub = await Subscription.getSubscription();
-    expect(sub.plan).toBe('pro');
-    expect(sub.status).toBe('active');
-    expect(sub.addons).toEqual(expect.arrayContaining(['claude', 'premium']));
-    expect(Subscription.isPro()).toBe(true);
-    expect(Subscription.hasAddon('claude')).toBe(true);
-    expect(Subscription.hasAddon('premium')).toBe(true);
-    // Clean up the global so unrelated tests aren't affected.
-    delete window.NICE_CONFIG;
-  });
-
-  it('respects paywallEnabled:true as the default when no config is set', () => {
-    delete window.NICE_CONFIG;
+  it('is on unless the page says otherwise', () => {
     expect(Subscription.paywallEnabled()).toBe(true);
-  });
-
-  it('respects an explicit paywallEnabled:true setting', () => {
     window.NICE_CONFIG = { paywallEnabled: true };
     expect(Subscription.paywallEnabled()).toBe(true);
-    delete window.NICE_CONFIG;
-  });
-});
-
-describe('Subscription auto-enable hydrates State on repeat init', () => {
-  beforeEach(() => {
-    globalThis.Notify = { send: vi.fn() };
-    localStorage._s = {};
-    State.set('enabled_models', undefined);
-  });
-
-  it('populates State.enabled_models from localStorage when fingerprint already matches', async () => {
-    // Simulates the production bug: a returning user lands on the app
-    // with localStorage carrying an entitlement fingerprint from a prior
-    // session. State is fresh (undefined). Without the hydration fix,
-    // the fingerprint-matches early-return would leave State empty and
-    // the prompt-panel dropdown would show only the default Gemini.
-
-    window.NICE_CONFIG = { paywallEnabled: false }; // forces pro+both add-ons
-    localStorage._s['nice-enabled-models'] = JSON.stringify({
-      'gemini-2-5-flash': true,
-      'gpt-5-mini': true,
-      'llama-4-scout': true,
-      'claude-4-6-sonnet': false,
-    });
-    localStorage._s['nice-subscription-last-entitlement'] = 'pro|claude,premium';
-    State.set('enabled_models', undefined);
-
-    await Subscription.init();
-
-    const afterInit = State.get('enabled_models');
-    expect(afterInit).toBeDefined();
-    expect(typeof afterInit).toBe('object');
-    expect(afterInit['gemini-2-5-flash']).toBe(true);
-    expect(afterInit['gpt-5-mini']).toBe(true);
-    expect(afterInit['llama-4-scout']).toBe(true);
-
-    delete window.NICE_CONFIG;
-  });
-
-  it('switches every model on once for an account last seen under a plan', async () => {
-    // One token balance since 2026-12-03: an account from the plan days
-    // (fingerprint 'free|') gets every model on, and the fingerprint moves
-    // to 'tokens' so its own switches stand afterwards.
-
     window.NICE_CONFIG = { paywallEnabled: false };
-    localStorage._s['nice-subscription-last-entitlement'] = 'free|';
-    localStorage._s['nice-enabled-models'] = JSON.stringify({
-      'gemini-2-5-flash': true,
-    });
-
-    await Subscription.init();
-
-    const afterInit = State.get('enabled_models');
-    expect(afterInit['gpt-5-mini']).toBe(true);
-    expect(afterInit['claude-4-6-sonnet']).toBe(true);
-    expect(afterInit['claude-5-2-fable']).toBe(true);
-    expect(localStorage._s['nice-subscription-last-entitlement']).toBe('tokens');
-
-    delete window.NICE_CONFIG;
+    expect(Subscription.paywallEnabled()).toBe(false);
   });
 
-  it('is a no-op when fingerprint matches and State already has the data', async () => {
+  it('starts no checkout, as the Credit page says there', async () => {
     window.NICE_CONFIG = { paywallEnabled: false };
-    const pristine = { 'gemini-2-5-flash': true, 'gpt-5-mini': true };
-    State.set('enabled_models', pristine);
-    localStorage._s['nice-subscription-last-entitlement'] = 'tokens';
-    localStorage._s['nice-enabled-models'] = JSON.stringify(pristine);
-
-    await Subscription.init();
-
-    // State is resynced from current state — the same object shape.
-    const afterInit = State.get('enabled_models');
-    expect(afterInit['gemini-2-5-flash']).toBe(true);
-    expect(afterInit['gpt-5-mini']).toBe(true);
-
-    delete window.NICE_CONFIG;
-  });
-});
-
-describe('Subscription.setAddon (Pro gate)', () => {
-  beforeEach(() => { globalThis.Notify = { send: vi.fn() }; });
-  afterEach(() => { delete globalThis.SB; });
-
-  it('blocks adding an add-on when the user is signed in but not Pro', async () => {
-    delete globalThis.window.NICE_CONFIG; // paywall on
     State.set('user', { id: 'u1', email: 'a@b.c' });
-    // Establish a deterministic FREE state: getSubscription with no rows sets
-    // the module's _subscription to the free fallback (a prior init test may
-    // have left it Pro — module state persists across tests in a file).
-    globalThis.SB = {
-      isReady: () => true,
-      client: {
-        auth: { getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }) },
-        from: () => ({ select: () => ({ eq: async () => ({ data: [] }) }) }),
-      },
-    };
-    await Subscription.getSubscription();
-    // Add-ons require base Pro, so setAddon must refuse to start a checkout
-    // that would orphan the add-on on a free account.
-    await Subscription.setAddon('claude', true);
-    expect(Notify.send).toHaveBeenCalledTimes(1);
-    expect(Notify.send.mock.calls[0][0].title).toMatch(/Pro/i);
-  });
-});
-
-describe('Subscription.subscribe (legacy plan-alias resolution)', () => {
-  beforeEach(() => { globalThis.Notify = { send: vi.fn() }; });
-  afterEach(() => { delete globalThis.SB; delete globalThis.StripeConfig; });
-
-  it('maps a legacy plan name down to its modern plan before the Stripe call', async () => {
-    State.set('user', { id: 'u1', email: 'a@b.c' });
-    // subscribe() resolves the alias, then hands the resolved planId to the
-    // stripe-subscribe edge function. Return no url so we skip navigation and
-    // only assert the planId ('pro', not 'cruiser') that reached the function.
-    const invoke = vi.fn(async () => ({ data: { url: null }, error: null }));
+    const invoke = vi.fn(async () => ({ data: { url: 'https://checkout.stripe.com/x' } }));
     globalThis.SB = { isReady: () => true, client: { functions: { invoke } } };
-    await Subscription.subscribe('cruiser'); // legacy alias for 'pro'
-    expect(invoke).toHaveBeenCalledWith('stripe-subscribe', expect.objectContaining({
-      body: expect.objectContaining({ planId: 'pro' }),
-    }));
+    expect(await Subscription.buyCredit(25)).toBe(false);
+    expect(invoke).not.toHaveBeenCalled();
   });
 });
 
-describe('Subscription.subscribe (Payment-Link fallback retired)', () => {
-  beforeEach(() => { globalThis.Notify = { send: vi.fn() }; });
-  afterEach(() => { delete globalThis.SB; delete globalThis.StripeConfig; });
+describe('Subscription.init: the models an account starts with', () => {
+  const KEY = 'nice-subscription-last-entitlement';
+  beforeEach(() => { State.set('enabled_models', undefined); });
+  const saved = () => JSON.parse(localStorage.getItem('nice-enabled-models'));
 
-  it('surfaces a retryable error instead of fragmenting via a Payment Link', async () => {
-    State.set('user', { id: 'u1', email: 'a@b.c' });
-    // SB not ready -> _tryStripeSubscribe resolves null (no checkout url).
-    globalThis.SB = { isReady: () => false, client: {} };
-    // A Payment Link is available, but the retired fallback must NOT open it —
-    // doing so would mint a separate customer + subscription (the #715/#797 bug).
-    globalThis.StripeConfig = { getSubscription: vi.fn(() => ({ paymentLinkUrl: 'https://buy.stripe.com/x' })) };
-    await Subscription.subscribe('pro');
-    expect(StripeConfig.getSubscription).not.toHaveBeenCalled();
-    expect(Notify.send).toHaveBeenCalledTimes(1);
-    const arg = Notify.send.mock.calls[0][0];
-    expect(arg.title).toMatch(/unavailable/i);
-    expect(typeof arg.undo).toBe('function'); // retry CTA
+  it('switches every model on, once, for a new account', async () => {
+    await Subscription.init();
+    const on = State.get('enabled_models');
+    for (const id of Object.keys(TokenConfig.MODELS)) expect(on[id], id).toBe(true);
+    expect(saved()).toEqual(on);
+    expect(localStorage.getItem(KEY)).toBe('tokens');
+  });
+
+  it('switches every model on, once, for an account last seen under a plan', async () => {
+    localStorage.setItem(KEY, 'pro|claude,premium');
+    localStorage.setItem('nice-enabled-models', JSON.stringify({ 'gemini-2-5-flash': true, 'gpt-5-mini': false }));
+    await Subscription.init();
+    expect(State.get('enabled_models')['gpt-5-mini']).toBe(true);
+    expect(State.get('enabled_models')['claude-5-2-fable']).toBe(true);
+    expect(localStorage.getItem(KEY)).toBe('tokens');
+  });
+
+  it("then leaves the user's own switches alone, and reads them back on a fresh page", async () => {
+    localStorage.setItem(KEY, 'tokens');
+    localStorage.setItem('nice-enabled-models', JSON.stringify({ 'gemini-2-5-flash': true, 'gpt-5-mini': false }));
+    await Subscription.init();
+    expect(State.get('enabled_models')).toEqual({ 'gemini-2-5-flash': true, 'gpt-5-mini': false });
+    expect(saved()).toEqual({ 'gemini-2-5-flash': true, 'gpt-5-mini': false });
+  });
+
+  it('starts from what is in use when saved switches cannot be read', async () => {
+    localStorage.setItem(KEY, 'tokens');
+    localStorage.setItem('nice-enabled-models', '{not json');
+    await Subscription.init();
+    expect(State.get('enabled_models')).toEqual({});
+    State.set('enabled_models', { 'gpt-5-mini': true });
+    await Subscription.init();
+    expect(State.get('enabled_models')).toEqual({ 'gpt-5-mini': true });
   });
 });
 
-// Stripe checkout full-navigates the CURRENT tab (same as the billing portal),
-// so the flow stays in one tab; the success_url returns to a fresh app load
-// that re-fetches billing state on init.
+// Stripe checkout opens in the CURRENT tab, so the flow stays in one tab; the
+// success_url returns to a fresh app load that reads the balance again.
 describe('Subscription checkout navigation', () => {
   let _origLocation;
   beforeEach(() => {
@@ -516,19 +254,12 @@ describe('Subscription checkout navigation', () => {
     delete globalThis.StripeConfig;
   });
 
-  it('navigates the current tab to a valid Stripe checkout URL', () => {
+  it('does not go to a checkout address that is not Stripe\'s', async () => {
     State.set('user', { id: 'u1', email: 'a@b.c' });
-    globalThis.StripeConfig = { getTopUp: () => ({ paymentLinkUrl: 'https://buy.stripe.com/test_123' }) };
-    Subscription.buyTopUp('standard-boost');
-    expect(window.location.href).toContain('buy.stripe.com/test_123');
-  });
-
-  it('does not navigate when the checkout URL is on an unexpected domain', () => {
-    State.set('user', { id: 'u1', email: 'a@b.c' });
-    globalThis.StripeConfig = { getTopUp: () => ({ paymentLinkUrl: 'https://evil.example.com/x' }) };
-    Subscription.buyTopUp('standard-boost');
+    globalThis.SB = { isReady: () => true, client: { functions: { invoke: async () => ({ data: { url: 'https://evil.example.com/x' }, error: null }) } } };
+    await Subscription.buyCredit(25);
     expect(window.location.href).toBe('');
-    expect(globalThis.Notify.send).toHaveBeenCalled();
+    expect(Notify.send).toHaveBeenCalled();
   });
 
   it('buyCredit() opens the checkout stripe-tokens returns for a whole-dollar amount', async () => {
@@ -566,51 +297,5 @@ describe('Subscription checkout navigation', () => {
     expect(await Subscription.buyCredit(10)).toBe(false);
     expect(window.location.href).toBe('');
     expect(Notify.send).toHaveBeenCalledWith(expect.objectContaining({ title: "Couldn't start checkout" }));
-  });
-
-  it('refresh() re-fetches the subscription so a just-purchased Pro reflects', async () => {
-    State.set('user', { id: 'u1', email: 'a@b.c' });
-    globalThis.SB = {
-      isReady: () => true,
-      client: {
-        auth: { getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }) },
-        from: () => ({ select: () => ({ eq: async () => ({ data: [] }) }) }),
-      },
-    };
-    await Subscription.refresh();
-    expect(Subscription.isPro()).toBe(false);
-
-    // Webhook has since written a live Pro row; refresh() must pick it up.
-    globalThis.SB.client.from = () => ({ select: () => ({ eq: async () => ({ data: [{ plan: 'pro', status: 'active', addons: [] }] }) }) });
-    await Subscription.refresh();
-    expect(Subscription.isPro()).toBe(true);
-  });
-});
-
-// End-to-end gate for the product decision: a trialing subscription grants no
-// paid access (free Gemini only) until it converts to an active status.
-describe('Subscription.isPro — trialing grants no paid access', () => {
-  beforeEach(() => { delete globalThis.window.NICE_CONFIG; }); // paywall on
-  afterEach(() => { delete globalThis.SB; });
-
-  async function hydrate(rows) {
-    globalThis.SB = {
-      isReady: () => true,
-      client: {
-        auth: { getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }) },
-        from: () => ({ select: () => ({ eq: async () => ({ data: rows }) }) }),
-      },
-    };
-    await Subscription.getSubscription();
-  }
-
-  it('denies Pro while a subscription is only trialing', async () => {
-    await hydrate([{ plan: 'pro', status: 'trialing', addons: ['claude'] }]);
-    expect(Subscription.isPro()).toBe(false);
-  });
-
-  it('grants Pro once the trial converts to an active status', async () => {
-    await hydrate([{ plan: 'pro', status: 'active', addons: [] }]);
-    expect(Subscription.isPro()).toBe(true);
   });
 });
