@@ -2066,6 +2066,9 @@ const NiceChatView = (() => {
       return;
     }
     if (!e.target || e.target.id !== 'nc-side-url' || e.key !== 'Escape') return;
+    // With nothing to put back the key is not taken: on Android it is Back,
+    // which then shuts the panel.
+    if (!e.target.dataset.edited && !_sideNotice) { e.target.select(); return; }
     e.preventDefault();
     e.stopPropagation();
     delete e.target.dataset.edited;
