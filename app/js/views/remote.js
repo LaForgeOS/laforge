@@ -95,7 +95,7 @@ const RemoteView = (() => {
     // Called off at RemoteHost, which holds the channel: the code is
     // forgotten and nothing more is heard from it or sent to it.
     if (cancel) cancel.addEventListener('click', () => { const was = _pairing; _pairing = null; if (was) RemoteHost.cancel(was.pair.id); _paintHost(); });
-    _el.querySelectorAll('[data-forget]').forEach(b => b.addEventListener('click', (e) => { if (Utils.pressCount(e) !== 2) RemoteHost.forget(b.dataset.forget); }));
+    _el.querySelectorAll('[data-forget]').forEach(b => b.addEventListener('click', (e) => { if (Utils.secondPress(e) !== 2) RemoteHost.forget(b.dataset.forget); }));
     if (open) _drawQR(open.link);
     if (_tick) { clearInterval(_tick); _tick = 0; }
     if (open) _tick = setInterval(() => { if (!_pairing || _pairing.pair.expires <= Date.now()) _paintHost(); else _paintLeft(); }, 1000);

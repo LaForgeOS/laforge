@@ -392,23 +392,23 @@ const Utils = (() => {
     return !touch || e.metaKey || e.ctrlKey || !_keysOnScreen();
   }
 
-  /* Which press in a row this is, in one place: 2 is the second of a double.
-     That one was meant for what was there for the first, so a window that came
-     up in between doesn't get it, and a button that took the place of another
-     can ask. By the clock and the place too: an iPhone calls every press the
-     first. */
-  let _last = {};
-  document.addEventListener('click', (e) => {
+  /* The second press of a double was meant for what was there for the first,
+     so a window that the first opened doesn't get it, and a button that took
+     the place of another can ask (secondPress). By the clock and the place
+     too: an iPhone counts every press as the first. */
+  let _press = {}, _second = null;
+  if (typeof document !== 'undefined') document.addEventListener('click', (e) => {
+    const win = e.target.closest?.('dialog, [class*="modal-overlay"]') || null, { at, x, y, win: was } = _press;
+    _second = e.detail > 1 || (e.detail && e.timeStamp - at < 400 && Math.hypot(e.clientX - x, e.clientY - y) < 25) ? e : null;
     if (!e.detail) return; // from a key, or the app itself
-    const { e: was, n, win: under } = _last, win = e.target.closest?.('dialog, [class*="modal-overlay"]') || null;
-    const soon = !!was && e.timeStamp - was.timeStamp < 400 && Math.hypot(e.clientX - was.clientX, e.clientY - was.clientY) < 25;
-    _last = { e, n: e.detail > 1 ? e.detail : soon ? n + 1 : 1, win };
-    if (_last.n < 2 || !win || win === under) return;
-    _last.win = under;
+    _press = { at: e.timeStamp, x: e.clientX, y: e.clientY, win, n: e.detail > 1 ? e.detail : _second ? _press.n + 1 : 1 };
+    if (!_second || !win || win === was) return;
+    _press.win = was;
     e.preventDefault();
     e.stopPropagation();
   }, true);
-  const pressCount = (e) => (e === _last.e ? _last.n : 1);
+  // 2 for that press, 3 for one as quick after it, and 0 for a first.
+  const secondPress = (e) => (e === _second ? _press.n : 0);
 
   /* A dialog keeps the keyboard while it is up. Focus moves into the box,
      Tab and Shift+Tab stay inside it, Escape asks it to close, and when it
@@ -567,5 +567,5 @@ const Utils = (() => {
     box.insertAdjacentElement('afterend', note);
   }
 
-  return { esc, escAttr, safeUrl, sayMore, publicOrigin, here, loggedPath, dropKeys, makeRoom, holdRoom, freeRoom, hasRoom, bigStore, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, roomAbove, enterSends, pressCount, holdFocus, onLeave, openWindow, shutWindow, toFront, plainError, isNetworkError, useWebFonts, KEYS };
+  return { esc, escAttr, safeUrl, sayMore, publicOrigin, here, loggedPath, dropKeys, makeRoom, holdRoom, freeRoom, hasRoom, bigStore, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, roomAbove, enterSends, secondPress, holdFocus, onLeave, openWindow, shutWindow, toFront, plainError, isNetworkError, useWebFonts, KEYS };
 })();

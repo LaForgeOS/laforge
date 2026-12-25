@@ -1902,7 +1902,7 @@ const NiceChatView = (() => {
     form.addEventListener('submit', (e) => { e.preventDefault(); _submit(); });
     // Send, Stop and Voice take each other's place: the second press of a
     // double on one isn't for the next.
-    form.addEventListener('click', (e) => { if (Utils.pressCount(e) > 1 && e.target.closest('#nc-send, #nc-stop, #nc-voice')) { e.preventDefault(); e.stopPropagation(); } }, true);
+    form.addEventListener('click', (e) => { if (Utils.secondPress(e) && e.target.closest('#nc-send, #nc-stop, #nc-voice')) { e.preventDefault(); e.stopPropagation(); } }, true);
     input.addEventListener('keydown', (e) => {
       if (Utils.enterSends(e)) { e.preventDefault(); _submit(); }
       // Escape ends a recording and keeps what was said in the box.
@@ -2118,7 +2118,7 @@ const NiceChatView = (() => {
     }
     const btn = e.target.closest('[data-act]');
     if (!btn || !_el.contains(btn)) return;
-    if (['pfile-x', 'unfile'].includes(btn.dataset.act) && Utils.pressCount(e) === 2) return; // the next file moves into its place
+    if (['pfile-x', 'unfile'].includes(btn.dataset.act) && Utils.secondPress(e) === 2) return; // the next file moves into its place
     // A button in a pane beside the conductor acts on that pane's chat.
     const pane = btn.closest('[data-pane]');
     const chatId = pane ? pane.dataset.pane : (_route && _route.id);

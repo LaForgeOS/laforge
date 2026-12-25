@@ -248,11 +248,11 @@ describe('Utils.openWindow, for a window that is part of its page', () => {
     });
 
     it('can be told by a button that took the place of another', () => {
-      const counts = [], hear = (e) => counts.push(Utils.pressCount(e));
+      const counts = [], hear = (e) => counts.push(Utils.secondPress(e));
       document.getElementById('one').addEventListener('click', hear);
       press(document.getElementById('three'));
       for (const next of [{ after: 200 }, { after: 200 }, { after: 600 }, { after: 50, count: 0 }, { after: 50, count: 2 }]) press(document.getElementById('one'), next);
-      expect(counts).toEqual([2, 3, 1, 1, 2]);
+      expect(counts).toEqual([2, 3, 0, 0, 2]);
     });
   });
 });
