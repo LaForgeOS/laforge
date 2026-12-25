@@ -56,6 +56,21 @@ async function navigateTo(page, hash, expectedTitle) {
   }
 }
 
+// Cloudflare adds its visit counter to every live page, a module script at the
+// end of the body. Where a firewall swallows that address the app stayed blank.
+test('the app starts though the visit counter never answers', async ({ page }) => {
+  let asked = false;
+  await page.route('https://static.cloudflareinsights.com/**', () => { asked = true; });
+  await page.route(/\/app\/(\?.*)?$/, async (route) => {
+    const res = await route.fetch();
+    const counter = '<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" crossorigin="anonymous"></script>';
+    await route.fulfill({ response: res, body: (await res.text()).replace('</body>', counter + '</body>') });
+  });
+  await page.goto('./', { waitUntil: 'commit' });
+  await expect(page.locator('#nc-input')).toBeVisible({ timeout: 10000 });
+  expect([asked, await page.evaluate(() => document.readyState)]).toEqual([true, 'interactive']);
+});
+
 // ═══════════════════════════════════════════════════════════════════
 // Smoke Tests — verify the app loads and basic navigation works
 // ═══════════════════════════════════════════════════════════════════

@@ -54,8 +54,10 @@ export function loadModule(relPath) {
   // view/lib here); a future module with a second top-level const would also
   // be promoted to a global — usually harmless, but worth knowing.
   code = code.replace(/^const (\w+)\s*=/gm, 'globalThis.$1 =');
+  // nice.js starts the app once the page has been read. No test asks for that.
+  if (relPath === 'nice.js') Object.defineProperty(document, 'readyState', { value: 'loading', configurable: true });
   // eslint-disable-next-line no-eval
-  eval(code);
+  try { eval(code); } finally { if (relPath === 'nice.js') delete document.readyState; }
 }
 
 /**

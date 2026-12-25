@@ -2825,17 +2825,23 @@ const NICE = (() => {
    The app is many separate scripts. If one fails to arrive (a weak
    connection, a server hiccup), starting up throws part-way and the page
    was left blank with nothing said. Say so, with a way to try again. */
-document.addEventListener('DOMContentLoaded', () => {
-  Utils.useWebFonts();
-  try {
-    NICE.init();
-  } catch (err) {
-    console.error('[NICE] Startup failed:', err);
-    const view = document.getElementById('app-view');
-    if (!view || view.children.length) return;
-    view.innerHTML = '<div class="app-empty" role="alert"><h2>La Forge did not finish loading</h2>'
-      + '<p>Part of the app did not arrive, most often because of a weak connection.</p>'
-      + '<div class="app-empty-acts"><button type="button" class="btn btn-primary btn-sm">Reload</button></div></div>';
-    view.querySelector('button').addEventListener('click', () => location.reload());
-  }
-});
+(() => {
+  const start = () => {
+    Utils.useWebFonts();
+    try {
+      NICE.init();
+    } catch (err) {
+      console.error('[NICE] Startup failed:', err);
+      const view = document.getElementById('app-view');
+      if (!view || view.children.length) return;
+      view.innerHTML = '<div class="app-empty" role="alert"><h2>La Forge did not finish loading</h2>'
+        + '<p>Part of the app did not arrive, most often because of a weak connection.</p>'
+        + '<div class="app-empty-acts"><button type="button" class="btn btn-primary btn-sm">Reload</button></div></div>';
+      view.querySelector('button').addEventListener('click', () => location.reload());
+    }
+  };
+  // The app's last script: the page is read and the others have run. Not on
+  // DOMContentLoaded, which also waits for the visit counter Cloudflare adds
+  // to the live page. Where a firewall swallows that one, the app stayed blank.
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true }); else start();
+})();
