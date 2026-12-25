@@ -52,6 +52,25 @@ const SB = (() => {
     } catch { return null; }
   }
 
+  // A read from the database that gets no answer in this long has failed. The
+  // browser itself waits for minutes, and the page would say "Loading" for as
+  // long. Only until the answer begins, so a long one still arrives on a slow
+  // line; and only reads: a write may have been done all the same.
+  const READ_WAIT = 20000;
+  const READS = /\/rest\/v1\/rpc\/(?:is_admin|library_themes_(?:page|mine|waiting))$/; // functions that only look something up
+  function _fetch(input, init = {}) {
+    const url = String(input);
+    const read = init.method === 'GET' ? url.startsWith(URL + '/rest/v1/') : READS.test(url);
+    if (!read || init.signal) return fetch(input, init);
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), READ_WAIT);
+    return fetch(input, { ...init, signal: stop.signal }).catch((err) => {
+      // Said as a lost connection (Utils.plainError), under the name the
+      // client does not ask again for: three more goes would be over a minute.
+      throw stop.signal.aborted ? Object.assign(new Error('Failed to fetch'), { name: 'AbortError' }) : err;
+    }).finally(() => clearTimeout(timer));
+  }
+
   function client() {
     if (!_client && typeof supabase !== 'undefined') {
       _client = supabase.createClient(URL, KEY, {
@@ -61,6 +80,7 @@ const SB = (() => {
           autoRefreshToken: true,
           detectSessionInUrl: true,
         },
+        global: { fetch: _fetch },
       });
       // A password-reset link lands the user back in the app with a recovery
       // token in the URL; Supabase parses it and emits PASSWORD_RECOVERY. Surface

@@ -3,7 +3,7 @@
  * Tests retry logic, null-safety, db helpers, auth helpers, and edge functions.
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
@@ -327,5 +327,46 @@ describe('SB.pkceClient (desktop sign-in in the browser)', () => {
     expect(opts.auth.storageKey).not.toBe('nice-auth');
     // The app's own client keeps its flow: email links and the website are unchanged.
     expect(SB.client).not.toBe(pk);
+  });
+});
+
+// Usage and the theme library said "Loading" for as long as the browser was
+// willing to wait: minutes, when the server took a request and never answered.
+describe('a server that does not answer', () => {
+  // The client the app ships, over a network the test holds.
+  const over = (fetched) => {
+    const read = (file) => readFileSync(resolve(__dirname_local, '../..', file), 'utf8');
+    const lib = new Function('fetch', read('vendor/supabase-js-2.119.2.js') + '\n;return supabase;')(fetched);
+    return new Function('supabase', 'fetch', read('js/lib/supabase.js') + read('js/lib/utils.js') + '\n;return { SB, Utils };')(lib, fetched);
+  };
+  const cut = (init, fail) => { if (init && init.signal) init.signal.addEventListener('abort', () => fail(init.signal.reason)); };
+  const never = (url, init) => new Promise((_, fail) => { cut(init, fail); });
+  // The headers come at once; the rows take a slow line half a minute.
+  const slow = async (url, init) => ({
+    ok: true, status: 200, statusText: '', headers: new Headers({ 'content-type': 'application/json' }),
+    text: () => new Promise((done, fail) => { setTimeout(() => done('[{"id":"1"}]'), 30000); cut(init, fail); }),
+  });
+
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('ends a read after 20 seconds and says why, but not one that is coming in, nor a write', async () => {
+    const fetched = vi.fn(never);
+    const { SB, Utils } = over(fetched);
+    let said = null, library = null, wrote = null, rows = null;
+    SB.db('credit_transactions').list().catch((e) => { said = Utils.plainError(e); });
+    SB.client.rpc('library_themes_page', { p_query: '' }).then(({ error }) => { library = Utils.plainError(error); });
+    SB.db('chats').create({ id: '1' }).then(() => { wrote = 'done'; }, () => { wrote = 'failed'; });
+    over(slow).SB.db('chats').list().then((r) => { rows = r; });
+    await vi.advanceTimersByTimeAsync(19000);
+    expect(said).toBeNull();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(said).toBe("Couldn't reach La Forge. Check your connection and try again.");
+    expect(library).toBe(said);
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(rows).toEqual([{ id: '1' }]);
+    // The write may have been done: it is not given up on. Each read was asked once.
+    expect(wrote).toBeNull();
+    expect(fetched).toHaveBeenCalledTimes(3);
   });
 });
