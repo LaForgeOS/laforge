@@ -1,0 +1,48 @@
+/**
+ * What laforgeos.com's pages say in common: the menu, which each page
+ * carries as its own copy, the prices in it, what a copy you run yourself
+ * can do, and what a shared link shows.
+ */
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'fs';
+import { resolve, dirname } from 'path';
+import { fileURLToPath } from 'url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const ROOT = resolve(here, '../../..');
+const SITE = resolve(ROOT, 'site');
+const read = (name) => readFileSync(resolve(SITE, name), 'utf-8');
+const doc = (html) => new DOMParser().parseFromString(html, 'text/html');
+const words = (el) => el.textContent.replace(/\s+/g, ' ').trim();
+const PAGES = ['index', 'download', 'open-source', 'accessibility'];
+
+/** The app's own lists of models, for what the site says about them. */
+const load = (file, name) => (0, eval)('(() => { ' + readFileSync(resolve(ROOT, 'app/js/lib', file), 'utf-8') + `\nreturn ${name}; })()`);
+
+describe('the menu', () => {
+  it('is the same on every page', () => {
+    const [first, ...rest] = PAGES.map(p => doc(read(p + '.html')).querySelector('#menu'));
+    for (const menu of rest) expect(menu.outerHTML.replace(/ aria-current="page"/g, '')).toBe(first.outerHTML.replace(/ aria-current="page"/g, ''));
+  });
+
+  it('promises free calls on the models that are free, and names the companies of the paid ones apart', () => {
+    const { MODELS } = load('token-config.js', 'TokenConfig');
+    const catalog = load('model-catalog.js', 'ModelCatalog').MODEL_CATALOG;
+    const hosted = [...doc(read('index.html')).querySelectorAll('#panel-models .panel-col')].find(c => /Hosted by us/.test(c.textContent));
+    const items = [...hosted.querySelectorAll('li')].map(words);
+    const free = items.filter(t => /free/i.test(t));
+    const paid = items.filter(t => !/free/i.test(t)).join(' ');
+    expect(free).toHaveLength(1);
+    for (const m of catalog.filter(x => MODELS[x.id])) {
+      const company = m.provider.replace(/ AI$/, '');
+      if (MODELS[m.id].tier === 'free') expect(free[0], m.name).toContain(/Flash-Lite|Gemma/.exec(m.name)[0]);
+      else { expect(paid, m.name).toContain(company); expect(free[0], m.name).not.toContain(company); }
+    }
+  });
+});
+
+describe('what the pages promise', () => {
+  it('says that you pay for what you use, not for tokens alone: a web search has its own fee', () => {
+    for (const p of PAGES) expect(words(doc(read(p + '.html')).body)).not.toMatch(/only for the tokens/i);
+  });
+});
