@@ -7,6 +7,8 @@
  *   - a question too long to show whole can only be denied from the phone,
  *   - a phone told the computer isn't answering keeps trying, so it comes
  *     back by itself when La Forge is opened there,
+ *   - it finds out by itself when the computer goes quiet, or when its own
+ *     connection is lost, and says which of the two it is,
  *   - a message stays the user's until the computer has it: turned down,
  *     unsent or unanswered, it is put back in the box,
  *   - a pairing link is judged once the session is known, and one that
@@ -35,7 +37,7 @@ function fakeSB() {
         const ch = {
           handler: null,
           on(_t, _f, fn) { ch.handler = fn; return ch; },
-          subscribe(cb) { members.add(ch); setImmediate(() => cb('SUBSCRIBED')); return ch; },
+          subscribe(cb) { members.add(ch); ch.say = cb; setImmediate(() => cb('SUBSCRIBED')); return ch; },
           async send({ payload }) { for (const m of members) if (m !== ch && m.handler) await m.handler({ payload }); return 'ok'; },
         };
         return ch;
@@ -270,6 +272,64 @@ describe('RemoteView on the phone: a computer that was away', () => {
     await settle();
     expect(computer.heard).toEqual([]);
     vis.mockRestore();
+  });
+});
+
+describe('RemoteView on the phone: a connection that ends without a word', () => {
+  const pass = async (ms) => { for (let t = 0; t < ms; t += 1000) { vi.advanceTimersByTime(1000); await settle(); } };
+  const busy = { ...SNAP, busy: true, working: 'Working…' };
+  afterEach(() => vi.restoreAllMocks());
+
+  it('says the computer is gone within half a minute, and no longer that it is working', async () => {
+    await attachComputer(() => ({ t: 'snap', s: busy }));
+    await openPhone();
+    expect(statusText()).toBe('site · Sonnet');
+    expect(el.textContent).toContain('Working…');
+    // The Mac goes to sleep: no goodbye.
+    computer.link.close();
+    await pass(32000);
+    expect(statusText()).toBe("Your Mac isn't answering. Open La Forge there and keep it running.");
+    expect(q('.remote-status .status-dot').className).toContain('dot-r');
+    expect(el.textContent).not.toContain('Working…');
+    expect(q('#remote-thread').textContent).toContain('hi');
+  });
+
+  it('stays connected to a computer that has nothing to say, and asks it only while it is quiet and the page is in front', async () => {
+    await attachComputer();
+    await openPhone();
+    const asked = () => computer.heard.filter(b => b.t === 'get').length;
+    await pass(60000);
+    expect(statusText()).toBe('site · Sonnet');
+    expect(asked()).toBe(2);
+    // While Code works there the computer speaks by itself.
+    for (let i = 0; i < 12; i++) { await computer.say({ t: 'snap', s: busy }); await pass(5000); }
+    expect(asked()).toBe(2);
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await pass(60000);
+    expect(asked()).toBe(2);
+    expect(statusText()).toBe('site · Sonnet');
+  });
+
+  it('says when it is this device that lost the connection, and comes back with it', async () => {
+    await attachComputer();
+    let phone = null;
+    const channel = SB.client.channel;
+    SB.client.channel = (...a) => (phone = channel(...a));
+    await openPhone();
+    const send = phone.send;
+    phone.send = async () => 'error';
+    phone.say('CHANNEL_ERROR');
+    expect(statusText()).toBe('Lost the connection. Trying again…');
+    expect(q('#remote-input').disabled).toBe(true);
+    const line = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await pass(5000);
+    expect(statusText()).toBe('This device is offline.');
+    line.mockReturnValue(true);
+    phone.send = send;
+    phone.say('SUBSCRIBED');
+    await settle();
+    expect(statusText()).toBe('site · Sonnet');
+    expect(q('#remote-input').disabled).toBe(false);
   });
 });
 

@@ -12,6 +12,7 @@ const RemoteView = (() => {
   const QR_SRC = './vendor/qrcode-generator-2.0.4.js';
   const ANSWER_MS = 6000;   // how long the computer has to answer before it reads as away
   const RETRY_MS = 5000;    // how often a computer that isn't answering is tried again
+  const QUIET_MS = 20000;   // how long without a word from it before it is asked if it is there
 
   let _el = null;
   let _pairing = null;     // the computer's open pairing: { pair, link }
@@ -25,6 +26,8 @@ const RemoteView = (() => {
   let _status = '';        // '', 'waiting', 'live', 'away', 'refused'
   let _note = '';
   let _awayTimer = 0;
+  let _heard = 0;          // when the computer last said something
+  let _lost = false;       // this device's own connection is down
   let _retry = 0;
   let _answered = null;    // the question an answer was just sent for: its buttons wait for the computer
   let _out = null;         // the message last sent, until the computer says it has it: { id, text, back, note }
@@ -213,6 +216,7 @@ const RemoteView = (() => {
     _note = '';
     _answered = null;
     _out = null;
+    _lost = false;
     const seq = ++_joinSeq;
     // Whose device this is comes first: signed out, or signed in as someone
     // else than the computer it was paired with, it asks for nothing. A
@@ -228,7 +232,13 @@ const RemoteView = (() => {
     if (!_retry) _retry = setInterval(_tryAgain, RETRY_MS);
     const mine = () => seq === _joinSeq;
     try {
-      const link = await Remote.connect(host, (body) => { if (mine()) _onBody(body); }, (s) => { if (s === 'live' && mine()) _ask({ t: 'hello', device: _deviceName() }); });
+      const link = await Remote.connect(host, (body) => { if (mine()) _onBody(body); }, (s) => {
+        if (!mine()) return;
+        const back = _lost;
+        _lost = s === 'down';
+        if (_status !== 'refused' && (_lost || back)) _setStatus(_lost ? 'away' : 'waiting');
+        if (!_lost) _ask({ t: 'hello', device: _deviceName() });
+      });
       if (!mine()) { link.close(); return; }
       _link = link;
     } catch (e) {
@@ -242,9 +252,17 @@ const RemoteView = (() => {
   // again every few seconds, so the phone comes back by itself once La
   // Forge is open there and signed in to the same account. Only while the
   // page is in front. It is sent past _ask, which would start the wait for
-  // an answer over each time.
+  // an answer over each time. One that has said nothing for a while is asked
+  // if it is there: one gone to sleep doesn't say goodbye.
   function _tryAgain() {
-    if (!['away', 'refused'].includes(_status) || !_link || !_hostPair || document.visibilityState === 'hidden') return;
+    if (!_link || !_hostPair || document.visibilityState === 'hidden') return;
+    if (_status === 'live') {
+      if (navigator.onLine === false) _setStatus('away');
+      else if (!_awayTimer && Date.now() - _heard > QUIET_MS) _ask({ t: 'get' });
+      return;
+    }
+    if (_status === 'away') _paintRemote();
+    if (!['away', 'refused'].includes(_status)) return;
     const user = _user();
     _link.send({ t: 'hello', device: _deviceName(), user: user ? user.id : '' });
   }
@@ -303,6 +321,7 @@ const RemoteView = (() => {
   }
 
   function _onBody(body) {
+    _heard = Date.now();
     if (_awayTimer) { clearTimeout(_awayTimer); _awayTimer = 0; }
     if (body.t === 'refused') {
       // Nothing of what the computer showed before stays on the screen, and
@@ -337,6 +356,8 @@ const RemoteView = (() => {
   function _statusText() {
     const name = (_hostPair && _hostPair.name) || 'your computer';
     if (_status === 'waiting') return `Reaching ${name}…`;
+    if (_status === 'away' && navigator.onLine === false) return 'This device is offline.';
+    if (_status === 'away' && _lost) return 'Lost the connection. Trying again…';
     if (_status === 'away') return `${name.charAt(0).toUpperCase() + name.slice(1)} isn't answering. Open La Forge there and keep it running.`;
     if (_status === 'refused') return _note;
     if (!_snap) return '';
@@ -463,7 +484,7 @@ const RemoteView = (() => {
     return `
       ${s && s.thread.length ? s.thread.map(_msgHTML).join('') : `<p class="code-thread-empty">${_canSend() ? 'Send a message and Code starts work on your computer.' : ''}</p>`}
       ${ask ? _askHTML(ask) : s && s.plan ? _planHTML(s.plan) : ''}
-      ${s && s.busy ? `<div class="code-msg code-msg-working"><div class="code-working-line"><span class="status-dot dot-a" aria-hidden="true"></span><span>${_esc(s.working || 'Working…')}</span></div>${s.out ? `<pre class="code-working-out">${_esc(s.out)}</pre>` : ''}</div>` : ''}
+      ${s && s.busy && _status === 'live' ? `<div class="code-msg code-msg-working"><div class="code-working-line"><span class="status-dot dot-a" aria-hidden="true"></span><span>${_esc(s.working || 'Working…')}</span></div>${s.out ? `<pre class="code-working-out">${_esc(s.out)}</pre>` : ''}</div>` : ''}
       ${_note && _status === 'live' ? `<div class="code-msg code-msg-note code-msg-error"><span class="status-dot dot-r" aria-hidden="true"></span><span>${_esc(_note)}</span></div>` : ''}`;
   }
 
