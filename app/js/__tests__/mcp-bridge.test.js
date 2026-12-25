@@ -158,6 +158,37 @@ describe('McpBridge.loadTools — short-name resolution for agents', () => {
     });
   });
 
+  describe('when the gateway could not do it', () => {
+    const refused = (body) => vi.fn(() => Promise.resolve({ data: null, error: { message: 'Edge Function returned a non-2xx status code', context: { json: async () => body } } }));
+
+    it('gives the reason alone, with the server\'s own words', async () => {
+      McpBridge.loadTools();
+      const tool = ToolRegistry.resolve('gmail_search_messages');
+      SB.functions.invoke = refused({ error: 'MCP server returned 403', detail: 'This workspace is archived' });
+      await expect(tool.execute({})).rejects.toThrow(/^MCP server returned 403: This workspace is archived$/);
+      SB.functions.invoke = refused({ error: 'MCP tool "gmail_search_messages" timed out', code: 'gateway_timeout' });
+      await expect(tool.execute({})).rejects.toThrow(/^MCP tool "gmail_search_messages" timed out$/);
+      // No answer to read: what is known.
+      SB.functions.invoke = vi.fn(() => Promise.resolve({ data: null, error: { message: 'Failed to send a request to the Edge Function' } }));
+      await expect(tool.execute({})).rejects.toThrow('Failed to send a request to the Edge Function');
+      // The same for a server's list of tools.
+      SB.functions.invoke = refused({ error: 'MCP server returned 401', detail: 'Sign in first' });
+      await expect(McpBridge.discoverTools('conn-gmail-1')).rejects.toThrow(/^MCP server returned 401: Sign in first$/);
+      expect(State.get('mcp_connections')[0].status).toBe('connected');
+    });
+
+    it('marks the connection at once when its sign-in is over, so its card says Reconnect', async () => {
+      const rows = State.get('mcp_connections');
+      for (const use of [() => ToolRegistry.resolve('gmail_search_messages').execute({}), () => McpBridge.discoverTools('conn-gmail-1')]) {
+        State.set('mcp_connections', [...rows, { id: 'other', name: 'Notion', status: 'connected' }]);
+        McpBridge.loadTools();
+        SB.functions.invoke = refused({ error: 'Reconnect Google Workspace in Connectors.', code: 'reconnect_needed' });
+        await expect(use()).rejects.toThrow(/^Reconnect Google Workspace in Connectors\.$/);
+        expect(State.get('mcp_connections').map(c => c.status)).toEqual(['error', 'connected']);
+      }
+    });
+  });
+
   // OAuth callbacks (microsoft-oauth, google-oauth) write the
   // mcp_connections row with available_tools but NO tool_definitions.
   // Without auto-discovery the agent would register every tool with the

@@ -149,6 +149,13 @@ describe('Connectors: adding a custom server', () => {
     expect(card.querySelector('.mcp-disconnect-btn')).toBeTruthy();
   });
 
+  it('says why the server could not be read', async () => {
+    discover.mockRejectedValueOnce(Object.assign(new Error('MCP server returned 401: {"error":"invalid_token"}'), { reason: 'MCP server returned 401' }));
+    fillForm('My Tools Server', 'https://mcp.example.com');
+    await flush();
+    expect(mocks.Notify.send.mock.calls[0][0].message).toContain('its tools could not be read (MCP server returned 401)');
+  });
+
   it('does not say Connected when the server lists no tools', async () => {
     discover.mockResolvedValueOnce([]);
     fillForm('My Tools Server', 'https://mcp.example.com');

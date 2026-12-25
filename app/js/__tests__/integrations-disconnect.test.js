@@ -372,6 +372,14 @@ describe('IntegrationsView disconnect confirmation', () => {
     expect(cardBtn('google').classList.contains('mcp-connect-btn')).toBe(true);
   });
 
+  it('asks to reconnect Google when any one of its services needs it', () => {
+    mount([
+      { id: UUID, name: 'Gmail', catalog_id: 'google-gmail', status: 'connected' },
+      { id: 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee', name: 'Calendar', catalog_id: 'google-calendar', status: 'error' },
+    ]);
+    expect(cardBtn('google').textContent.trim()).toBe('Reconnect');
+  });
+
   it('opens ready to use again after a failed disconnect', async () => {
     removeImpl = async () => { throw new Error('boom'); };
     mount();

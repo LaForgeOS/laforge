@@ -41,11 +41,13 @@ const IntegrationsView = (() => {
   ];
 
   /* Exact match on catalog_id, then umbrella-prefix fallback so
-     per-service rows resolve to the umbrella card. */
+     per-service rows resolve to the umbrella card. One of them that needs
+     signing in again stands for them all: they share the sign-in. */
   function _matchConnection(catalogId, mcps) {
     const exact = mcps.find(c => c.catalog_id === catalogId);
     if (exact) return exact;
-    return mcps.find(c => c.catalog_id && c.catalog_id.startsWith(catalogId + '-'));
+    const rows = mcps.filter(c => c.catalog_id && c.catalog_id.startsWith(catalogId + '-'));
+    return rows.find(c => c.status === 'error') || rows[0];
   }
 
   // A persisted connection carries its Supabase row UUID as its id. Rows
@@ -471,20 +473,22 @@ const IntegrationsView = (() => {
       (card?.querySelector('.mcp-discover-btn') || card?.querySelector('.mcp-disconnect-btn'))?.focus();
     };
     let tools = null;
+    let why = '';
     _discovering.add(connId);
     redraw();
     try {
       if (!_isPersistedId(connId) || typeof McpBridge === 'undefined') throw new Error('unavailable');
       tools = await McpBridge.discoverTools(connId);
-    } catch (_) {
+    } catch (err) {
       tools = null;
+      why = (err && err.reason && Utils.plainError({ message: err.reason }, '')) || '';
     } finally {
       _discovering.delete(connId);
       redraw();
     }
     // Disconnected, or another account, while the server answered.
     if (!_conns().some(c => c.id === connId)) return;
-    if (!tools) say(`Could not reach ${name}`, 'It is saved, but La Forge could not read its tools. Check the URL and that the server needs no sign-in, then press Find tools on its card.', 'error');
+    if (!tools) say(`Could not reach ${name}`, `It is saved, but its tools could not be read${why ? ` (${why.replace(/\.$/, '')})` : ''}. Check the URL and that the server needs no sign-in, then press Find tools on its card.`, 'error');
     else if (!tools.length) say(`${name} has no tools`, 'The server answered and listed no tools, so chats have nothing to use. Press Find tools on its card to ask again.', 'error');
     else say('Custom MCP server connected', `${name} is now connected to your account.`, 'system');
   }
