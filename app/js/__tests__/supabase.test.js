@@ -144,6 +144,28 @@ describe('SB.db() CRUD helpers', () => {
     await SB.db('mission_runs').list({ userId: 'abc-123' });
     expect(mockQuery.eq).toHaveBeenCalledWith('user_id', 'abc-123');
   });
+
+  it("never asks for a connection's keys, whichever way its row is read", async () => {
+    const asked = [];
+    const query = { data: [], error: null, single: async () => ({ data: {}, error: null }) };
+    ['insert', 'update', 'eq', 'order', 'limit'].forEach(m => { query[m] = () => query; });
+    query.select = (columns = '*') => { asked.push(columns); return query; };
+    _mockFrom.mockReturnValue(query);
+    const connections = SB.db('mcp_connections');
+    await connections.list({ userId: 'u1' });
+    await connections.get('c1');
+    await connections.create({ name: 'GitHub' });
+    await connections.update('c1', { status: 'error' });
+    expect(asked).toHaveLength(4);
+    for (const columns of asked) {
+      expect(columns).not.toMatch(/\*|auth_config/);
+      // What the Connectors page and the chat draw from.
+      expect(columns.split(',')).toEqual(expect.arrayContaining(['id', 'name', 'server_url', 'status', 'last_error', 'catalog_id', 'available_tools', 'enabled_tools']));
+    }
+    asked.length = 0;
+    await SB.db('notifications').list();
+    expect(asked).toEqual(['*']);
+  });
 });
 
 describe('SB.auth', () => {
