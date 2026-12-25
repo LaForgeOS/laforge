@@ -426,6 +426,21 @@ const Utils = (() => {
     return msg;
   }
 
+  // The functions' platform ends a call that says nothing for 150 seconds,
+  // with an answer. One still quiet after this will never have one.
+  const CALL_WAIT = 170000;
+
+  /** fetch that ends as a lost connection (plainError says so) when no answer
+      has begun in `ms`: a browser waits for minutes on a line that is dead.
+      The error's name keeps the database client from asking again. */
+  function fetchWithin(url, init = {}, ms = CALL_WAIT) {
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), ms);
+    return fetch(url, { ...init, signal: stop.signal }).catch((err) => {
+      throw stop.signal.aborted ? Object.assign(new Error('Failed to fetch'), { name: 'AbortError' }) : err;
+    }).finally(() => clearTimeout(timer));
+  }
+
   const _STOPS = 'a[href], button, input, select, textarea, [tabindex]';
   function _shown(node, box) {
     for (let n = node; n && n.nodeType === 1; n = n.parentElement) {
@@ -542,5 +557,5 @@ const Utils = (() => {
     box.insertAdjacentElement('afterend', note);
   }
 
-  return { esc, escAttr, safeUrl, sayMore, publicOrigin, here, loggedPath, dropKeys, makeRoom, holdRoom, freeRoom, hasRoom, bigStore, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, roomAbove, composing, enterSends, holdFocus, onLeave, openWindow, shutWindow, plainError, isNetworkError, useWebFonts, KEYS };
+  return { esc, escAttr, safeUrl, sayMore, publicOrigin, here, loggedPath, dropKeys, makeRoom, holdRoom, freeRoom, hasRoom, bigStore, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, roomAbove, composing, enterSends, holdFocus, onLeave, openWindow, shutWindow, plainError, isNetworkError, fetchWithin, CALL_WAIT, useWebFonts, KEYS };
 })();

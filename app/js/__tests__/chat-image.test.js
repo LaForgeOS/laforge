@@ -51,6 +51,19 @@ describe('ChatImage', () => {
     expect(out.costMicros).toBe(6);
   });
 
+  it('gives up on a picture that never comes', async () => {
+    vi.useFakeTimers();
+    try {
+      globalThis.fetch = vi.fn((url, { signal }) => new Promise((_, fail) => { if (signal) signal.addEventListener('abort', () => fail(signal.reason)); }));
+      let said = null;
+      ChatImage.make([{ role: 'user', content: 'a fox' }]).catch((e) => { said = e.message; });
+      await vi.advanceTimersByTimeAsync(155000);
+      expect(said).toBeNull();
+      await vi.advanceTimersByTimeAsync(20000);
+      expect(said).toBe("Couldn't reach NICE to make the image. Check the connection and try again.");
+    } finally { vi.useRealTimers(); }
+  });
+
   it('says why a picture was refused', async () => {
     globalThis.Subscription = { handleBillingError: vi.fn() };
     const said = async (status, body) => { answer(status, body); return ChatImage.make([{ role: 'user', content: 'x' }]).then(() => null, e => e.message); };

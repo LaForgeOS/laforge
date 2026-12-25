@@ -61,14 +61,7 @@ const SB = (() => {
   function _fetch(input, init = {}) {
     const url = String(input);
     const read = init.method === 'GET' ? url.startsWith(URL + '/rest/v1/') : READS.test(url);
-    if (!read || init.signal) return fetch(input, init);
-    const stop = new AbortController();
-    const timer = setTimeout(() => stop.abort(), READ_WAIT);
-    return fetch(input, { ...init, signal: stop.signal }).catch((err) => {
-      // Said as a lost connection (Utils.plainError), under the name the
-      // client does not ask again for: three more goes would be over a minute.
-      throw stop.signal.aborted ? Object.assign(new Error('Failed to fetch'), { name: 'AbortError' }) : err;
-    }).finally(() => clearTimeout(timer));
+    return !read || init.signal ? fetch(input, init) : Utils.fetchWithin(input, init, READ_WAIT);
   }
 
   function client() {
@@ -351,7 +344,7 @@ const SB = (() => {
       const c = client();
       if (!c) return { data: null, error: 'Supabase client not available' };
       try {
-        const { data, error } = await c.functions.invoke(name, opts);
+        const { data, error } = await c.functions.invoke(name, { timeout: Utils.CALL_WAIT, ...opts });
         if (error) return { data: null, error };
         return { data, error: null };
       } catch (err) {

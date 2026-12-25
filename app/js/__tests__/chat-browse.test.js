@@ -8,7 +8,7 @@
  *   - step lines describe each read.
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
 
 installViewMocks();
@@ -130,6 +130,28 @@ describe('ChatBrowse sessions', () => {
     await expect(ChatBrowse.read('https://a.test/x', b)).rejects.toThrow('an address from the user');
     expect(b.allowed.size).toBe(0);
     expect([...a.allowed].some(h => h.endsWith('/undefined'))).toBe(false);
+  });
+});
+
+describe('BrowserTools.fetchPage', () => {
+  let real;
+  beforeEach(() => {
+    loadModule('lib/browser-tools.js');
+    real = globalThis.fetch;
+    globalThis.SB = { client: { supabaseUrl: 'https://x.test', auth: { getSession: async () => ({ data: { session: { access_token: 't' } } }) } } };
+  });
+  afterEach(() => { globalThis.fetch = real; vi.useRealTimers(); });
+
+  // The question under a linked page waited on it, and was never asked.
+  it('gives up on a page that does not come', async () => {
+    vi.useFakeTimers();
+    globalThis.fetch = vi.fn((url, { signal }) => new Promise((_, fail) => { if (signal) signal.addEventListener('abort', () => fail(signal.reason)); }));
+    let said = null;
+    window.BrowserTools.fetchPage('https://slow.test/').catch((e) => { said = e.message; });
+    await vi.advanceTimersByTimeAsync(25000);
+    expect(said).toBeNull();
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(said).toBe('The page took too long to load.');
   });
 });
 

@@ -59,7 +59,7 @@ const ChatImage = (() => {
       const key = client.supabaseKey;
       const base = client.functionsUrl ? String(client.functionsUrl.href || client.functionsUrl).replace(/\/$/, '') : '';
       if (!session || !session.access_token) throw Object.assign(new Error('Sign in to make images.'), { said: true });
-      res = await fetch(base + '/nice-ai', {
+      res = await Utils.fetchWithin(base + '/nice-ai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token, ...(key ? { apikey: key } : {}) },
         body: JSON.stringify({ image: true, messages, ...(RATIOS.includes(aspect) ? { aspect_ratio: aspect } : {}), max_cost_micros: MAX_COST_MICROS }),

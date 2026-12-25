@@ -162,6 +162,58 @@ describe('AgentExecutor streaming', () => {
   });
 });
 
+// nice-ai sends a comment line every 15 seconds while a model thinks, so a
+// line with nothing on it is dead. The chat said "Thinking…" for good.
+describe('AgentExecutor streaming, gone quiet', () => {
+  const held = (first) => {
+    const line = { cancelled: false };
+    const body = new ReadableStream({
+      start(c) { line.say = (t) => c.enqueue(enc.encode(t)); line.end = () => c.close(); line.say(first); },
+      cancel() { line.cancelled = true; },
+    });
+    globalThis.fetch = vi.fn(async () => new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }));
+    return line;
+  };
+  let turn;
+  const ask = () => { turn = null; chat().send('Hi').then((t) => { turn = t; }); };
+  beforeEach(() => { seen = []; vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] }); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('ends after a minute of nothing, with what had come', async () => {
+    const line = held(delta('Half a rep'));
+    ask();
+    await vi.advanceTimersByTimeAsync(50000);
+    expect(turn).toBeNull();
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(line.cancelled).toBe(true);
+    expect(turn.error).toBeTruthy();
+    expect(turn.text).toMatch(/cut off/);
+    expect(seen).toEqual(['Half a rep']);
+  });
+
+  it('waits on a model that thinks for minutes while the line is alive', async () => {
+    const line = held(ev('meta', { effort: { level: 'max' } }));
+    ask();
+    for (let i = 0; i < 20; i++) { await vi.advanceTimersByTimeAsync(20000); line.say(': keepalive\n\n'); }
+    expect(turn).toBeNull();
+    line.say(delta('42') + END);
+    line.end();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(turn.text).toBe('42');
+  });
+
+  it('gives up on a call that nobody answers, and does not ask twice', async () => {
+    globalThis.fetch = vi.fn((url, { signal }) => new Promise((_, fail) => { if (signal) signal.addEventListener('abort', () => fail(signal.reason)); }));
+    ask();
+    await vi.advanceTimersByTimeAsync(155000);
+    expect(turn).toBeNull();
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(turn.error).toBeTruthy();
+    expect(turn.text).toMatch(/Failed to fetch/);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('AgentExecutor streaming, stopped', () => {
   it('counts a call that was stopped part way (it pays for what it wrote), with no cost before its end', async () => {
     let stop = false;
