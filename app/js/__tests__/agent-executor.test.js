@@ -2173,6 +2173,24 @@ describe('AgentExecutor — provider tool cap', () => {
     expect(said).toEqual([{ title: 'Switching model', message: 'Gemma 4 31B is unavailable. Trying Gemini 3.5 Flash-Lite.', type: 'info' }]);
   });
 
+  // It blamed the last maker tried, which nobody had picked, and said to
+  // switch models: what the app had just done, three times.
+  it('names the model picked when every one tried is busy', async () => {
+    const label = (id) => ({ 'gpt-5-mini': 'GPT-6 Luna', 'gemma-4-31b': 'Gemma 4 31B', 'gemini-2-5-flash': 'Gemini 3.5 Flash-Lite' }[id] || id);
+    const said = async (chain, last) => {
+      globalThis.LLMConfig = { forBlueprint: () => ({ model: 'gpt-5-mini', temperature: 0.3, max_tokens: 2048, fallbackChain: chain.map(id => ({ id, noTools: false })) }), label };
+      globalThis.SB = { functions: { invoke: async (_n, { body }) => ({ data: null, error: { message: 'non-2xx', context: new Response(...(last && body.model === chain[chain.length - 1]
+        ? [JSON.stringify({ error: 'Sign in again.' }), { status: 401 }]
+        : [JSON.stringify({ error: 'Gemini is temporarily unavailable. Try again or switch models.' }), { status: 503 }])) } }) } };
+      return (await AgentExecutor.converse({ id: 'a-all', name: 'X', config: { role: 'Assistant' } }, {}).send('hi')).text;
+    };
+    expect(await said(['gemma-4-31b', 'gemini-2-5-flash'])).toBe("Error: GPT-6 Luna and the others tried can't answer right now. Try again in a minute.");
+    expect(await said(['gemma-4-31b'])).toBe("Error: GPT-6 Luna and Gemma 4 31B can't answer right now. Try again in a minute.");
+    // With no other model to try, the server's own words stand; so does a reason of another kind.
+    expect(await said([])).toBe('Error: Gemini is temporarily unavailable. Try again or switch models.');
+    expect(await said(['gemma-4-31b'], true)).toBe('Error: Sign in again.');
+  });
+
   it('still drops tools entirely when a fallback entry sets noTools', async () => {
     const names = _registerMockTools(200, 'cap_notools');
     globalThis.LLMConfig = {

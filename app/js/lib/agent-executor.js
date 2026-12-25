@@ -1221,6 +1221,8 @@ const AgentExecutor = (() => {
       const MAX_FALLBACKS = 3;
       let tried = 0;
       let prevModel = requestBody.model;
+      // By the names the model menu shows, not their ids.
+      const named = (id) => (typeof LLMConfig !== 'undefined' && LLMConfig.label ? LLMConfig.label(id) : id);
       // Whether the request that was answered carried the tools natively.
       let nativeTools = Array.isArray(requestBody.tools) && requestBody.tools.length > 0;
       // DeepSeek takes back only the tool calls it made itself (checked
@@ -1233,8 +1235,6 @@ const AgentExecutor = (() => {
         if (othersCalls && /^deepseek/.test(fb.id)) continue;
         if (!_readsAsMuch(fb.id, primaryModel, apiMessages)) continue;
         if (typeof Notify !== 'undefined') {
-          // By the names the model menu shows, not their ids.
-          const named = (id) => (typeof LLMConfig !== 'undefined' && LLMConfig.label ? LLMConfig.label(id) : id);
           Notify.send({ title: 'Switching model', message: named(prevModel) + ' is unavailable. Trying ' + named(fb.id) + '.', type: 'info' });
         }
         const fbBody = fb.noTools
@@ -1247,6 +1247,12 @@ const AgentExecutor = (() => {
         prevModel = fb.id;
         nativeTools = Array.isArray(fbBody.tools) && fbBody.tools.length > 0;
         tried++;
+      }
+
+      // Every model tried is busy. The last one's words name a maker nobody
+      // picked, and say to switch: what was just done.
+      if (tried && (error || data?.error) && _isRetryableError(error, data)) {
+        throw new Error(`${named(primaryModel)} and ${tried > 1 ? 'the others tried' : named(prevModel)} can't answer right now. Try again in a minute.`);
       }
 
       if (error) {
