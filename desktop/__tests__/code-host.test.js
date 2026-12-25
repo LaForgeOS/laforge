@@ -1525,6 +1525,17 @@ describe('commands as Windows is asked to run them', () => {
     expect(await r.done).toMatchObject({ exitCode: 3, stdout: 'gone\r\n', killed: false, timedOut: false });
   });
 
+  // cmd.exe looks in the folder it is in before the PATH, unless told: a
+  // git.bat in the project would run as git.
+  it('does not let a program in the project stand in for the one it is named after', async () => {
+    vi.stubEnv('NoDefaultCurrentDirectoryInExePath', undefined);
+    const r = await run('git status');
+    vi.unstubAllEnvs();
+    expect(r.opts.env.NoDefaultCurrentDirectoryInExePath).toBe('1');
+    r.child.emit('close');
+    await r.done;
+  });
+
   // cmd.exe writes file names in the PC's old code page unless told.
   it('has cmd.exe write in UTF-8, as its output is read', async () => {
     const r = await run('dir');
@@ -1570,6 +1581,13 @@ describe.runIf(process.platform === 'win32')('commands on Windows', () => {
     expect(r.stderr.trim()).toBe('oops');
     expect(r.exitCode).toBe(3);
   }, 30000);
+
+  it('runs the program from the PATH, not one of its name in the folder', async () => {
+    fs.writeFileSync(path.join(root, 'where.cmd'), '@echo from the project');
+    fs.writeFileSync(path.join(root, 'only-here.cmd'), '@echo from the project');
+    expect((await ws.run('where cmd', { timeoutMs: 20000 })).stdout).not.toContain('from the project');
+    expect((await ws.run('.\\only-here', { timeoutMs: 20000 })).stdout).toContain('from the project');
+  }, 40000);
 
   it('reads file names in any alphabet', async () => {
     fs.writeFileSync(path.join(root, 'Zoë 日本語.txt'), 'x');
