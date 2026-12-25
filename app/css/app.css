@@ -7663,21 +7663,11 @@ h2 + .te-part { margin-top:0; }
 .af-empty { padding:20px; text-align:center; color:var(--text-muted); font-size:.82rem; }
 
 /* ═══════════════════════════════════════════════════════════════════
-   PRESENCE INDICATOR
-═══════════════════════════════════════════════════════════════════ */
-.presence-indicator { display:flex; align-items:center; gap:0.5rem; padding:0.5rem 0.75rem; font-size:0.75rem; color:var(--text-muted); }
-.presence-dot {
-  width:8px; height:8px; border-radius:50%; background:var(--dot-go, var(--color-success));
-  box-shadow:0 0 4px #22c55e; animation:presencePulse 2s ease-in-out infinite;
-}
-.presence-count { font-family:var(--font-b); font-size:0.7rem; color:var(--text-muted); }
-@keyframes presencePulse { 0%,100% { opacity:1; } 50% { opacity:.5; } }
-
-/* ═══════════════════════════════════════════════════════════════════
    AGENT BUSY BADGE
 ═══════════════════════════════════════════════════════════════════ */
 .agent-busy-badge { display:inline-flex; align-items:center; gap:0.25rem; font-size:var(--text-xs); padding:0.15rem 0.5rem; border-radius:999px; background:color-mix(in srgb, var(--color-info) 15%, transparent); color:var(--color-info); }
 .agent-busy-badge::before { content:''; width:6px; height:6px; border-radius:50%; background:var(--color-info); animation:presencePulse 1.5s ease-in-out infinite; }
+@keyframes presencePulse { 0%,100% { opacity:1; } 50% { opacity:.5; } }
 
 /* ═══════════════════════════════════════════════════════════════════
    MISSION RUNNING PULSE

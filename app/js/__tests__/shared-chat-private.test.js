@@ -51,10 +51,12 @@ describe('What a log keeps of the page\'s address', () => {
     expect(says('')).toBe('/');
   });
 
-  it('holds for the app\'s own error log and who-is-here list too', () => {
-    const nice = read('nice.js');
-    expect(nice).not.toMatch(/url: *location\.href/);
-    expect(nice).not.toMatch(/current_view: *Router\.path\(\)/);
+  it('holds for the app\'s own error log too', () => {
+    expect(read('nice.js')).not.toMatch(/url: *location\.href/);
     expect(read('lib/router.js')).not.toMatch(/url: *location\.href/);
+  });
+
+  it('is told to no other account: the app has no list of who is here and what they read', () => {
+    expect(read('nice.js')).not.toMatch(/\.track\(|presence/i);
   });
 });
