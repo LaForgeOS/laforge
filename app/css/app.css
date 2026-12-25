@@ -6697,12 +6697,20 @@ body { display:flow-root; -webkit-font-smoothing:antialiased; -moz-osx-font-smoo
   outline:2px solid var(--accent);
   outline-offset:2px;
 }
-.side-link:focus-visible { background:var(--surface, var(--bg-alt)); }
+/* LCARS keeps a row's own color under its black name. */
+:where(html:not([data-theme="lcars"])) .side-link:focus-visible { background:var(--surface, var(--bg-alt)); }
 /* Where the accent is too close to what is behind it: GUNDAM's gold, but on
    what brings its own colors, and in a colored sidebar the control's own ink.
    (#_ outranks each control's own ring above and below.) */
 [data-theme="rx-78-2"] :is(:focus-visible, input:focus-visible + span, #_):not(.themes-use, .themes-change, .theme-keep button, .space-card-head) { outline-color:#d4a017; }
 :is([data-theme="office"], [data-theme="lcars"], [data-theme="rx-78-2"]) .app-sidebar :is(:focus-visible, #_) { outline-color:currentColor; }
+/* In LCARS a row's ring lies on the black around the row, and the chosen
+   mode's, a black button, on the lavender bar. */
+[data-theme="lcars"] .app-sidebar .side-link:is(:focus-visible, #_) { outline-color:var(--accent); }
+[data-theme="lcars"] .app-sidebar .app-mode-btn:is(:focus-visible, #_) { outline-color:#000; }
+/* GUNDAM's gold again, where the ring is drawn by something in the control. */
+[data-theme="rx-78-2"] .nc-who-more:focus-visible::after { outline-color:#d4a017; }
+[data-theme="rx-78-2"] .pane-resizer:focus-visible::after { background:#d4a017; }
 /* GUNDAM's cut corners would cut the ring off too. */
 [data-theme="rx-78-2"] .btn:focus-visible { clip-path:none; }
 
@@ -14217,6 +14225,9 @@ html[data-theme] select:focus-visible { outline:2px solid var(--accent); outline
   :is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], [aria-current="page"], [aria-current="true"],
       .app-mode-btn.is-on, .bp-rarity-btn.active, .docs-nav-btn.active, .wallet-pack.active, #_) :not(.status-dot, .nav-alert-dot) { background-color:transparent; color:HighlightText; }
   .status-dot, .nav-alert-dot, .is-asking::after { forced-color-adjust:none; }
+  /* Where the keyboard is, in that theme's ink: the accent may be its page's color. */
+  :is(:focus-visible, :focus-visible + span) { outline-color:CanvasText !important; }
+  .pane-resizer:is(:focus-visible, #_)::after { background:Highlight; forced-color-adjust:none; }
 }
 /* A finger needs about 44px. Where the layout has room, the small
    controls grow; the rest keep their drawn size and get a hit area that
