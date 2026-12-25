@@ -2904,17 +2904,15 @@ const NiceChatView = (() => {
       const text = [m.text, named].filter(Boolean).join('\n\n') + pages;
       out.push({ role: m.role, content: sending.length ? AttachmentUtils.buildUserContent(text, sending) : text });
     }
-    // A user turn whose reply failed or stopped leaves two user turns in a
-    // row; providers want them to alternate, so the earlier ones merge.
+    // A user turn with no reply yet (another tab is on it) leaves two user
+    // turns in a row; providers want them to alternate, so they merge. One
+    // with files stays a turn of its own: a question goes as plain text.
     const merged = [];
-    const parts = (c) => Array.isArray(c) ? c : [{ type: 'text', text: c }];
     out.forEach(m => {
       const last = merged[merged.length - 1];
-      if (last && last.role === m.role) {
-        last.content = typeof last.content === 'string' && typeof m.content === 'string'
-          ? last.content + '\n\n' + m.content
-          : [...parts(last.content), ...parts(m.content)];
-      } else merged.push({ ...m });
+      if (!last || last.role !== m.role) merged.push({ ...m });
+      else if (typeof last.content === 'string' && typeof m.content === 'string') last.content += '\n\n' + m.content;
+      else merged.push({ role: 'assistant', content: '[This message has no reply yet.]' }, { ...m });
     });
     return merged;
   }

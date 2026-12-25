@@ -781,6 +781,31 @@ describe('NiceChatView', () => {
     expect(said(history[3])).toContain('memo.mp3 is not sent again.');
   });
 
+  it('keeps a question about a picture apart from the next, sent while another tab still answers it', async () => {
+    const c = ChatStore.createChat();
+    mount('/chat/' + c.id, { id: c.id });
+    await addFile(new File(['x'], 'red.png', { type: 'image/png' }));
+    type('What is this?');
+    send();
+    await flush();
+    const reply = ChatStore.messages(c.id)[1];
+    ChatStore.updateMessage(c.id, reply.id, { status: 'pending', text: '' });
+    type('From the second tab');
+    send();
+    await flush();
+    // It went as "[object Object],[object Object]", for which a model was paid.
+    expect(calls[1].prompt).toBe('From the second tab');
+    const [first, between] = calls[1].opts.history;
+    expect(first.content.map(p => p.type)).toEqual(['text', 'image_url']);
+    expect(between).toEqual({ role: 'assistant', content: '[This message has no reply yet.]' });
+    // Two in plain words go as one, as before.
+    ChatStore.updateMessage(c.id, ChatStore.messages(c.id)[3].id, { status: 'pending', text: '' });
+    type('And a third');
+    send();
+    await flush();
+    expect(calls[2].prompt).toBe('From the second tab\n\nAnd a third');
+  });
+
   it('does not send a file again when its message got no answer: it may be why', async () => {
     const c = ChatStore.createChat();
     mount('/chat/' + c.id, { id: c.id });
