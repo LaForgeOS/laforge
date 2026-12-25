@@ -6679,7 +6679,7 @@ body { display:flow-root; -webkit-font-smoothing:antialiased; -moz-osx-font-smoo
 /* Where the skip link puts focus: the page itself, which shows no ring. */
 #app-view:focus { outline:none; }
 /* A dialog that takes focus itself (Utils.holdFocus) shows no ring either. */
-[role="dialog"][tabindex="-1"]:focus { outline:none; }
+:is([role="dialog"], [role="alertdialog"])[tabindex="-1"]:focus { outline:none; }
 
 /* ── Focus Visible ── */
 *:focus-visible {

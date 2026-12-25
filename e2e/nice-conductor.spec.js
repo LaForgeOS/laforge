@@ -192,6 +192,10 @@ for (const [size, device] of Object.entries(SIZES)) {
         await about.press('Enter');
         await expect(reply.locator('.nc-step').first()).toBeHidden();
       } else {
+        // Safari asks once whether to keep a copy of the chats: answered, it goes.
+        const no = page.getByRole('button', { name: 'Not now' });
+        if (await no.isVisible()) await no.click();
+        await expect(no).toBeHidden();
         // The conversation has the page: no chats under it, no tabs over it.
         for (const q of ['#nc-panes', '#nc-tabs', '.nc-stage > .pane-resizer', '.nc-thread .nc-step', '.nc-thread .nc-cost']) await expect(page.locator(q).first()).toBeHidden();
         const reply = page.locator('.nc-thread .nc-msg-assistant').last();
