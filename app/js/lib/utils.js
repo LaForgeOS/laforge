@@ -464,7 +464,7 @@ const Utils = (() => {
       const over = e.target && e.target.closest ? e.target.closest('[aria-modal="true"]') : null;
       if (over && !box.contains(over) && !over.contains(box)) return;
       if (e.key === 'Escape') {
-        if (!opts.onEscape) return;
+        if (!opts.onEscape || composing(e)) return;
         e.preventDefault(); e.stopPropagation();
         opts.onEscape();
         return;

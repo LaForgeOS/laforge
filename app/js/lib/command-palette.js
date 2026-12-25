@@ -46,7 +46,6 @@ const CommandPalette = (() => {
         e.preventDefault();
         _isOpen ? close() : open();
       }
-      if (e.key === 'Escape' && _isOpen) close();
     });
 
     // A press beside it, or on its Close: on a phone it covers the screen,
