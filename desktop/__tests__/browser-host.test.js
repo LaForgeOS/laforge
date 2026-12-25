@@ -1992,6 +1992,54 @@ describe('a download', () => {
   });
 });
 
+describe('a link that is no web page', () => {
+  const NOTE = 'This browser opens web pages only. Open the link in your own browser to use it.';
+  let f, b, c;
+  beforeEach(async () => {
+    B._resetSession();
+    f = fakes();
+    b = createBrowser({ win: f.win, WebContentsView: f.WebContentsView, session: f.session, notify: f.notify, zoom: () => 1 });
+    await b.open('example.com');
+    b.place({ x: 0, y: 0, width: 100, height: 100 });
+    c = f.views[0].webContents;
+  });
+  const press = (e) => { c.inputs.push(e); if (e.type === 'mouseDown') c.emit('input-event', {}, { type: 'mouseDown' }); };
+
+  it('is refused in words the user and the agent get, until the next press', async () => {
+    // Electron tells of a link by the first; one it lets through there, by the second.
+    for (const [event, url] of [['will-frame-navigate', 'mailto:a@example.com'], ['will-frame-navigate', 'tel:+15550100'], ['will-frame-navigate', 'other-app://open'], ['will-navigate', 'data:text/plain,x']]) {
+      f.notify.mockClear();
+      const e = { preventDefault: vi.fn(), url, isMainFrame: true };
+      c.sendInputEvent = (x) => { press(x); if (x.type === 'mouseUp') c.emit(event, e, url); };
+      expect(await b.click('1'), url).toMatchObject({ url: 'https://example.com/', error: NOTE });
+      expect(e.preventDefault).toHaveBeenCalled();
+      expect(f.notify).toHaveBeenLastCalledWith(expect.objectContaining({ url: 'https://example.com/', error: NOTE }));
+      c.emit('input-event', {}, { type: 'mouseDown' });
+      expect(b.state().error).toBeNull();
+    }
+  });
+
+  it('is refused so in a window of its own too, but an empty window is no link', () => {
+    expect(c.openHandler({ url: 'about:blank' })).toEqual({ action: 'deny' });
+    expect(c.openHandler({ url: '' })).toEqual({ action: 'deny' });
+    expect(b.state().error).toBeNull();
+    expect(c.openHandler({ url: 'mailto:a@example.com' })).toEqual({ action: 'deny' });
+    expect(b.state().error).toBe(NOTE);
+  });
+
+  it('is named when an address that was opened leads to one', async () => {
+    c.loadURL = function (u) { setTimeout(() => c.emit('will-redirect', { preventDefault() {}, url: 'other-app://open' }), 20); return Promise.reject(new Error('ERR_ABORTED (-3) loading \'' + u + '\'')); };
+    expect(await b.open('example.com/go')).toMatchObject({ url: 'https://example.com/', error: NOTE });
+  });
+
+  it('inside a frame of the page is refused without a word', () => {
+    const e = { preventDefault: vi.fn(), url: 'other-app://open', isMainFrame: false };
+    c.emit('will-frame-navigate', e);
+    expect(e.preventDefault).toHaveBeenCalled();
+    expect(b.state().error).toBeNull();
+  });
+});
+
 describe('reading on from a given character', () => {
   it('passes it to the page, and takes anything that is not a count as the start', async () => {
     B._resetSession();

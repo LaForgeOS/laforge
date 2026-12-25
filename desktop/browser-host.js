@@ -51,6 +51,8 @@ const REFUSAL_MS = 300;                // how long open() waits, its load over w
 const STOPPED_MS = 1000;               // how long open() waits, its page arrived, for the load to be said to have stopped
 const STILL_LOADING = 'The page is still loading after ' + (LOAD_TIMEOUT_MS / 1000) + ' seconds.';
 const NO_DOWNLOADS = 'This browser does not download files. Open the link in your own browser to save it.';
+const NO_PAGE = 'This browser opens web pages only. Open the link in your own browser to use it.';
+const REFUSALS = [NO_DOWNLOADS, NO_PAGE];
 const NOT_LOADED = 'The page did not load.';
 // Said to the agent only, with the page it is still on: neither is an
 // error, and the pane has nothing to say of either.
@@ -1093,12 +1095,21 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey,
       _tell();
     });
     _onDownload.set(c, () => { lastError = NO_DOWNLOADS; _tell(); });
-    const guard = (e, url) => { if (!isWebUrl(url)) e.preventDefault(); };
+    // A mail or phone link, or one into another app, is refused in words:
+    // it looked like a press that had missed.
+    const refuse = (url) => { if (!/^(about|javascript):/i.test(String(url))) { lastError = NO_PAGE; _tell(); } };
+    const guard = (e, url) => { if (!isWebUrl(url)) { e.preventDefault(); refuse(url); } };
     c.on('will-navigate', (e, url) => guard(e, (e && e.url) || url));
     c.on('will-redirect', (e, url) => guard(e, (e && e.url) || url));
-    c.on('will-frame-navigate', (e) => { if (e && e.url && !isWebUrl(e.url) && !/^(about:|data:|blob:)/.test(e.url)) e.preventDefault(); });
+    // Every frame's, the page's own too, before will-navigate hears of it.
+    c.on('will-frame-navigate', (e) => {
+      if (!e || !e.url || isWebUrl(e.url) || /^(about:|data:|blob:)/.test(e.url)) return;
+      e.preventDefault();
+      if (e.isMainFrame) refuse(e.url);
+    });
     c.setWindowOpenHandler(({ url }) => {
       if (isWebUrl(url)) setImmediate(() => { if (!c.isDestroyed()) c.loadURL(url).catch(() => {}); });
+      else if (url) refuse(url);
       return { action: 'deny' };
     });
     c.on('will-attach-webview', (e) => e.preventDefault());
@@ -1125,9 +1136,9 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey,
     // agent types.
     c.on('input-event', (e, input) => {
       if (!input || !/^(mouseDown|touchStart|gestureTapDown|pointerDown)$/.test(input.type)) return;
-      // A refused download is said until the next press, not with every
-      // result that follows on this page.
-      if (lastError === NO_DOWNLOADS) { lastError = null; _tell(); }
+      // A refused download or link is said until the next press, not with
+      // every result that follows on this page.
+      if (REFUSALS.includes(lastError)) { lastError = null; _tell(); }
       if (input.type === 'mouseDown' && _agentPresses > 0) { _agentPresses--; return; }
       _onUserClick(c);
     });
@@ -1147,7 +1158,7 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey,
       // A file that was refused fails its load too: the refusal says why.
       // The page that failed is not the one before it: that page's status
       // goes with it. No page arrives to give another (did-navigate).
-      if (isMainFrame && code !== -3 && lastError !== NO_DOWNLOADS) { lastError = desc || NOT_LOADED; lastStatus = null; _tell(); }
+      if (isMainFrame && code !== -3 && !REFUSALS.includes(lastError)) { lastError = desc || NOT_LOADED; lastStatus = null; _tell(); }
     });
     // A slow page that has arrived is no longer "still loading". Nor is an
     // address on its way once nothing is loading, unless open() is still
@@ -1224,7 +1235,7 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey,
   // what says it was a file: that moment is waited out.
   async function _waitRefused(ms) {
     const start = Date.now();
-    while (lastError !== NO_DOWNLOADS && !destroyed && Date.now() - start < ms) await _sleep(10);
+    while (!REFUSALS.includes(lastError) && !destroyed && Date.now() - start < ms) await _sleep(10);
   }
 
   async function open(raw, opts) {
@@ -1278,7 +1289,7 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey,
       }
       // Asked again: a newer open() may have started while this one waited.
       if (newest()) {
-        if (!aborted && !late && !halted && lastError !== NO_DOWNLOADS) {
+        if (!aborted && !late && !halted && !REFUSALS.includes(lastError)) {
           lastError = msg.replace(/^Error:\s*/, '');
         }
         if (late) lastError = STILL_LOADING;
