@@ -3,8 +3,8 @@ import { test, expect } from './test.js';
 /**
  * Where a price wraps, its last line holds more than one word: in the Credit
  * page's price list and task card, and in the model menu of a chat. So does
- * a note under a reply, and the small print of the Credit page, Settings and
- * Models.
+ * a note under a reply, and the small print of the Credit page, Settings,
+ * Models and Usage.
  */
 
 /** The last words standing alone under a line of text, in what `selector` finds
@@ -51,6 +51,7 @@ for (const [name, route, ready, words] of [
   ['the Credit page', '#/billing', '.wallet-price-row', '.wallet-price-row > *, .wallet-buys-item > *, .wallet-buys-pace, .wallet-note'],
   ['Settings', '#/settings', '.settings-row-desc', '.settings-row-desc'],
   ['Models', '#/models', '.vault-model-card', '.vault-model-desc, .vault-model-cost, .vault-pay-note, .vault-subsection-note'],
+  ['Usage', '#/usage', '.wallet-section-sub', '.wallet-section-sub'],
 ]) {
   test(`no word stands alone in ${name} at any width`, async ({ page }) => {
     await page.goto('./');
@@ -58,7 +59,7 @@ for (const [name, route, ready, words] of [
     await page.evaluate((to) => { State.set('user', { id: 'words-e2e', email: 'words@e2e.test' }); State.set('guestMode', false); Router.navigate(to); }, route);
     await page.locator(ready).first().waitFor({ state: 'visible', timeout: 30000 });
     await page.evaluate(() => document.fonts.ready);
-    for (const width of [320, 360, 390, 412, 430, 450, 1440]) {
+    for (const width of [320, 360, 390, 412, 430, 450, 540, 1440]) {
       await page.setViewportSize({ width, height: 844 });
       expect(await alone(page, '.vault-model-docs', 1), `links at ${width}px`).toEqual([]);
       expect(await alone(page, words), `at ${width}px`).toEqual([]);
