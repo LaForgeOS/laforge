@@ -3,8 +3,9 @@
    A signed-in account's projects, chats and memory notes on every device.
    Each project, each chat with its messages, and the notes (MemoryStore)
    are one row each in chat_sync_items (ChatStore.syncItems); ChatSync reads the rows other devices changed
-   and writes the items this one changed, a moment after each change, when
-   the page comes back into view and once a minute while it is open.
+   and writes the items this one changed, a moment after each change (at
+   once when the page goes out of view), when the page comes back into view
+   and once a minute while it is open.
 
    What this device last synced of each item is kept (its hash, and the
    row's time), so it knows what changed here and what changed elsewhere.
@@ -591,7 +592,13 @@ const ChatSync = (() => {
     _banners = banners || null;
     document.addEventListener(ChatStore.EVENT, _onChange);
     if (typeof MemoryStore !== 'undefined') document.addEventListener(MemoryStore.EVENT, _onChange);
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
+    document.addEventListener('visibilitychange', () => {
+      // Out of view, a change still waiting goes at once: a phone stops the
+      // page within seconds.
+      const waiting = _timer;
+      clearTimeout(_timer); _timer = 0;
+      if (waiting || document.visibilityState === 'visible') sync();
+    });
     if (typeof window !== 'undefined') window.addEventListener('online', () => sync());
     _poll = setInterval(() => { if (document.visibilityState !== 'hidden') sync(); }, PULL_EVERY);
     if (typeof State !== 'undefined') State.on('user', _onUser);

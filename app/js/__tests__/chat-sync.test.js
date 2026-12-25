@@ -11,7 +11,7 @@
  *   - it is off until turned on (Settings › Chats), and off sends nothing.
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
 import { syncTable } from './helpers/sync-table.js';
 
@@ -144,6 +144,27 @@ describe('ChatSync', () => {
     on('b');
     await ChatSync.sync();
     expect(table.writes).toHaveLength(2);
+  });
+
+  // A phone put away right after an answer stops the page within seconds.
+  it('sends a waiting change at once when the page goes out of view', async () => {
+    let seen = 'visible';
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => seen);
+    const soon = () => new Promise(r => setTimeout(r, 20));
+    const hide = () => { seen = 'hidden'; document.dispatchEvent(new Event('visibilitychange')); return soon(); };
+    ChatSync.start();
+    try {
+      await soon(); // the round it starts with
+      const c = ChatStore.createChat({});
+      await soon();
+      expect(table.writes).toEqual([]);
+      await hide();
+      expect(table.writes).toEqual(['chat:' + c.id]);
+      // With nothing waiting, a page going out of view asks for nothing.
+      const read = vi.spyOn(table.client, 'from');
+      await hide();
+      expect(read).not.toHaveBeenCalled();
+    } finally { ChatSync._reset(); vi.restoreAllMocks(); }
   });
 
   it('waits for a reply being written, and sends nothing signed out', async () => {
