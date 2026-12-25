@@ -2109,9 +2109,9 @@ html:not([data-theme]),
 [data-theme="matrix"] .bp-rarity-btn.active { background: rgba(0,255,65,0.1); color: #00ff41; border-color: #00ff41; }
 [data-theme="matrix"] .bp-view-btn { border-radius: 0; }
 [data-theme="matrix"] .bp-view-btn.active { background: rgba(0,255,65,0.1); border-color: #00ff41; }
-/* CRT vignette overlay */
+/* CRT vignette, behind the page: over it, words near the edges fade out */
 [data-theme="matrix"] .app-main::before {
-  content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 9999;
+  content: ''; position: fixed; inset: 0; pointer-events: none; z-index: -1;
   background: radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,0.4) 100%);
 }
 /* Phosphor heading glow */
@@ -3836,9 +3836,9 @@ html.nice-call-mode .hud-alert-container { visibility:hidden; }
   animation:cp-neon-pulse 1.5s ease-in-out infinite;
 }
 
-/* ── 3. CRT Screen Curvature — barrel distortion vignette ── */
+/* ── 3. CRT Screen Curvature — barrel distortion vignette, behind the page ── */
 [data-theme="cyberpunk"] .app-main::before {
-  content:''; position:fixed; inset:0; pointer-events:none; z-index:9998;
+  content:''; position:fixed; inset:0; pointer-events:none; z-index:-1;
   background:radial-gradient(ellipse at center, transparent 55%, rgba(5,5,10,0.6) 100%);
 }
 
