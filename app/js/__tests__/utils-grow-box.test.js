@@ -10,7 +10,7 @@ Object.defineProperty(document, 'fonts', { configurable: true, value: fonts });
 loadModule('lib/utils.js');
 
 describe('a text box as tall as its words', () => {
-  afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; });
+  afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; delete fonts.load; });
 
   // jsdom lays nothing out: the box says how wide it is and what its words need.
   const makeBox = () => {
@@ -56,5 +56,37 @@ describe('a text box as tall as its words', () => {
     fonts.dispatchEvent(new Event('loadingdone'));
     expect(box.style.height).toBe('85px');
     expect(other.box.style.height).toBe('');
+  });
+
+  // Safari sends no event for a font: a long draft lost its last line when Inter came late.
+  it('asks for its font where nobody says that one arrived, and again once the page has its fonts', async () => {
+    const asked = [];
+    fonts.load = vi.fn((font, text) => new Promise((come, not) => { asked.push({ text, come, not }); }));
+    const { box, at } = makeBox();
+    box.value = 'A draft';
+    Utils.growBox(box, 200);
+    Utils.growBox(box, 200);
+    expect(asked.map(a => a.text)).toEqual(['aA draft']);
+    // Asked before the page knew any font: there was none to wait for.
+    asked[0].come([]);
+    await Promise.resolve();
+    expect(box.style.height).toBe('60px');
+    document.body.insertAdjacentHTML('beforeend', '<link id="web-fonts" rel="stylesheet" media="print">');
+    Utils.useWebFonts();
+    document.getElementById('web-fonts').dispatchEvent(new Event('load'));
+    expect(asked).toHaveLength(2);
+    at.needs = 85;
+    asked[1].come([{}]);
+    await Promise.resolve();
+    expect(box.style.height).toBe('85px');
+  });
+
+  it('stays as it is when its font does not come', async () => {
+    fonts.load = () => Promise.reject(new Error('A network error occurred.'));
+    const { box, at } = makeBox();
+    Utils.growBox(box, 200);
+    at.needs = 85;
+    await Promise.resolve(); await Promise.resolve();
+    expect(box.style.height).toBe('60px');
   });
 });

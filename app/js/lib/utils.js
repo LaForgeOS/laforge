@@ -585,7 +585,7 @@ const Utils = (() => {
   function useWebFonts(doc = document) {
     const link = doc.getElementById('web-fonts');
     if (!link || link.media === 'all') return;
-    const apply = () => { link.media = 'all'; };
+    const apply = () => { link.media = 'all'; for (const box of doc.querySelectorAll('textarea')) if (_grown.has(box)) _askFont(box); };
     if (link.sheet) apply();
     else link.addEventListener('load', apply, { once: true });
   }
@@ -608,11 +608,16 @@ const Utils = (() => {
     box.style.height = Math.min(box.scrollHeight, max) + 'px';
     const known = _grown.has(box);
     _grown.set(box, { max, wide: box.offsetWidth });
-    if (known || typeof ResizeObserver !== 'function') return;
+    if (known) return;
+    _askFont(box);
+    if (typeof ResizeObserver !== 'function') return;
     new ResizeObserver(() => requestAnimationFrame(() => {
       if (box.offsetWidth && box.offsetWidth !== _grown.get(box).wide) growBox(box, max);
     })).observe(box);
   }
+  // Safari never says that a font has arrived, but it answers when asked for one.
+  const _askFont = (box) => document.fonts?.load?.(getComputedStyle(box).font, 'a' + box.value.slice(0, 500))
+    .then(() => { if (box.isConnected) growBox(box, _grown.get(box).max); }, () => { /* the font on this device stays */ });
   if (typeof document !== 'undefined') document.fonts?.addEventListener?.('loadingdone', () => {
     for (const box of document.querySelectorAll('textarea')) if (_grown.has(box)) growBox(box, _grown.get(box).max);
   });

@@ -186,13 +186,15 @@ test('gives two tools a line of their own on a phone', async ({ page }) => {
   }
 });
 
+const LONG = 'The words of a message that takes four or five lines on a phone that is held upright, and two or three once it is turned on its side, so that the box has to be measured again.';
+
 // Its height was measured only while typing: with the phone turned, half of
 // a message was out of sight, or the box was half empty.
 test('the box fits its words when the phone is turned', async ({ page }) => {
   test.skip(!!form() && form() !== 'phone', 'checks the phone layout');
   await open(page, 'phone');
   const input = page.locator('#nc-input');
-  await input.fill('The words of a message that takes four or five lines on a phone that is held upright, and two or three once it is turned on its side, so that the box has to be measured again.');
+  await input.fill(LONG);
   // How much taller or lower the box is than its words.
   const off = () => input.evaluate((t) => {
     const has = t.style.height;
@@ -210,6 +212,19 @@ test('the box fits its words when the phone is turned', async ({ page }) => {
   await page.setViewportSize({ width, height });
   await expect.poll(async () => (await box(page, '#nc-input')).height).toBeGreaterThan(tall - 20);
   await expect.poll(off).toBe(0);
+});
+
+// Safari says nothing when a font arrives: the last line of a long draft was cut off.
+test('the box fits its words when their font comes late', async ({ page }) => {
+  test.skip(!!form() && form() !== 'phone', 'checks the phone layout');
+  await page.route(/fonts\.gstatic\.com/, async (route) => { await new Promise(r => setTimeout(r, 1500)); await route.continue().catch(() => {}); });
+  await open(page, 'phone');
+  const input = page.locator('#nc-input');
+  await input.fill(LONG);
+  const came = await page.waitForFunction(() => [...document.fonts].some(f => /Inter/.test(f.family) && f.status === 'loaded'), null, { timeout: 15000 }).then(() => true, () => false);
+  test.skip(!came, 'the font is not to be had here');
+  await page.waitForTimeout(300);
+  expect(await input.evaluate((t) => { const has = t.style.height; t.style.height = 'auto'; const needs = t.scrollHeight; t.style.height = has; return t.offsetHeight - needs; })).toBe(0);
 });
 
 test('keeps the tools clear of the model beside a preview', async ({ page }) => {
