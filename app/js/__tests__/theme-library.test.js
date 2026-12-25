@@ -198,6 +198,47 @@ describe('sharing one', () => {
     expect(CustomThemes.list()).toHaveLength(0);
   });
 
+  it('can be taken out from the library when its theme is not on this device', async () => {
+    State.set('user', { id: 'u7', email: 'd@x.test' });
+    CustomThemes.save({ id: 'my-skiff', ...theme('Skiff') });
+    const row = (id, name, more) => ({ local_id: id, state: 'accepted', note: '', no: null, made_by: 'Di', theme: theme(name), live: null, ...more });
+    let rows = [row('my-skiff', 'Skiff', { no: 110, live: theme('Skiff') }), row('my-gone', 'Gone <b>', { no: 111, live: theme('Gone') }), row('my-other', 'Other', { state: 'waiting' }), row('my-dim', 'Dim', { state: 'declined', note: 'Too dark' })];
+    db.library_themes_mine = () => rows;
+    db.library_theme_unshare = ({ p_local_id }) => { rows = rows.filter(r => r.local_id !== p_local_id); return null; };
+    await open();
+    const says = () => [...el.querySelectorAll('.themes-away li')].map(li => [...li.children].map(c => c.textContent).join(' | '));
+    expect(says()).toEqual(['Gone <b> #111 | Take it out', 'Other Waiting | Take it back', 'Dim Not accepted: Too dark | Forget it']);
+    // One with a number asks first, as in the Theme Editor.
+    Confirm.ask.mockResolvedValueOnce(false);
+    $('[data-away="my-gone"]').click();
+    await tick(12);
+    expect(says()).toHaveLength(3);
+    $('[data-away="my-gone"]').click();
+    await tick(12);
+    expect(Confirm.ask.mock.calls[1][0].title).toBe('Take #111 out of the library?');
+    expect(says()).toEqual(['Other Waiting | Take it back', 'Dim Not accepted: Too dark | Forget it']);
+    expect(document.activeElement.dataset.away).toBe('my-other');
+    db.library_theme_unshare = fail('X', 'down');
+    $('[data-away="my-other"]').click();
+    await tick(12);
+    expect(Notify.toast).toHaveBeenCalledWith('Nothing changed', 'It could not be taken out. Try again.');
+    // Only the library's page has them, and nothing where there are none.
+    await open('yours');
+    expect($('.themes-away')).toBeNull();
+    rows = [];
+    await ThemeLibrary.shares(true);
+    await open();
+    expect($('.themes-away').textContent.trim()).toBe('');
+  });
+
+  it('says that it stays there when it is deleted signed out', async () => {
+    const asked = async () => { Confirm.ask.mockClear(); await start(); $('#te-delete').click(); await tick(12); return Confirm.ask.mock.calls[0][0].message; };
+    // Nothing was ever shared from this device.
+    expect(await asked()).toBe("This can't be undone.");
+    localStorage.setItem(Utils.KEYS.themeBy, 'Bo');
+    expect(await asked()).toBe("If you shared it, it stays in the library until you sign in and take it out. This can't be undone.");
+  });
+
   it("shows the database's own reason, and keeps one hard to read at home", async () => {
     State.set('user', { id: 'u2', email: 'b@x.test' });
     await start();

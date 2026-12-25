@@ -4951,6 +4951,15 @@ html:not([data-theme]) .app-main,
 .themes-none[hidden] { display:none; }
 /* The library: its page beside the user's own, and a theme looked at. */
 .te-tabs.themes-tabs { align-self:center; margin-bottom:-6px; }
+/* What the user shared that is on another device, or on none. */
+.themes-away { align-self:center; width:min(480px, 100%); }
+.themes-away:empty { display:none; }
+.themes-away h2 { margin:0 0 4px; color:var(--text-muted); font-family:var(--font-b); font-size:var(--text-sm); font-weight:400; letter-spacing:normal; text-transform:none; }
+.themes-away ul { margin:0; padding:0; list-style:none; }
+.themes-away li { display:flex; align-items:center; gap:12px; padding:8px 0; border-top:1px solid var(--border-hi, var(--border)); }
+.themes-away p { flex:1; min-width:0; margin:0; color:var(--text); overflow-wrap:anywhere; text-wrap:pretty; }
+.themes-away small { margin-left:6px; color:var(--text-muted); font-size:var(--text-sm); }
+.themes-away .te-pill { flex-shrink:0; }
 .themes-end { display:flex; flex-direction:column; align-items:center; gap:6px; }
 .themes-end:not(:has(button, p:not([hidden]))) { display:none; }
 button.themes-change { min-height:0; border:0; background:none; font-family:var(--font-b); font-weight:inherit; letter-spacing:normal; text-transform:none; cursor:pointer; }

@@ -26,7 +26,7 @@ const ThemesView = (() => {
   let _view = 'grid';  // card, grid or list, for this visit to the app
   let _query = '';     // what is typed in the search, until the page is left
   let _tab = 'yours';  // or 'library', or 'waiting'
-  let _shelf = null;   // the library as far as it is here: { el, tab, list, before, state, said }
+  let _shelf = null;   // the library as far as it is here: { el, tab, list, before, state, said, away }
   let _admin = null;   // { user, yes, count } once asked
   let _look = null;    // closes the window a theme is looked at in
 
@@ -124,8 +124,10 @@ const ThemesView = (() => {
   /* ── The library ────────────────────────────────────────────── */
   async function _load(el, more = false) {
     const had = more && _shelf ? _shelf : null;
-    const now = _shelf = { el, tab: _tab, list: had ? had.list : [], before: 0, state: had ? 'more' : 'loading', said: '' };
+    const now = _shelf = { el, tab: _tab, list: had ? had.list : [], before: 0, state: had ? 'more' : 'loading', said: '', away: had ? had.away : [] };
     if (had) _paintMore(el); else _draw(el);
+    // The library doesn't wait for what the user shared.
+    if (!had && _tab === 'library') now.asked = ThemeLibrary.away().then((rows) => { now.away = rows; const box = _shelf === now && el.querySelector('.themes-away'); if (box) box.innerHTML = _awayRows(); }, () => { /* next time */ });
     try {
       if (_tab === 'waiting') now.list = await ThemeLibrary.waiting();
       else {
@@ -161,6 +163,33 @@ const ThemesView = (() => {
   }
   function _paintMore(el) { const end = el.querySelector('.themes-end'); if (end) end.innerHTML = _shelfEnd(); }
 
+  // Above them: what the user shared and has no theme for here. The Theme
+  // Editor, where the rest are taken out, can't open these.
+  function _awayRows() {
+    const rows = (_shelf && _shelf.away) || [];
+    const row = ({ id, name, no, state, note }) => {
+      const say = no ? 'Take it out' : state === 'waiting' ? 'Take it back' : 'Forget it';
+      return `<li><p>${_esc(name)} <small>${no ? '#' + no : state === 'waiting' ? 'Waiting' : `Not accepted${note ? `: ${_esc(note)}` : ''}`}</small></p><button type="button" class="te-pill" data-away="${_attr(id)}" aria-label="${say}, ${_attr(name)}">${say}</button></li>`;
+    };
+    return rows.length ? `<h2>Yours, not on this device</h2><ul>${rows.map(row).join('')}</ul>` : '';
+  }
+  async function _takeOut(el, b) {
+    const now = _shelf, row = now && now.away.find(r => r.id === b.dataset.away);
+    if (!row) return;
+    if (row.no && !await Confirm.ask({ title: `Take #${row.no} out of the library?`, message: 'Its number goes with it. People who added it keep their copy.', confirm: 'Take it out', danger: true })) return;
+    b.disabled = true;
+    try { await ThemeLibrary.unshare(row.id); } catch (err) {
+      b.disabled = false;
+      Notify.toast('Nothing changed', err.message);
+      return;
+    }
+    if (_shelf !== now) return;
+    await _load(el);
+    await (_shelf && _shelf.asked);
+    // The button is gone: the keyboard goes to the next one.
+    (el.querySelector('[data-away]') || el.querySelector('[data-tab-to="library"]'))?.focus({ preventScroll: true });
+  }
+
   function _draw(el) {
     const slot = typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null;
     if (slot) slot.innerHTML = _renderViewBar();
@@ -177,6 +206,7 @@ const ThemesView = (() => {
     el.innerHTML = `
       <div class="themes-wrap">
         ${_tabs()}
+        ${_tab === 'library' ? `<div class="themes-away">${_awayRows()}</div>` : ''}
         ${!deck.length ? '' : _view === 'card' ? `<div class="tcg-one">${themes}${step(-1, 'Previous theme')}${step(1, 'Next theme')}</div>` : themes}
         ${shared ? `<div class="themes-end">${_shelfEnd()}</div>` : '<p class="themes-none" role="status" hidden></p>'}
       </div>`;
@@ -672,6 +702,8 @@ const ThemesView = (() => {
       if (to) { if (to.dataset.tabTo !== _tab) Router.navigate('#/themes' + (to.dataset.tabTo === 'yours' ? '' : '/' + to.dataset.tabTo)); return; }
       const shelf = e.target.closest('[data-shelf]');
       if (shelf) { _load(el, shelf.dataset.shelf === 'more'); return; }
+      const away = e.target.closest('[data-away]');
+      if (away) { _takeOut(el, away); return; }
       const look = e.target.closest('[data-look]'), add = e.target.closest('[data-add]');
       if (look) { _open(el, look.dataset.look); return; }
       if (add) { _add(el, add.dataset.add); return; }

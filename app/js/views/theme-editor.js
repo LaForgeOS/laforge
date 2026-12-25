@@ -925,7 +925,10 @@ const ThemeEditorView = (() => {
       Notify.toast('Not deleted', 'La Forge could not check whether you shared it. Try again.');
       return;
     }
-    const says = [on && `It is in use: ${_baseName(now.t)} goes on in its place.`, row && (row.no ? 'It leaves the library too, and its number is not used again.' : 'It is no longer shared.'), "This can't be undone."].filter(Boolean).join(' ');
+    // Signed out there is no telling, unless nothing was ever shared from here.
+    let maybe = false;
+    try { maybe = !ThemeLibrary.signedIn() && !!localStorage.getItem(BY); } catch { /* as if not */ }
+    const says = [on && `It is in use: ${_baseName(now.t)} goes on in its place.`, row && (row.no ? 'It leaves the library too, and its number is not used again.' : 'It is no longer shared.'), maybe && 'If you shared it, it stays in the library until you sign in and take it out.', "This can't be undone."].filter(Boolean).join(' ');
     if (!await Confirm.ask({ title: `Delete ${now.saved.name}?`, message: says, confirm: 'Delete', danger: true })) return;
     if (row) {
       try { await ThemeLibrary.unshare(now.id); } catch (err) { Notify.toast('Not deleted', err.message); return; }
