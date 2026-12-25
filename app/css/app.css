@@ -128,7 +128,7 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
    APP HEADER (removed — layout now uses full-height sidebar)
 ───────────────────────────────────────────────────────────────── */
 .app-hdr { display:none; }
-.sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+.sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; -webkit-user-select:none; user-select:none; /* not in what is copied */ }
 
 
 .app-hdr-btn {

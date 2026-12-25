@@ -90,6 +90,8 @@ describe('SharedChatView', () => {
     await SharedChatView.render(el, { data });
     expect(el.querySelector('.nc-title').textContent).toBe('<b>Plan</b>');
     expect(el.querySelector('.nc-bubble').textContent).toBe('<img src=x onerror=alert(1)>');
+    // Whose it is, as its place on the right says: for a screen reader.
+    expect(el.querySelector('.nc-msg-user .sr-only').textContent).toBe('They said: ');
     expect(el.querySelector('img')).toBeNull();
     expect(el.querySelector('#nc-input')).toBeNull();
     el.querySelector('[data-act="continue"]').click();

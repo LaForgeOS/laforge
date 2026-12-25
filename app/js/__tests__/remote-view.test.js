@@ -459,6 +459,7 @@ describe('RemoteView on the phone: read out by a screen reader', () => {
     const c = await attachComputer(() => ({ t: 'snap', s: { ...SNAP, thread } }));
     await openPhone();
     const old = msgs();
+    expect(old[0].textContent).toBe('You said: one');
     expect(old.map(live)).toEqual(['off', 'off', 'off']);
     old[1].open = true;
     thread.push(said('three'));

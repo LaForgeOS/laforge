@@ -355,7 +355,7 @@ const RemoteView = (() => {
   }
 
   function _msgHTML(m) {
-    if (m.role === 'user') return `<div class="code-msg code-msg-user">${_esc(m.text)}</div>`;
+    if (m.role === 'user') return `<div class="code-msg code-msg-user"><span class="sr-only">You said: </span>${_esc(m.text)}</div>`;
     if (m.role === 'note') {
       return m.error
         ? `<div class="code-msg code-msg-note code-msg-error"><span class="status-dot dot-r" aria-hidden="true"></span><span>${_esc(m.text)}</span></div>`

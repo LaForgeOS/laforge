@@ -1100,7 +1100,7 @@ const NiceChatView = (() => {
       const edit = m.text && !pane
         ? `<div class="nc-msg-acts"><button type="button" class="nc-msg-act" data-act="edit" data-id="${_attr(m.id)}" aria-label="Edit this message">${Utils.icon('edit', 'icon-xs')}<span>Edit</span></button></div>`
         : '';
-      return `<div class="nc-msg nc-msg-user" data-id="${_attr(m.id)}">${files}${bubble}${edit}</div>`;
+      return `<div class="nc-msg nc-msg-user" data-id="${_attr(m.id)}"><span class="sr-only">You said: </span>${files}${bubble}${edit}</div>`;
     }
     const shown = (m.steps || []).filter(s => s.kind !== 'other' && s.title);
     // The model's name alone; its chevron opens the tokens and the steps
