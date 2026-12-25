@@ -329,6 +329,27 @@ function createWindow() {
   const win = mainWindow;
   contents.on('context-menu', (e, params) => _contextMenu(win, contents, params));
 
+  // A page that dies (out of memory, say) leaves an empty window that
+  // nothing in the app brings back, so it is started again. One that dies
+  // again soon after is asked about: it could go round for ever.
+  let diedAt = 0;
+  contents.on('render-process-gone', (e, { reason }) => {
+    if (_quitting || reason === 'clean-exit') return;
+    const again = Date.now() - diedAt < 60000;
+    diedAt = Date.now();
+    const start = () => { if (!win.isDestroyed()) contents.reload(); };
+    // Not from inside the event: the page is still being cleared away.
+    if (!again) { setImmediate(start); return; }
+    _messageBox(win, {
+      type: 'error',
+      message: 'La Forge stopped working',
+      detail: 'Your chats and files are kept.',
+      buttons: ['Reload', 'Quit'],
+      defaultId: 0,
+      cancelId: 0,
+    }).then(({ response }) => { if (response === 1) app.quit(); else start(); }, () => {});
+  });
+
   // Show when ready (prevents white flash). Maximized here and not when the
   // window is made: maximize() shows a window that is not yet on screen.
   mainWindow.once('ready-to-show', () => {

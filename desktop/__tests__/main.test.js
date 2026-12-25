@@ -23,6 +23,7 @@ function startApp({ platform = process.platform, packaged = false, switches = nu
   class FakeContents extends EventEmitter {
     constructor() { super(); this.id = nextId++; this.mainFrame = { url: 'nice://app/app/' }; this.sent = []; this.session = { addWordToSpellCheckerDictionary: vi.fn() }; }
     replaceMisspelling = vi.fn();
+    reload = vi.fn();
     setWindowOpenHandler(fn) { this.openWindow = fn; }
     send(...a) { this.sent.push(a); }
     isDestroyed() { return false; }
@@ -780,6 +781,65 @@ describe('the main process', () => {
       expect(win.close()).toBe(true);
       expect(win.hide).not.toHaveBeenCalled();
       expect(t.main()).toHaveLength(0);
+      t.restore();
+    });
+  });
+
+  describe('when the page dies', () => {
+    // As Electron says when the page crashed or ran out of memory.
+    const dies = async (reason = 'crashed') => {
+      t.main()[0].webContents.emit('render-process-gone', {}, { reason, exitCode: 5 });
+      await new Promise(r => setImmediate(() => setImmediate(r)));
+    };
+
+    it('starts it again by itself, so no empty window is left', async () => {
+      t = startApp();
+      await t.ready();
+      await dies('oom');
+      expect(t.main()[0].webContents.reload).toHaveBeenCalledTimes(1);
+      expect(t.dialog.showMessageBox).not.toHaveBeenCalled();
+      t.restore();
+    });
+
+    it('asks when it dies again soon after, and starts it again or quits', async () => {
+      const now = vi.spyOn(Date, 'now');
+      try {
+        t = startApp();
+        await t.ready();
+        const { reload } = t.main()[0].webContents;
+        const start = 1.8e12;
+        now.mockReturnValue(start);
+        await dies();
+        // Much later: a new mishap, not the same one again.
+        now.mockReturnValue(start + 3600000);
+        await dies();
+        expect(reload).toHaveBeenCalledTimes(2);
+        expect(t.dialog.showMessageBox).not.toHaveBeenCalled();
+        now.mockReturnValue(start + 3610000);
+        t.dialog.showMessageBox.mockResolvedValueOnce({ response: 0 });
+        await dies();
+        expect(t.dialog.showMessageBox.mock.calls[0].at(-1)).toMatchObject({ message: 'La Forge stopped working', buttons: ['Reload', 'Quit'] });
+        expect(reload).toHaveBeenCalledTimes(3);
+        now.mockReturnValue(start + 3620000);
+        t.dialog.showMessageBox.mockResolvedValueOnce({ response: 1 });
+        await dies();
+        expect(reload).toHaveBeenCalledTimes(3);
+        expect(t.app.quit).toHaveBeenCalledTimes(1);
+      } finally {
+        now.mockRestore();
+      }
+      t.restore();
+    });
+
+    it('leaves a page alone that ended as it should, or because La Forge quits', async () => {
+      t = startApp({ platform: 'darwin' });
+      await t.ready();
+      const { reload } = t.main()[0].webContents;
+      await dies('clean-exit');
+      t.app.emit('before-quit');
+      await dies('killed');
+      expect(reload).not.toHaveBeenCalled();
+      expect(t.dialog.showMessageBox).not.toHaveBeenCalled();
       t.restore();
     });
   });
