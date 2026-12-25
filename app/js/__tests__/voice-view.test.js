@@ -671,6 +671,42 @@ describe('VoiceView in the desktop app, where the words are made on the device',
   });
 });
 
+describe('opened by its address, before the account is known', () => {
+  const status = () => el.querySelector('#voice-status').textContent;
+  const start = () => el.querySelector('#voice-start');
+  beforeEach(() => { State.set('user', undefined); vi.spyOn(Utils, 'hasAuthSession').mockReturnValue(true); });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('waits for the account, then for Start, in place of asking someone signed in to sign in', async () => {
+    await open();
+    expect([status(), start().hidden]).toEqual(['', true]);
+    State.set('user', { id: 'u1', email: 'ben@test.com' });
+    expect([status(), start().hidden, el.querySelector('.voice-view').dataset.state]).toEqual(['', false, 'ready']);
+    // Nobody pressed anything yet: the microphone is off.
+    expect(VoiceEngine.start).not.toHaveBeenCalled();
+    start().click();
+    await new Promise(r => setTimeout(r, 0));
+    expect([VoiceEngine.start.mock.calls.length, status()]).toEqual([1, 'Listening…']);
+    // The account read again changes nothing for the conversation.
+    State.set('user', { id: 'u1', email: 'ben@test.com', is_admin: true });
+    expect([status(), start().hidden]).toEqual(['Listening…', true]);
+  });
+
+  it('asks for a sign-in once the kept session turns out to be over', async () => {
+    await open();
+    State.set('user', null);
+    expect([status(), start().hidden]).toEqual(['Sign in to talk.', false]);
+  });
+
+  it('leaves the page alone once it was left', async () => {
+    await open();
+    VoiceView.destroy();
+    el.innerHTML = '<p>Another page</p>';
+    State.set('user', { id: 'u1' });
+    expect(el.innerHTML).toBe('<p>Another page</p>');
+  });
+});
+
 describe('opened by picking a theme', () => {
   // The harness's router has no hashQuery: read the address as the real one does.
   beforeEach(() => { Router.hashQuery = () => Object.fromEntries(new URLSearchParams(window.location.hash.split('?')[1] || '')); });

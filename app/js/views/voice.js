@@ -186,10 +186,22 @@ const VoiceView = (() => {
     el.querySelector('#voice-stage').focus({ preventScroll: true });
 
     if (!can) { _say('Voice needs a browser with speech recognition, such as Chrome, Edge or Safari, or the La Forge desktop app.'); return; }
-    if (!_signedIn()) { _say(ERRORS['signed-out']); _showStart(true); return; }
-    // Opened by picking a theme (#/voice?start=tap): the core runs, and the
-    // microphone stays off until Start.
-    if (Router.hashQuery && Router.hashQuery().start === 'tap') { _say(''); _showStart(true); el.querySelector('.voice-view').dataset.state = 'ready'; return; }
+    // The core runs, and the microphone stays off until Start.
+    const offer = () => {
+      const ok = _signedIn();
+      _say(ok ? '' : ERRORS['signed-out']);
+      _showStart(true);
+      if (ok) el.querySelector('.voice-view').dataset.state = 'ready';
+    };
+    // Opened by its address, this is drawn before the account is known, and
+    // nobody has pressed anything.
+    if (State.get('user') === undefined && Utils.hasAuthSession()) {
+      const known = () => { State.off('user', known); if (_run === run) offer(); };
+      State.on('user', known);
+      return;
+    }
+    // Opened by picking a theme: #/voice?start=tap.
+    if (!_signedIn() || (Router.hashQuery && Router.hashQuery().start === 'tap')) { offer(); return; }
     _ready().then((ok) => { if (ok && _run === run) _begin(); });
   }
 
