@@ -248,6 +248,20 @@ describe('Its Close button', () => {
   });
 });
 
+describe('Escape in it', () => {
+  it('shuts it, but not when it only drops a half-made Japanese word', () => {
+    if (!document.querySelector('.cmd-palette')) CommandPalette.init();
+    const el = [...document.querySelectorAll('.cmd-palette')].pop();
+    CommandPalette.open();
+    const press = (init) => el.querySelector('input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, ...init }));
+    press({ isComposing: true });
+    press({ keyCode: 229 });
+    expect(el.classList.contains('open')).toBe(true);
+    press({});
+    expect(el.classList.contains('open')).toBe(false);
+  });
+});
+
 describe('Another page under an open search', () => {
   it('shuts it', () => {
     if (!document.querySelector('.cmd-palette')) CommandPalette.init();

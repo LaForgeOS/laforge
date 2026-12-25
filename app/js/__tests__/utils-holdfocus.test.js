@@ -66,6 +66,16 @@ describe('Utils.holdFocus', () => {
     expect(document.activeElement.id).toBe('one');
   });
 
+  it('leaves the Escape that drops a half-made Japanese word to the word', () => {
+    const onEscape = vi.fn();
+    release = Utils.holdFocus(box, { onEscape, first: '#two' });
+    // Safari has ended the composing by then: only the code says so.
+    for (const half of [{ isComposing: true }, { keyCode: 229 }]) expect(key('Escape', half).defaultPrevented).toBe(false);
+    expect(onEscape).not.toHaveBeenCalled();
+    key('Escape');
+    expect(onEscape).toHaveBeenCalledTimes(1);
+  });
+
   it('calls onEscape, and leaves Escape alone when there is none', () => {
     const onEscape = vi.fn();
     release = Utils.holdFocus(box, { onEscape });
