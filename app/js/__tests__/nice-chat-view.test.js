@@ -193,6 +193,17 @@ describe('NiceChatView', () => {
     expect(document.activeElement).toBe(el.querySelector('#nc-model .bp-cselect-trigger'));
   });
 
+  // Safari gives a button no keyboard when it is clicked; the page around it
+  // takes it instead, once it has had it (Mark all read, the skip link).
+  it('keeps the + menu open when a click in it puts the keyboard on the page around it', () => {
+    mount('/');
+    el.tabIndex = -1;
+    el.querySelector('#nc-more').click();
+    el.focus();
+    expect(document.activeElement).toBe(el);
+    expect(el.querySelector('#nc-menu').hidden).toBe(false);
+  });
+
   // A tool turned on before a redraw still shows as its chip after it.
   it('draws the chips of the tools that are on with the prompt', () => {
     mount('/');

@@ -2040,8 +2040,9 @@ const NiceChatView = (() => {
       e.preventDefault();
       items[to]?.focus();
     });
-    // Tabbing out of it closes it, as a click outside does.
-    menu?.addEventListener('focusout', (e) => { if (e.relatedTarget && !menu.contains(e.relatedTarget) && _el) _setMenu(false); });
+    // Tabbing out of it closes it, as a click outside does. The page around it
+    // is not out: Safari puts the keyboard there when an entry is clicked.
+    menu?.addEventListener('focusout', (e) => { const to = e.relatedTarget; if (to && !menu.contains(to) && !to.contains(menu) && _el) _setMenu(false); });
     // A chip turns its tool off; Connectors' opens its list.
     _el.querySelector('#nc-on')?.addEventListener('click', (e) => {
       const chip = e.target.closest('.nc-chip');
