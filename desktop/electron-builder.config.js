@@ -184,6 +184,9 @@ module.exports = {
     perMachine: false,
     shortcutName: 'La Forge',
     uninstallDisplayName: 'La Forge',
+    // Chats, keys and settings stay for a reinstall; the download page says
+    // where they are.
     deleteAppDataOnUninstall: false,
+    include: 'installer.nsh',
   },
 };
