@@ -44,3 +44,21 @@ describe('style rules that look inside the page', () => {
     }
   });
 });
+
+/**
+ * The outline round NICE in the sidebar drifts for as long as La Forge is
+ * open. Drawn anew on every frame it kept a quarter of a processor core at
+ * work with nobody at the computer.
+ */
+describe('The drifting outline', () => {
+  const css = readFileSync(join(__dirname, '../../css/app.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  it('moves in ten small steps a second, not on every frame', () => {
+    const uses = [...css.matchAll(/animation:\s*side-ring-drift ([\d.]+)s ([^;]+);/g)];
+    expect(uses.length).toBeGreaterThan(0);
+    for (const [, secs, how] of uses) expect(+(how.match(/steps\((\d+)\)/) || [])[1] / secs, how).toBeLessThanOrEqual(10);
+  });
+  it('stands still in a closed sidebar', () => {
+    const rule = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find(([, sel, body]) => sel.includes('.app-sidebar:not(.open)') && sel.includes('.side-conductor') && sel.includes('::before') && /animation:\s*none/.test(body));
+    expect(rule).toBeTruthy();
+  });
+});
