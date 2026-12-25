@@ -97,8 +97,8 @@ function _bringForward() {
 }
 
 // nice://app/app/…, /public/… and /assets/… are served from the repository
-// root, or from Resources/web in the built app (electron-builder.config.js).
-const ROOT = app.isPackaged ? path.join(process.resourcesPath, 'web') : path.join(__dirname, '..');
+// root, or from web/ in the built app's archive (electron-builder.config.js).
+const ROOT = path.join(__dirname, app.isPackaged ? 'web' : '..');
 
 // Must run before the app is ready: nice:// behaves like https (a real
 // origin for storage, fetch and the CSP) instead of an opaque file page.

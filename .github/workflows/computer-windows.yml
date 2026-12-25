@@ -9,6 +9,7 @@ on:
     paths:
       - 'desktop/native/**'
       - 'desktop/scripts/computer-helper*.js'
+      - 'desktop/scripts/sealed-check.js'
       - 'desktop/computer-host.js'
       - 'desktop/__tests__/computer-*.test.js'
       - 'desktop/smoke.js'
@@ -46,7 +47,8 @@ jobs:
         run: node scripts/computer-helper-check.js
 
   # The packaged app: the helper ships in resources, starts, and the screen
-  # can be captured (desktop/smoke.js, as the release runs it).
+  # can be captured (desktop/smoke.js, as the release runs it), and the app
+  # won't start with its code changed.
   app:
     runs-on: windows-latest
     timeout-minutes: 30
@@ -81,3 +83,8 @@ jobs:
           code=$?
           cat "$LAFORGE_SMOKE_OUT" || echo "The app wrote no result."
           exit $code
+
+      # As the release does (desktop-release.yml).
+      - name: Check no other code runs in it
+        working-directory: desktop
+        run: node scripts/sealed-check.js "dist/win-unpacked/La Forge.exe"

@@ -264,6 +264,14 @@ jobs:
           cat "$LAFORGE_SMOKE_OUT" || echo "The app wrote no result."
           exit $code
 
+      # And that it runs only the code it was built with: copies of it with a
+      # page changed, or other code in place of its own, must not start.
+      - name: Check no other code runs in it
+        working-directory: desktop
+        env:
+          APP: ${{ matrix.app }}
+        run: node scripts/sealed-check.js "$APP"
+
       # The Microsoft Store's package: built after the installer and kept
       # with this run for uploading in Partner Center, not published in the
       # release (the publish job takes only desktop-* artifacts). The Store

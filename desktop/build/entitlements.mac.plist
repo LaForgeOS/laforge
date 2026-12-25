@@ -7,8 +7,10 @@
     <true/>
     <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
     <true/>
-    <key>com.apple.security.cs.disable-library-validation</key>
-    <true/>
+    <!-- Not disable-library-validation, which electron-builder would add:
+         without it macOS loads only libraries signed as this app is, so the
+         terminal's (node-pty, beside the archive) can't be swapped for
+         another program's. -->
     <!-- Dictation: the hardened runtime blocks the microphone without it -->
     <key>com.apple.security.device.audio-input</key>
     <true/>

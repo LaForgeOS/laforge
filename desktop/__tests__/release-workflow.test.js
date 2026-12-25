@@ -55,6 +55,19 @@ describe('the desktop release workflow', () => {
     }
   });
 
+  // Electron's switches are set when the app is built, and a build where they
+  // don't hold looks the same as one where they do.
+  it('changes a copy of the built app, on a Mac and on Windows, and stops if that runs', () => {
+    const windows = read(path.join(path.dirname(WORKFLOW), 'computer-windows.yml'));
+    for (const [name, steps, app] of [['desktop-release.yml', job('build'), '"$APP"'], ['computer-windows.yml', job('app', windows), '"dist/win-unpacked/La Forge.exe"']]) {
+      const starts = steps.indexOf('- name: Check the app starts'), sealed = steps.indexOf('- name: Check no other code runs in it');
+      expect(starts, name).toBeGreaterThan(0);
+      expect(sealed, name).toBeGreaterThan(starts);
+      expect(steps.slice(sealed), name).toContain('run: node scripts/sealed-check.js ' + app);
+      expect(steps.slice(sealed).split('- name:')[1], name).not.toContain('if:');
+    }
+  });
+
   it('is read the same from a checkout with Windows line ends', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-release-crlf-'));
     try {
