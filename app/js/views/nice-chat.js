@@ -610,6 +610,7 @@ const NiceChatView = (() => {
       message: (chat && chat.title ? `From the chat "${chat.title}".\n\n` : '') + (lines.length ? lines.join('\n') : 'It gave no details.'),
       confirm: 'Allow once',
       cancel: 'Deny',
+      unasked: true,
     });
     return yes && !turn.stop;
   }

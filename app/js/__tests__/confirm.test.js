@@ -3,7 +3,7 @@
  * replaces window.confirm (some windows answer it "no" unseen).
  */
 
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
 
 installViewMocks();
@@ -48,5 +48,24 @@ describe('Confirm.ask', () => {
     await p;
     expect(document.activeElement).toBe(btn);
     btn.remove();
+  });
+
+  it('has no button in focus when it comes up by itself, so a key meant for a message answers nothing', async () => {
+    const typing = document.createElement('textarea');
+    document.body.appendChild(typing); typing.focus();
+    const said = vi.fn();
+    Confirm.ask({ title: 'Let NICE send an email?', confirm: 'Allow once', cancel: 'Deny', unasked: true }).then(said);
+    const at = () => document.activeElement;
+    expect(at()).toBe(box().querySelector('.confirm-box'));
+    // Tab goes to a button from there, and Shift+Tab to the last, not out of the box.
+    at().dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    expect(at().dataset.answer).toBe('yes');
+    await Promise.resolve();
+    expect(said).not.toHaveBeenCalled();
+    answer('no');
+    await Promise.resolve();
+    expect(said).toHaveBeenCalledWith(false);
+    expect(at()).toBe(typing);
+    typing.remove();
   });
 });

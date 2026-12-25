@@ -6,12 +6,16 @@
    false for Cancel, Escape or a click outside.
 
      if (!await Confirm.ask({ title: 'Delete the chat?', message: '…', confirm: 'Delete', danger: true })) return;
+
+   unasked: the box comes up by itself (a model wants to send an email), and
+   may do so while someone types. No button has the focus then, so the space
+   or Enter meant for the message answers nothing.
 ═══════════════════════════════════════════════════════════════════ */
 
 const Confirm = (() => {
   let _open = null; // { overlay, finish } while a box is up
 
-  function ask({ title = 'Are you sure?', message = '', confirm = 'OK', cancel = 'Cancel', danger = false } = {}) {
+  function ask({ title = 'Are you sure?', message = '', confirm = 'OK', cancel = 'Cancel', danger = false, unasked = false } = {}) {
     if (_open) _open.finish(false);
     const back = document.activeElement;
     const overlay = document.createElement('div');
@@ -38,13 +42,14 @@ const Confirm = (() => {
         if (back && back.isConnected && back.focus) back.focus();
         resolve(!!yes);
       };
+      const box = overlay.querySelector('.confirm-box');
       const buttons = () => [...overlay.querySelectorAll('[data-answer]')];
       const onKey = (e) => {
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
         else if (e.key === 'Tab') {
           // Focus stays inside the box.
           const [first, last] = [buttons()[0], buttons().at(-1)];
-          if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+          if (e.shiftKey && (document.activeElement === first || document.activeElement === box)) { e.preventDefault(); last.focus(); }
           else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
         }
       };
@@ -55,6 +60,7 @@ const Confirm = (() => {
       });
       document.addEventListener('keydown', onKey, true);
       _open = { overlay, finish };
+      if (unasked) { box.tabIndex = -1; box.focus(); return; }
       // A destructive answer is never the one Enter lands on by default.
       overlay.querySelector(danger ? '[data-answer="no"]' : '[data-answer="yes"]').focus();
     });

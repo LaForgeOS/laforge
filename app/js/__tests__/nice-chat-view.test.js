@@ -3644,7 +3644,7 @@ describe('NiceChatView, connectors', () => {
     send();
     await settle();
     expect(answers).toEqual([true, false]);
-    expect(ask.mock.calls[0][0]).toMatchObject({ title: 'Let Gemini 2.5 Flash gmail send in Gmail?', confirm: 'Allow once', cancel: 'Deny' });
+    expect(ask.mock.calls[0][0]).toMatchObject({ title: 'Let Gemini 2.5 Flash gmail send in Gmail?', confirm: 'Allow once', cancel: 'Deny', unasked: true });
     expect(ask.mock.calls[0][0].message).toContain('to: sam@example.com');
     expect(ask.mock.calls[0][0].message).toContain('body: Line one line two');
     const steps = [...el.querySelectorAll('.nc-step')].map(li => li.textContent.trim());
