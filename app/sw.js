@@ -82,7 +82,7 @@ self.addEventListener('install', e => {
     // it again when it asks for it.
     const shell = await cache.match('/app/');
     const assets = shell ? shellAssets(await shell.text()) : [];
-    await Promise.all(assets.map(u => cache.add(u).catch(() => {})));
+    await Promise.all(assets.map(u => fetch(u).then(resp => keep(u, resp)).catch(() => {})));
   })());
 });
 
