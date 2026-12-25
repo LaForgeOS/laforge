@@ -661,11 +661,13 @@ const SettingsView = (() => {
         if (typeof SB === 'undefined' || !SB.isReady()) throw new Error('Not connected. Try again.');
         if (navigator.onLine === false) throw new Error("You're offline. Try again when you're back online.");
         // The server gives up after 150 seconds: past that no answer is coming.
-        const { error } = await Promise.race([
+        const { data, error } = await Promise.race([
           SB.functions.invoke('delete-account', { body: { confirm: 'DELETE' } }),
           new Promise(r => setTimeout(r, 180000, { error: {} })),
         ]);
-        if (error) throw new Error(await _whyNotDeleted(error));
+        // Only the server's own "ok" counts: a web filter on the line may
+        // answer in its place, and this browser's copy would be wiped for it.
+        if (error || !data || data.ok !== true) throw new Error(await _whyNotDeleted(error));
         // Out of the page first: the account is gone, so the sign-out below
         // is the page's own doing and "Sign in again to see your chats" is
         // not what to tell someone who just deleted it.

@@ -60,7 +60,7 @@ const failing = (error) => { mocks.SB.isReady = () => true; mocks.SB.functions =
 
 beforeEach(() => {
   mocks.SB.isReady = () => false; // most gate tests never touch the network
-  mocks.SB.functions = { invoke: vi.fn().mockResolvedValue({ error: null }) };
+  mocks.SB.functions = { invoke: vi.fn().mockResolvedValue({ data: { ok: true }, error: null }) };
   mocks.SB.auth = { signOut: vi.fn().mockResolvedValue({}) };
 });
 afterEach(() => {
@@ -236,6 +236,22 @@ describe('SettingsView — account-deletion submit', () => {
     type(input, 'DELETE');
     await submit(form);
     expect(FileStore.clearAll).not.toHaveBeenCalled();
+  });
+
+  it('takes only the server\'s own word that it is deleted', async () => {
+    // A company's web filter, an empty answer, an answer without the ok.
+    for (const data of ['<html>Blocked by your company</html>', null, '', {}, { ok: false }]) {
+      mocks.SB.isReady = () => true;
+      mocks.SB.functions = { invoke: vi.fn().mockResolvedValue({ data, error: null }) };
+      vi.stubGlobal('FileStore', { clearAll: vi.fn(async () => true) });
+      await mount();
+      const { input, form, error } = els();
+      type(input, 'DELETE');
+      await submit(form);
+      expect(error.textContent).toBe('La Forge did not answer. Reload the page to see if your account is still there.');
+      expect(told()).toBeNull();
+      expect([FileStore.clearAll.mock.calls.length, mocks.SB.auth.signOut.mock.calls.length, mocks.State.get('user')]).toEqual([0, 0, USER]);
+    }
   });
 
   it('says what the server said and lets the person try again', async () => {
