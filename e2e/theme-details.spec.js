@@ -138,7 +138,9 @@ test('what moves behind the page rests while another window is in front', async 
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await start(page);
   const moving = () => page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running').map(a => a.animationName));
-  for (const id of ['nice-dark', 'grid', 'cyberpunk']) {
+  await page.evaluate(() => { location.hash = '#/library'; });
+  await page.locator('#app-view .btn-primary').first().waitFor();
+  for (const id of ['nice-dark', 'grid', 'cyberpunk', 'jarvis']) {
     await setTheme(page, id);
     await expect.poll(async () => (await moving()).length, id).toBeGreaterThan(0);
     await page.evaluate(() => { document.hasFocus = () => false; window.dispatchEvent(new Event('blur')); });
