@@ -54,8 +54,10 @@ export function loadModule(relPath) {
   // view/lib here); a future module with a second top-level const would also
   // be promoted to a global — usually harmless, but worth knowing.
   code = code.replace(/^const (\w+)\s*=/gm, 'globalThis.$1 =');
+  // nice.js starts the app once the page has been read. No test asks for that.
+  if (relPath === 'nice.js') Object.defineProperty(document, 'readyState', { value: 'loading', configurable: true });
   // eslint-disable-next-line no-eval
-  eval(code);
+  try { eval(code); } finally { if (relPath === 'nice.js') delete document.readyState; }
 }
 
 /**
@@ -63,9 +65,9 @@ export function loadModule(relPath) {
  * get/set/on/off/onScoped/destroyScoped/KEYS. `on` fires immediately if the
  * key already has a value (real State does this). Adds a test-only `_reset`.
  *
- * NB: the real State has no `setBatched` despite an older CLAUDE.md note, so
- * this mock deliberately omits it — a view relying on setBatched would fail in
- * production, and the test should fail too.
+ * NB: the real State has no `setBatched`, so this mock deliberately omits
+ * it — a view relying on setBatched would fail in production, and the test
+ * should fail too.
  */
 export function makeState() {
   const _data = {};
@@ -138,7 +140,7 @@ export function makeSB(overrides = {}) {
 export function installViewMocks(opts = {}) {
   const State = makeState();
   const SB = makeSB(opts.sb);
-  const Router = { navigate: vi.fn(), path: () => opts.path || '/', on: () => {}, init: () => {} };
+  const Router = { navigate: vi.fn(), path: () => opts.path || '/', on: () => {}, init: () => {}, focusPage: () => {}, retitle: () => {} };
   const Notify = { send: vi.fn(), init: () => {}, badge: () => {} };
 
   globalThis.State = State;

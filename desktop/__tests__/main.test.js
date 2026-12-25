@@ -21,9 +21,10 @@ function startApp({ platform = process.platform, packaged = false, switches = nu
   const windows = [];
   let nextId = 1;
   class FakeContents extends EventEmitter {
-    constructor() { super(); this.id = nextId++; this.mainFrame = { url: 'nice://app/app/' }; this.sent = []; this.session = { addWordToSpellCheckerDictionary: vi.fn() }; }
+    constructor() { super(); this.id = nextId++; this.mainFrame = { url: 'nice://app/app/' }; this.sent = []; this.session = { addWordToSpellCheckerDictionary: vi.fn(), flushStorageData: vi.fn() }; }
     replaceMisspelling = vi.fn();
-    setWindowOpenHandler() {}
+    reload = vi.fn();
+    setWindowOpenHandler(fn) { this.openWindow = fn; }
     send(...a) { this.sent.push(a); }
     isDestroyed() { return false; }
     executeJavaScript = vi.fn(async () => undefined);
@@ -84,6 +85,8 @@ function startApp({ platform = process.platform, packaged = false, switches = nu
   const trays = [];
   // Every menu opened with popup(), as its template.
   const popups = [];
+  // The session's two permission handlers, as Chromium would call them.
+  const guards = {};
   const electron = {
     app, dialog,
     BrowserWindow: FakeWindow,
@@ -91,10 +94,9 @@ function startApp({ platform = process.platform, packaged = false, switches = nu
     Tray: class extends EventEmitter { constructor() { super(); trays.push(this); } setToolTip() {} setContextMenu(m) { this.menu = m; } },
     Menu: { buildFromTemplate: (t) => Object.assign([...t], { popup: (o) => popups.push({ template: t, options: o }) }), setApplicationMenu: vi.fn() },
     clipboard: { writeText: vi.fn() },
-    Notification: { isSupported: () => false },
     nativeImage: { createFromPath: () => ({ setTemplateImage() {}, resize() { return this; } }) },
     protocol: { registerSchemesAsPrivileged() {}, handle() {} },
-    session: { defaultSession: { setPermissionRequestHandler() {}, setPermissionCheckHandler() {}, webRequest: { onHeadersReceived() {} } } },
+    session: { defaultSession: { setPermissionRequestHandler: (fn) => { guards.request = fn; }, setPermissionCheckHandler: (fn) => { guards.check = fn; }, webRequest: { onHeadersReceived() {} } } },
     shell: { openExternal: vi.fn(), showItemInFolder: vi.fn() },
     ipcMain: { handle: (ch, fn) => handlers.set(ch, fn), on() {} },
     safeStorage: { isEncryptionAvailable: () => false },
@@ -105,6 +107,7 @@ function startApp({ platform = process.platform, packaged = false, switches = nu
     })(),
     globalShortcut: { register: () => true, unregister() {}, unregisterAll() {} },
     systemPreferences: { getMediaAccessStatus: () => 'granted', isTrustedAccessibilityClient: () => false },
+    powerMonitor: new EventEmitter(),
   };
   const load = Module._load;
   const mainPath = require.resolve('../main.js');
@@ -137,7 +140,7 @@ function startApp({ platform = process.platform, packaged = false, switches = nu
     const sender = main()[0].webContents;
     return handlers.get(channel)({ sender, senderFrame: sender.mainFrame }, ...args);
   };
-  return { app, electron, dialog, handlers, windows, trays, popups, FakeWindow, main, invoke, restore, userData, exported, ready: async () => { ready(); await new Promise(r => setImmediate(r)); } };
+  return { app, electron, dialog, handlers, windows, trays, popups, guards, FakeWindow, main, invoke, restore, userData, exported, ready: async () => { ready(); await new Promise(r => setImmediate(r)); } };
 }
 
 describe('the main process', () => {
@@ -149,6 +152,32 @@ describe('the main process', () => {
     await t.ready();
     expect(t.main()).toHaveLength(1);
     t.restore();
+  });
+
+  // Left to the browser, a chat reached the disk a minute or two later, and
+  // a crash or a lost battery took it.
+  it('writes what the page keeps to disk every few seconds, and when the window or the computer is left', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      t = startApp({ platform: 'darwin' });
+      await t.ready();
+      const win = t.main()[0];
+      const flush = win.webContents.session.flushStorageData;
+      expect(flush).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(60000);
+      expect(flush.mock.calls.length).toBeGreaterThanOrEqual(4);
+      for (const [from, event] of [[win, 'blur'], [win, 'hide'], [win, 'session-end'], [t.electron.powerMonitor, 'suspend'], [t.electron.powerMonitor, 'lock-screen']]) {
+        flush.mockClear();
+        from.emit(event);
+        expect(flush, event).toHaveBeenCalledTimes(1);
+      }
+      // Closed for good, it asks no more of a page that is gone.
+      win.destroy();
+      flush.mockClear();
+      vi.advanceTimersByTime(60000);
+      t.electron.powerMonitor.emit('suspend');
+      expect(flush).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); t.restore(); }
   });
 
   it('opens the window again from the Dock, also when another window of the app (computer control\'s bar) is still there', async () => {
@@ -208,6 +237,70 @@ describe('the main process', () => {
     expect(await call({ sender, senderFrame: { url: 'nice://app/app/' } })).toMatchObject({ ok: false, error: { code: 'EFORBIDDEN' } });
     sender.mainFrame.url = 'https://example.com/';
     expect(await call({ sender, senderFrame: sender.mainFrame })).toMatchObject({ ok: false, error: { code: 'EFORBIDDEN' } });
+    t.restore();
+  });
+
+  it('gives its own page the microphone, notifications and writing to the clipboard, and nothing else', async () => {
+    t = startApp();
+    await t.ready();
+    const PAGE = 'nice://app/app/';
+    const asked = (permission, details = {}) => {
+      let said;
+      t.guards.request(null, permission, (yes) => { said = yes; }, { requestingUrl: PAGE, isMainFrame: true, ...details });
+      return said;
+    };
+    const has = (permission, origin = 'nice://app/', details = {}) => t.guards.check(null, permission, origin, { requestingUrl: PAGE, isMainFrame: true, ...details });
+    expect(asked('media', { mediaTypes: ['audio'] })).toBe(true);
+    expect(has('media', 'nice://app/', { mediaType: 'audio' })).toBe(true);
+    for (const p of ['notifications', 'clipboard-sanitized-write']) {
+      expect(asked(p), p).toBe(true);
+      expect(has(p), p).toBe(true);
+    }
+    // The camera, alone, with the microphone, or when it isn't said which.
+    for (const mediaTypes of [['video'], ['audio', 'video'], [], undefined]) expect(asked('media', { mediaTypes }), String(mediaTypes)).toBe(false);
+    expect(has('media', 'nice://app/', { mediaType: 'video' })).toBe(false);
+    for (const p of ['geolocation', 'clipboard-read', 'display-capture', 'midi', 'midiSysex', 'openExternal', 'fullscreen', 'pointerLock', 'hid', 'serial', 'usb', 'unknown']) {
+      expect(asked(p), p).toBe(false);
+      expect(has(p), p).toBe(false);
+    }
+    // A frame in the page (a preview), and any other page.
+    for (const p of ['notifications', 'clipboard-sanitized-write']) {
+      expect(asked(p, { isMainFrame: false }), p).toBe(false);
+      expect(has(p, 'nice://app/', { isMainFrame: false }), p).toBe(false);
+      for (const url of ['https://example.com/', 'file:///x.html', 'nice://app/public/x.html', '']) {
+        expect(asked(p, { requestingUrl: url }), url).toBe(false);
+      }
+      expect(has(p, 'https://example.com', { requestingUrl: 'https://example.com/' })).toBe(false);
+    }
+    t.restore();
+  });
+
+  it('never leaves its own page or opens a window: web links go to the browser, others nowhere', async () => {
+    t = startApp();
+    await t.ready();
+    const contents = t.main()[0].webContents;
+    const { openExternal } = t.electron.shell;
+    const goes = (url) => {
+      const e = { preventDefault: vi.fn() };
+      contents.emit('will-navigate', e, url);
+      return e.preventDefault.mock.calls.length === 0;
+    };
+    expect(goes('nice://app/app/#/code')).toBe(true);
+    expect(openExternal).not.toHaveBeenCalled();
+    for (const url of ['https://example.com/a', 'http://localhost:3000/', 'mailto:a@example.com', 'tel:+15550100']) {
+      openExternal.mockClear();
+      expect(goes(url), url).toBe(false);
+      expect(openExternal, url).toHaveBeenCalledWith(url);
+      openExternal.mockClear();
+      expect(contents.openWindow({ url }), url).toEqual({ action: 'deny' });
+      expect(openExternal, url).toHaveBeenCalledWith(url);
+    }
+    openExternal.mockClear();
+    for (const url of ['file:///etc/passwd', 'smb://server/share', 'javascript:alert(1)', 'data:text/html,x', 'vscode://file/x', 'ms-msdt:/id', 'nice://application/']) {
+      expect(goes(url), url).toBe(false);
+      expect(contents.openWindow({ url }), url).toEqual({ action: 'deny' });
+    }
+    expect(openExternal).not.toHaveBeenCalled();
     t.restore();
   });
 
@@ -350,6 +443,19 @@ describe('the main process', () => {
       expect(r.error.code).toBe('EUNSUPPORTED');
     }
     t.restore();
+  });
+
+  it('fills in its version and the computer\'s in a report of a problem', async () => {
+    process.getSystemVersion = () => '10.0.26100';   // Electron's own
+    try {
+      t = startApp({ platform: 'win32' });
+      await t.ready();
+      const menu = t.electron.Menu.setApplicationMenu.mock.calls.at(-1)[0];
+      menu.flatMap(m => m.submenu || []).find(i => i.label === 'Report a Problem…').click();
+      expect(t.electron.shell.openExternal).toHaveBeenCalledWith('mailto:hello@laforgeos.com?subject=La%20Forge%209.9.9%20on%20Windows%2010.0.26100');
+    } finally {
+      delete process.getSystemVersion;
+    }
   });
 
   it('leaves updates and laforge:// links to the Microsoft Store in the copy from it', async () => {
@@ -719,6 +825,194 @@ describe('the main process', () => {
     });
   });
 
+  it('puts what the page has stored on disk within two seconds, once for all of it, so a crash cannot take it', async () => {
+    t = startApp();
+    await t.ready();
+    const { flushStorageData } = t.main()[0].webContents.session;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      expect(await t.invoke('code:flush')).toEqual({ ok: true, value: true });
+      await t.invoke('code:flush');
+      expect(flushStorageData).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(flushStorageData).toHaveBeenCalledTimes(1);
+      // Nothing new, nothing written.
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(flushStorageData).toHaveBeenCalledTimes(1);
+      await t.invoke('code:flush');
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(flushStorageData).toHaveBeenCalledTimes(2);
+    } finally { vi.useRealTimers(); }
+    t.restore();
+  });
+
+  describe('when the page dies', () => {
+    // As Electron says when the page crashed or ran out of memory.
+    const dies = async (reason = 'crashed') => {
+      t.main()[0].webContents.emit('render-process-gone', {}, { reason, exitCode: 5 });
+      await new Promise(r => setImmediate(() => setImmediate(r)));
+    };
+
+    it('starts it again by itself, so no empty window is left', async () => {
+      t = startApp();
+      await t.ready();
+      await dies('oom');
+      expect(t.main()[0].webContents.reload).toHaveBeenCalledTimes(1);
+      expect(t.dialog.showMessageBox).not.toHaveBeenCalled();
+      t.restore();
+    });
+
+    it('asks when it dies again soon after, and starts it again or quits', async () => {
+      const now = vi.spyOn(Date, 'now');
+      try {
+        t = startApp();
+        await t.ready();
+        const { reload } = t.main()[0].webContents;
+        const start = 1.8e12;
+        now.mockReturnValue(start);
+        await dies();
+        // Much later: a new mishap, not the same one again.
+        now.mockReturnValue(start + 3600000);
+        await dies();
+        expect(reload).toHaveBeenCalledTimes(2);
+        expect(t.dialog.showMessageBox).not.toHaveBeenCalled();
+        now.mockReturnValue(start + 3610000);
+        t.dialog.showMessageBox.mockResolvedValueOnce({ response: 0 });
+        await dies();
+        expect(t.dialog.showMessageBox.mock.calls[0].at(-1)).toMatchObject({ message: 'La Forge stopped working', buttons: ['Reload', 'Quit'] });
+        expect(reload).toHaveBeenCalledTimes(3);
+        now.mockReturnValue(start + 3620000);
+        t.dialog.showMessageBox.mockResolvedValueOnce({ response: 1 });
+        await dies();
+        expect(reload).toHaveBeenCalledTimes(3);
+        expect(t.app.quit).toHaveBeenCalledTimes(1);
+      } finally {
+        now.mockRestore();
+      }
+      t.restore();
+    });
+
+    it('leaves a page alone that ended as it should, or because La Forge quits', async () => {
+      t = startApp({ platform: 'darwin' });
+      await t.ready();
+      const { reload } = t.main()[0].webContents;
+      await dies('clean-exit');
+      t.app.emit('before-quit');
+      await dies('killed');
+      expect(reload).not.toHaveBeenCalled();
+      expect(t.dialog.showMessageBox).not.toHaveBeenCalled();
+      t.restore();
+    });
+  });
+
+  describe('quitting while Code works', () => {
+    // As Electron asks: true when the quit goes on.
+    const quit = () => {
+      const e = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+      t.app.emit('before-quit', e);
+      return !e.defaultPrevented;
+    };
+    const box = () => t.dialog.showMessageBox.mock.calls.at(-1).at(-1);
+    const answered = () => new Promise(r => setImmediate(r));
+
+    it('asks first, leaves everything running on Cancel, and quits on Quit', async () => {
+      const { Workspace } = require('../code-host.js');
+      const killAll = vi.spyOn(Workspace.prototype, 'killAll');
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-main-quit-'));
+      try {
+        t = startApp({ platform: 'darwin' });
+        await t.ready();
+        const win = t.main()[0];
+        t.dialog.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [dir] });
+        await t.invoke('code:open-folder');
+        expect(await t.invoke('code:working', true)).toEqual({ ok: true, value: true });
+        expect(quit()).toBe(false);
+        expect(box()).toMatchObject({ message: 'Code is still working', buttons: ['Quit', 'Cancel'], defaultId: 1, cancelId: 1 });
+        // Pressed again with the question open: one question.
+        expect(quit()).toBe(false);
+        expect(t.dialog.showMessageBox).toHaveBeenCalledTimes(1);
+        await answered();
+        expect(t.app.quit).not.toHaveBeenCalled();
+        expect(killAll).not.toHaveBeenCalled();
+        // The window's close still only puts it away, and the next quit asks again.
+        expect(win.close()).toBe(false);
+        t.dialog.showMessageBox.mockResolvedValueOnce({ response: 0 });
+        expect(quit()).toBe(false);
+        await vi.waitFor(() => expect(t.app.quit).toHaveBeenCalledTimes(1));
+        expect(quit()).toBe(true);
+        expect(killAll).toHaveBeenCalledWith({ hard: true });
+        expect(win.close()).toBe(true);
+        expect(t.dialog.showMessageBox).toHaveBeenCalledTimes(2);
+      } finally {
+        killAll.mockRestore();
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+      t.restore();
+    });
+
+    it('asks on Windows when the window is closed, which ends La Forge there', async () => {
+      t = startApp({ platform: 'win32' });
+      await t.ready();
+      const win = t.main()[0];
+      await t.invoke('code:working', true);
+      expect(win.close()).toBe(false);
+      expect(box().message).toBe('Code is still working');
+      await answered();
+      expect(t.main()).toEqual([win]);
+      t.dialog.showMessageBox.mockResolvedValueOnce({ response: 0 });
+      expect(win.close()).toBe(false);
+      await vi.waitFor(() => expect(t.app.quit).toHaveBeenCalledTimes(1));
+      expect(quit()).toBe(true);
+      expect(win.close()).toBe(true);
+      t.restore();
+    });
+
+    it('does not ask when nothing is under way: the turn is over, or its page is gone', async () => {
+      t = startApp({ platform: 'win32' });
+      await t.ready();
+      await t.invoke('code:working', true);
+      await t.invoke('code:working', false);
+      expect(quit()).toBe(true);
+      t.restore();
+      t = startApp({ platform: 'darwin' });
+      await t.ready();
+      await t.invoke('code:working', true);
+      t.main()[0].webContents.emit('render-process-gone', {}, { reason: 'crashed' });
+      expect(quit()).toBe(true);
+      expect(t.dialog.showMessageBox).not.toHaveBeenCalled();
+      t.restore();
+    });
+
+    it('asks once when Restart is pressed to install an update, and installs nothing on Cancel', async () => {
+      const realFetch = globalThis.fetch;
+      globalThis.fetch = vi.fn(async () => { throw new Error('offline'); });
+      vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval'] });
+      try {
+        const updater = new EventEmitter();
+        updater.checkForUpdates = vi.fn(async () => null);
+        updater.quitAndInstall = vi.fn();
+        t = startApp({ platform: 'darwin', packaged: true, switches: [], updater });
+        await t.ready();
+        updater.emit('update-available', { version: '10.0.0' });
+        updater.emit('update-downloaded', { version: '10.0.0' });
+        await t.invoke('code:working', true);
+        // Not false, which has the page look for the update afresh.
+        expect((await t.invoke('desktop:install-update')).value).toBe(null);
+        expect(box()).toMatchObject({ message: 'Code is still working', buttons: ['Restart', 'Cancel'], defaultId: 1, cancelId: 1 });
+        expect(updater.quitAndInstall).not.toHaveBeenCalled();
+        t.dialog.showMessageBox.mockResolvedValueOnce({ response: 0 });
+        expect((await t.invoke('desktop:install-update')).value).toBe(true);
+        expect(updater.quitAndInstall).toHaveBeenCalledTimes(1);
+        expect(quit()).toBe(true);
+        expect(t.dialog.showMessageBox).toHaveBeenCalledTimes(2);
+        t.restore(); t = null;
+      } finally {
+        vi.useRealTimers();
+        globalThis.fetch = realFetch;
+      }
+    });
+  });
+
   describe('the menu bar and tray icon', () => {
     // On a Mac one click opens the icon's menu and is also reported as a
     // click; on Windows a left click is only a click.
@@ -838,6 +1132,20 @@ describe('the main process', () => {
       t.popups.length = 0;
       for (const linkURL of ['file:///etc/passwd', 'nice://app/app/#/code', 'javascript:alert(1)', 'smb://server/share']) rightClick({ linkURL });
       expect(t.popups).toHaveLength(0);
+      t.restore();
+    });
+
+    it('offers the same on a page in Code\'s browser, and has Copy act on that page', async () => {
+      let made = null;
+      t = startApp({ modules: { './browser-host': { createBrowser: (o) => { made = o; return { read: async () => ({}), destroy() {} }; } } } });
+      await t.ready();
+      await t.invoke('browser:read');
+      const page = { focus: vi.fn() };
+      made.onMenu(page, { linkURL: 'https://example.com/a', selectionText: 'a', isEditable: false, editFlags: { canCopy: true } });
+      expect(said(t.popups.at(-1))).toEqual(['Open Link in Browser', 'Copy Link', 'separator', 'copy']);
+      expect(t.popups.at(-1).options).toEqual({ window: t.main()[0] });
+      // Copy is the system's own item: it acts on what has the keyboard.
+      expect(page.focus).toHaveBeenCalledTimes(1);
       t.restore();
     });
   });

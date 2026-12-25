@@ -11,7 +11,7 @@ Include what you found, how to reproduce it, and what an attacker could do with 
 ## In scope
 
 - the web app, the desktop app (Electron) and its local hosts (files, shell, browser, own API keys);
-- the backend functions in this repository (the model proxy, OAuth flows, MCP gateway, page reader);
+- the hosted backend at api.laforgeos.com (the model proxy, OAuth flows, MCP gateway, page reader), whose code is private: report what you can see from outside;
 - how prompts, tool calls and web pages can steer the agent (prompt injection that leads to an action the user didn't approve).
 
 Your own API keys never belong in an issue, a log or a pull request. If you've exposed one, revoke it with the provider first.

@@ -22,14 +22,16 @@ const SettingsView = (() => {
       <div class="app-empty">
         <svg class="app-empty-icon" fill="none" stroke="currentColor" stroke-width="1.2"><use href="#icon-profile"/></svg>
         <h2>Sign in to open Settings</h2>
-        <p>Your settings are kept with your account.</p>
         <div class="app-empty-acts">
           ${useModal
             ? '<button type="button" class="btn btn-primary btn-sm" data-auth-prompt>Sign in</button>'
             : '<a href="#/profile" class="btn btn-primary btn-sm">Sign in</a>'}
         </div>
       </div>
+      ${_computerApi() ? '<div class="settings-wrap"><div class="settings-section" id="settings-computer" hidden></div></div>' : ''}
     `;
+    // This computer's own switch, not the account's: Code works signed out.
+    _bindComputer(el);
     el.querySelector('[data-auth-prompt]')?.addEventListener('click', () => {
       AuthModal.open('Sign in to open Settings');
     });
@@ -40,9 +42,28 @@ const SettingsView = (() => {
     // router's route-change cleanup), so a post-sign-in re-render that skips
     // the router can't leave the scroll locked.
     el.classList.remove('view-no-scroll');
+    _draw(el);
+    // The account is read after a page opened by its address is drawn, and
+    // can change. Told of the same one again, the page stays as it is.
+    let who = _who(State.get('user'));
+    State.onScoped('user', (u) => {
+      if (_who(u) === who) return;
+      who = _who(u);
+      _draw(el);
+    });
+    State.onScoped('token_balance', _paintBalance);
+  }
 
+  const _who = (user) => (user ? user.id : user);
+
+  function _draw(el) {
     const user = State.get('user');
-    if (!user) return _authPrompt(el);
+    if (!user) {
+      // Neither page while a sign-in kept here is still being read.
+      if (user === undefined && Utils.hasAuthSession()) el.innerHTML = '<div class="settings-wrap"><p class="settings-sub">Loading…</p></div>';
+      else _authPrompt(el);
+      return;
+    }
 
     const settings = _getSettings();
 
@@ -68,12 +89,21 @@ const SettingsView = (() => {
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Sync chats with your account</span>
-              <span class="settings-row-desc">Your projects, chats and memory notes are kept in your account too, so your other devices with this on have them, with the files you send, the pictures NICE makes and the files you add to a project. Off, they are kept only in this ${window.NiceDesktop && window.NiceDesktop.isDesktop ? 'app' : 'browser'}, for this account, and your other devices don't have them.</span>
+              <span class="settings-row-desc">Your projects, chats and memory notes are kept in your account too, so your other devices with this on have them, with the files you send, the pictures NICE makes and the files you add to a project. Off, new ones are kept only in this ${Utils.here()}, for this account, and your other devices don't have them.${ChatSync.clears ? ' ' + ChatSync.clears() : ''}</span>
+              <span class="settings-row-desc settings-chat-behind" role="status"></span>
             </div>
             <label class="settings-switch">
               <input type="checkbox" id="set-chat-sync" ${ChatSync.enabled() ? 'checked' : ''} aria-label="Sync chats with your account" />
               <span class="settings-slider"></span>
             </label>
+          </div>
+          <!-- Off, while the account still holds what was synced: _bindChatCopy -->
+          <div class="settings-row" id="settings-chat-copy" hidden>
+            <div class="settings-row-info">
+              <span class="settings-row-name">Copy in your account</span>
+              <span class="settings-row-desc">What you synced before is still there.</span>
+            </div>
+            <button type="button" class="btn btn-sm" aria-label="Remove the copy in your account">Remove</button>
           </div>
         </div>` : ''}
 
@@ -83,7 +113,7 @@ const SettingsView = (() => {
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Use memory in chats</span>
-              <span class="settings-row-desc">Every chat knows these notes about you. They're kept on this device, and in your account if you sync chats. Ask NICE to remember or forget one, or add your own.</span>
+              <span class="settings-row-desc">Your chats know these notes about you, except temporary and scheduled ones. They're kept on this device, and in your account if you sync chats. Ask NICE to remember or forget one, or add your own.</span>
             </div>
             <label class="settings-switch">
               <input type="checkbox" id="set-memory" ${MemoryStore.enabled() ? 'checked' : ''} aria-label="Use memory in chats" />
@@ -106,41 +136,19 @@ const SettingsView = (() => {
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Push notifications</span>
-              <span class="settings-row-desc">Receive La Forge's alerts on this device.</span>
+              <span class="settings-row-desc">${PUSH_SAYS}</span>
             </div>
             <label class="settings-switch">
-              <input type="checkbox" id="set-notif" ${settings.notifications ? 'checked' : ''} />
+              <input type="checkbox" id="set-notif" ${settings.notifications ? 'checked' : ''} aria-label="Push notifications" />
               <span class="settings-slider"></span>
             </label>
           </div>
-        </div>
-
-        <!-- Notification Categories -->
-        <div class="settings-section">
-          <h3 class="settings-section-title" aria-level="2">Notification types</h3>
-          ${[
-            { key:'system', label:'System', desc:'General system notifications.' },
-          ].map(cat => {
-            const enabled = (settings.notifCategories || {})[cat.key] !== false;
-            return `
-              <div class="settings-row">
-                <div class="settings-row-info">
-                  <span class="settings-row-name">${cat.label}</span>
-                  <span class="settings-row-desc">${cat.desc}</span>
-                </div>
-                <label class="settings-switch">
-                  <input type="checkbox" class="set-notif-cat" data-cat="${cat.key}" ${enabled ? 'checked' : ''} />
-                  <span class="settings-slider"></span>
-                </label>
-              </div>
-            `;
-          }).join('')}
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Notice length</span>
               <span class="settings-row-desc">How long a notice stays on screen.</span>
             </div>
-            <select id="set-toast-duration" class="filter-select">
+            <select id="set-toast-duration" class="filter-select" aria-label="Notice length">
               ${[3,5,10].map(s => `<option value="${s}" ${(settings.toastDuration || 5) === s ? 'selected' : ''}>${s} seconds</option>`).join('')}
             </select>
           </div>
@@ -151,20 +159,11 @@ const SettingsView = (() => {
           <h3 class="settings-section-title" aria-level="2">Display</h3>
           <div class="settings-row">
             <div class="settings-row-info">
-              <span class="settings-row-name">Language</span>
-              <span class="settings-row-desc">La Forge is in English for now.</span>
-            </div>
-            <select id="set-language" class="filter-select" aria-label="Language">
-              <option value="en" selected>English</option>
-            </select>
-          </div>
-          <div class="settings-row">
-            <div class="settings-row-info">
               <span class="settings-row-name">High contrast</span>
-              <span class="settings-row-desc">Increase contrast for better readability (WCAG AAA).</span>
+              <span class="settings-row-desc">Black, white and yellow, for text that is easier to read.</span>
             </div>
             <label class="settings-switch">
-              <input type="checkbox" id="set-high-contrast" ${document.documentElement.getAttribute('data-contrast') === 'high' ? 'checked' : ''} />
+              <input type="checkbox" id="set-high-contrast" ${document.documentElement.getAttribute('data-contrast') === 'high' ? 'checked' : ''} aria-label="High contrast" />
               <span class="settings-slider"></span>
             </label>
           </div>
@@ -178,7 +177,7 @@ const SettingsView = (() => {
               <span class="settings-row-name">Balance</span>
               <span class="settings-row-desc" id="set-plan-name">The free models need no credit.</span>
             </div>
-            <button class="btn btn-sm btn-buy-tokens" id="btn-buy-tokens-settings">Add credit</button>
+            <button class="btn btn-sm btn-primary" id="btn-buy-tokens-settings">Add credit</button>
           </div>
           <div class="settings-row">
             <div class="settings-row-info">
@@ -212,7 +211,7 @@ const SettingsView = (() => {
               <span class="settings-row-desc">You chose to let NICE SPACESHIP learn from your use to build faster, cheaper models. Turn it off anytime.</span>
             </div>
             <label class="settings-switch">
-              <input type="checkbox" id="set-training-consent" />
+              <input type="checkbox" id="set-training-consent" aria-label="Help improve La Forge" />
               <span class="settings-slider"></span>
             </label>
           </div>
@@ -233,8 +232,8 @@ const SettingsView = (() => {
               <span class="settings-row-name">Import data</span>
               <span class="settings-row-desc">Restore La Forge data from a previously exported JSON file.</span>
             </div>
-            <label class="btn btn-sm" for="btn-import-file" style="cursor:pointer">Import</label>
-            <input type="file" id="btn-import-file" accept=".json" style="display:none" />
+            <button type="button" class="btn btn-sm" id="btn-import-data">Import</button>
+            <input type="file" id="btn-import-file" accept=".json" hidden />
           </div>
         </div>
 
@@ -250,8 +249,8 @@ const SettingsView = (() => {
           </div>
           <div class="settings-row">
             <div class="settings-row-info">
-              <span class="settings-row-name">Reset Look and Settings</span>
-              <span class="settings-row-desc">The theme and font on this device go back to their defaults, with notifications and High Contrast. The themes you made, your chats and account stay.</span>
+              <span class="settings-row-name">Reset look and settings</span>
+              <span class="settings-row-desc">The theme and font on this device go back to their defaults, with notifications and high contrast. The themes you made, your chats and account stay.</span>
             </div>
             <button class="btn btn-sm btn-danger" id="btn-clear-cache">Reset</button>
           </div>
@@ -259,7 +258,7 @@ const SettingsView = (() => {
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Sign out of all devices</span>
-              <span class="settings-row-desc">End every session on your account, on every device and browser, including nicespaceship.com. Use it if you lose a device or forget to sign out somewhere.</span>
+              <span class="settings-row-desc">End every session on your account, on every device and browser, including this one. Use it if you lose a device or forget to sign out somewhere.</span>
             </div>
             <button class="btn btn-sm btn-danger" id="btn-signout-everywhere">Sign out</button>
           </div>
@@ -279,22 +278,22 @@ const SettingsView = (() => {
 
         ${user ? `
         <div class="modal-overlay" id="modal-delete-account">
-          <div class="modal-box">
+          <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="delete-account-title">
             <div class="modal-hdr">
-              <h3 class="modal-title">Delete account</h3>
+              <h3 class="modal-title" id="delete-account-title">Delete account</h3>
               <button class="modal-close" id="close-delete-account" aria-label="Close">
                 <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-x"/></svg>
               </button>
             </div>
             <div class="modal-body">
               <p class="settings-row-desc">This permanently deletes your account and what is saved with it, including your chats, connections and billing records. <strong>This cannot be undone.</strong></p>
-              <p class="settings-row-desc" id="delete-account-device">It also clears everything La Forge keeps in this ${window.NiceDesktop && window.NiceDesktop.isDesktop ? 'app' : 'browser'}, for every account used in it: chats, their files and pictures, and settings.${window.NiceDesktop && window.NiceDesktop.isDesktop ? ' Your own API keys stay in the app; remove them on Models &gt; Keys.' : ''}</p>
+              <p class="settings-row-desc" id="delete-account-device">It also clears everything La Forge keeps in this ${Utils.here()}, for every account used in it: chats, their files and pictures, and settings.${window.NiceDesktop && window.NiceDesktop.isDesktop ? ' Your own API keys stay in the app; remove them on Models &gt; Keys.' : ''}</p>
               <form id="delete-account-form" class="auth-form">
                 <div class="auth-field">
                   <label for="delete-account-confirm">Type <strong>DELETE</strong> to confirm</label>
-                  <input type="text" id="delete-account-confirm" autocomplete="off" placeholder="DELETE" />
+                  <input type="text" id="delete-account-confirm" autocomplete="off" placeholder="DELETE" aria-describedby="delete-account-error" />
                 </div>
-                <div class="auth-error" id="delete-account-error"></div>
+                <div class="auth-error" id="delete-account-error" role="alert"></div>
                 <div class="settings-danger-actions">
                   <button type="button" class="btn btn-sm" id="cancel-delete-account">Cancel</button>
                   <button type="submit" class="btn btn-sm btn-danger" id="confirm-delete-account" disabled>Delete my account</button>
@@ -308,6 +307,8 @@ const SettingsView = (() => {
     `;
 
     _bindEvents(el);
+    _paintPush();
+    _paintBalance();
     _loadSubscriptionData();
     _loadConsent();
   }
@@ -324,9 +325,16 @@ const SettingsView = (() => {
     return { ...DEFAULTS };
   }
 
-  function _saveSettings(settings) {
-    localStorage.setItem(Utils.KEYS.settings, JSON.stringify(settings));
+  // Keeps one of the settings on this device. False when there is no room,
+  // even without what La Forge can do without: the user is told, and the
+  // control goes back to what is kept.
+  function _keep(key, value) {
+    const write = () => { try { localStorage.setItem(key, value); return true; } catch { return false; } };
+    if (write() || (Utils.makeRoom() && write())) return true;
+    if (typeof Notify !== 'undefined') Notify.send({ title: 'Setting not saved', message: `This ${Utils.here()} is out of storage, so the change was not kept.`, type: 'error' });
+    return false;
   }
+  const _saveSettings = (settings) => _keep(Utils.KEYS.settings, JSON.stringify(settings));
 
   const _escM = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   function _memoryItemsHTML() {
@@ -336,11 +344,14 @@ const SettingsView = (() => {
   }
 
   let _onMemory = null;
+  let _onSynced = null;
   function _bindMemory(el) {
     const box = el.querySelector('#settings-memory');
     if (!box) return;
     const paint = () => { const list = el.querySelector('#memory-list'); if (list) list.innerHTML = _memoryItemsHTML(); };
-    box.querySelector('#set-memory')?.addEventListener('change', (e) => MemoryStore.setEnabled(e.target.checked));
+    box.querySelector('#set-memory')?.addEventListener('change', (e) => {
+      if (!MemoryStore.setEnabled(e.target.checked)) e.target.checked = MemoryStore.enabled();
+    });
     box.querySelector('#memory-add')?.addEventListener('submit', (e) => {
       e.preventDefault();
       const input = box.querySelector('#memory-text');
@@ -351,7 +362,7 @@ const SettingsView = (() => {
     });
     box.addEventListener('click', (e) => {
       const x = e.target.closest('[data-memory-remove]');
-      if (!x) return;
+      if (!x || Utils.secondPress(e) === 2) return; // the next one moves into its place
       const items = [...box.querySelectorAll('[data-memory-remove]')];
       const at = items.indexOf(x);
       MemoryStore.remove(x.dataset.memoryRemove);
@@ -443,13 +454,44 @@ const SettingsView = (() => {
     window.addEventListener('focus', onFocus);
   }
 
+  // With sync off, what was synced before stays in the account until it is
+  // removed here.
+  function _bindChatCopy(el) {
+    const row = el.querySelector('#settings-chat-copy');
+    if (!row || !ChatSync.hasCopy) return () => {};
+    const show = async () => {
+      const there = !ChatSync.enabled() && await ChatSync.hasCopy();
+      row.hidden = !there || ChatSync.enabled();
+    };
+    row.querySelector('button').addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      if (!await Confirm.ask({ title: 'Remove the copy in your account?', message: 'Your chats stay on the devices that have them. Turn sync off on your other devices first, or they send theirs again.', confirm: 'Remove', danger: true })) return;
+      btn.disabled = true;
+      const gone = await ChatSync.removeCopy();
+      btn.disabled = false;
+      if (gone) row.hidden = true;
+      else Notify.send({ title: 'Copy not removed', message: 'Some of it may be left. Try again.', type: 'error' });
+    });
+    show();
+    return show;
+  }
+
   function _bindEvents(el) {
     _bindMemory(el);
     _bindComputer(el);
     // The box shows what sync is: when the choice could not be saved
     // (ChatSync says so itself), it goes back.
+    const showCopy = _bindChatCopy(el);
+    // What sync could not copy yet: now, and after each of its rounds.
+    const behind = el.querySelector('.settings-chat-behind');
+    if (behind && ChatSync.behind) {
+      _onSynced = () => { behind.textContent = ChatSync.behind(); };
+      document.addEventListener(ChatSync.EVENT, _onSynced);
+      _onSynced();
+    }
     el.querySelector('#set-chat-sync')?.addEventListener('change', (e) => {
       if (!ChatSync.setEnabled(e.target.checked)) e.target.checked = ChatSync.enabled();
+      showCopy();
     });
     // Done: settings save on change, so this just returns the user to the
     // NICE chat.
@@ -460,44 +502,35 @@ const SettingsView = (() => {
 
     // Push Notifications. (Sound Effects stood beside it; nothing in the
     // app ever played a sound, so that switch is gone.)
-    document.getElementById('set-notif')?.addEventListener('change', (e) => {
+    document.getElementById('set-notif')?.addEventListener('change', async (e) => {
       const s = _getSettings();
       s.notifications = e.target.checked;
-      _saveSettings(s);
       // Turning Push Notifications on is a user gesture, the only moment we
       // may prompt for browser permission (auto-subscribe on auth never
-      // prompts). If the user denies, the toggle stays on but unsubscribed.
-      if (e.target.checked && typeof Notify !== 'undefined' && Notify.subscribePush) {
-        Notify.subscribePush({ interactive: true }).catch(() => {});
+      // prompts).
+      if (_saveSettings(s) && s.notifications && typeof Notify !== 'undefined') {
+        await Notify.requestPermission();
+        Notify.subscribePush().catch(() => {});
       }
+      _paintPush();
     });
 
     // High contrast toggle (Step 54)
     document.getElementById('set-high-contrast')?.addEventListener('change', (e) => {
       if (e.target.checked) {
+        if (!_keep(Utils.KEYS.highContrast, '1')) { e.target.checked = false; return; }
         document.documentElement.setAttribute('data-contrast', 'high');
-        localStorage.setItem(Utils.KEYS.highContrast, '1');
       } else {
         document.documentElement.removeAttribute('data-contrast');
         localStorage.removeItem(Utils.KEYS.highContrast);
       }
     });
 
-    // Notification category toggles
-    document.querySelectorAll('.set-notif-cat').forEach(cb => {
-      cb.addEventListener('change', () => {
-        const s = _getSettings();
-        if (!s.notifCategories) s.notifCategories = {};
-        s.notifCategories[cb.dataset.cat] = cb.checked;
-        _saveSettings(s);
-      });
-    });
-
     // Toast duration
     document.getElementById('set-toast-duration')?.addEventListener('change', (e) => {
       const s = _getSettings();
       s.toastDuration = parseInt(e.target.value, 10);
-      _saveSettings(s);
+      if (!_saveSettings(s)) e.target.value = String(_getSettings().toastDuration || 5);
     });
 
     // Training-data consent — write straight to the profiles row.
@@ -526,7 +559,8 @@ const SettingsView = (() => {
     // Reset
     // Both redraw only if Settings is still the page showing: the question
     // can be answered after the user has gone elsewhere, and the router
-    // draws every page into this same element.
+    // draws every page into this same element. The keyboard stays on the
+    // button, which is a new one then.
     const here = el.querySelector('.settings-wrap');
     const contrastOff = () => {
       document.documentElement.removeAttribute('data-contrast');
@@ -539,7 +573,8 @@ const SettingsView = (() => {
       if (!await Confirm.ask({ title: 'Reset notifications and display?', message: 'Notifications, notice length and high contrast go back to their defaults.', confirm: 'Reset', danger: true })) return;
       localStorage.removeItem(Utils.KEYS.settings);
       contrastOff();
-      if (here.isConnected) render(el);
+      if (here.isConnected) _draw(el);
+      document.getElementById('btn-reset-settings')?.focus();
     });
 
     // Buy Tokens, shortcuts, export — dispatch the registered bus command so
@@ -555,6 +590,7 @@ const SettingsView = (() => {
     }));
 
     // Import data
+    document.getElementById('btn-import-data')?.addEventListener('click', () => document.getElementById('btn-import-file').click());
     document.getElementById('btn-import-file')?.addEventListener('change', (e) => {
       const file = e.target.files?.[0];
       if (file && typeof DataIO !== 'undefined') DataIO.importData(file);
@@ -563,15 +599,16 @@ const SettingsView = (() => {
 
     // The look and the settings kept on this device, back to their defaults.
     document.getElementById('btn-clear-cache')?.addEventListener('click', async () => {
-      if (!await Confirm.ask({ title: 'Reset the look and settings?', message: 'The theme, font, notifications and High Contrast on this device go back to their defaults. The themes you made, your chats and account stay.', confirm: 'Reset', danger: true })) return;
-      [Utils.KEYS.settings, Utils.KEYS.theme, Utils.KEYS.font, Utils.KEYS.guiSettings].forEach(k => localStorage.removeItem(k));
+      if (!await Confirm.ask({ title: 'Reset the look and settings?', message: 'The theme, font, notifications and high contrast on this device go back to their defaults. The themes you made, your chats and account stay.', confirm: 'Reset', danger: true })) return;
+      [Utils.KEYS.settings, Utils.KEYS.theme, Utils.KEYS.themeAuto, Utils.KEYS.font, Utils.KEYS.guiSettings].forEach(k => localStorage.removeItem(k));
       contrastOff();
       // Apply the defaults now, as the next start would. With only the keys
       // removed the old theme and font stayed on screen until then, while
       // Themes already named the default as the one in use.
       if (typeof Theme !== 'undefined' && Theme.init) Theme.init();
       if (typeof Font !== 'undefined' && Font.init) Font.init();
-      if (here.isConnected) render(el);
+      if (here.isConnected) _draw(el);
+      document.getElementById('btn-clear-cache')?.focus();
     });
 
     // Every other sign-out ends only this device's session. This one ends them
@@ -596,29 +633,41 @@ const SettingsView = (() => {
     const delInput = document.getElementById('delete-account-confirm');
     const delBtn = document.getElementById('confirm-delete-account');
     const delError = document.getElementById('delete-account-error');
-    const closeDelModal = () => {
-      delModal?.classList.remove('open');
+    const onShut = () => {
       if (delInput) delInput.value = '';
       if (delBtn) delBtn.disabled = true;
       if (delError) delError.textContent = '';
     };
+    // From the press to the answer the window stays: shut, it looked called
+    // off, and the account was gone all the same.
+    let deleting = false;
+    const setDeleting = (on) => {
+      deleting = on;
+      delModal.querySelectorAll('button, input').forEach(x => { x.disabled = on; });
+      delBtn.textContent = on ? 'Deleting…' : 'Delete my account';
+      if (!on) delBtn.focus();
+    };
 
-    document.getElementById('btn-delete-account')?.addEventListener('click', () => delModal?.classList.add('open'));
-    document.getElementById('close-delete-account')?.addEventListener('click', closeDelModal);
-    document.getElementById('cancel-delete-account')?.addEventListener('click', closeDelModal);
-    delModal?.addEventListener('click', (e) => { if (e.target === delModal) closeDelModal(); });
-    delInput?.addEventListener('input', () => { if (delBtn) delBtn.disabled = delInput.value.trim() !== 'DELETE'; });
+    document.getElementById('btn-delete-account')?.addEventListener('click', () => Utils.openWindow(delModal, { first: delInput, onShut, busy: () => deleting }));
+    document.getElementById('cancel-delete-account')?.addEventListener('click', () => Utils.shutWindow(delModal));
+    delInput?.addEventListener('input', () => { if (delBtn) delBtn.disabled = deleting || delInput.value.trim() !== 'DELETE'; });
 
     document.getElementById('delete-account-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (delInput?.value.trim() !== 'DELETE') return;
-      delBtn.disabled = true;
-      delBtn.textContent = 'Deleting…';
+      if (deleting || delInput?.value.trim() !== 'DELETE') return;
+      setDeleting(true);
       if (delError) delError.textContent = '';
       try {
         if (typeof SB === 'undefined' || !SB.isReady()) throw new Error('Not connected. Try again.');
-        const { error } = await SB.functions.invoke('delete-account', { body: { confirm: 'DELETE' } });
-        if (error) throw new Error(typeof error === 'string' ? error : (error.message || 'Deletion failed'));
+        if (navigator.onLine === false) throw new Error("You're offline. Try again when you're back online.");
+        // The server gives up after 150 seconds: past that no answer is coming.
+        const { data, error } = await Promise.race([
+          SB.functions.invoke('delete-account', { body: { confirm: 'DELETE' } }),
+          new Promise(r => setTimeout(r, 180000, { error: {} })),
+        ]);
+        // Only the server's own "ok" counts: a web filter on the line may
+        // answer in its place, and this browser's copy would be wiped for it.
+        if (error || !data || data.ok !== true) throw new Error(await _whyNotDeleted(error));
         // Out of the page first: the account is gone, so the sign-out below
         // is the page's own doing and "Sign in again to see your chats" is
         // not what to tell someone who just deleted it.
@@ -631,14 +680,30 @@ const SettingsView = (() => {
         if (typeof FileStore !== 'undefined' && FileStore.clearAll) {
           try { await Promise.race([FileStore.clearAll(), new Promise(r => setTimeout(r, 2000))]); } catch { /* they stay */ }
         }
-        if (typeof Notify !== 'undefined') Notify.send({ title: 'Account deleted', message: 'Your account and data have been permanently removed.', type: 'system' });
+        // Said where it was asked for, and the page leaves once it is read.
+        Utils.shutWindow(delModal);
+        await Confirm.ask({ title: 'Your account is deleted', message: `So is what La Forge kept in this ${Utils.here()}.`, confirm: 'Close', cancel: '' });
+        try { localStorage.clear(); } catch { /* ignore */ }
         location.href = '/';
       } catch (err) {
-        if (delError) delError.textContent = err.message || 'Could not delete your account. Try again.';
-        delBtn.disabled = false;
-        delBtn.textContent = 'Delete my account';
+        const why = err.message || 'Could not delete your account. Try again.';
+        if (delError) delError.textContent = why;
+        // Gone to another page meanwhile: said there.
+        if (!delModal.isConnected && typeof Notify !== 'undefined') Notify.send({ title: 'Delete account', message: why, type: 'error' });
+        setDeleting(false);
       }
     });
+  }
+
+  // Why the account was not deleted: what the server said, when it said
+  // something. With no answer from it the account may be gone already.
+  async function _whyNotDeleted(error) {
+    const res = (error && error.context) || {};
+    if (res.status === 401) return 'Your sign-in has ended. Sign in again, then delete your account.';
+    if (!res.status || res.status > 500) return 'La Forge did not answer. Reload the page to see if your account is still there.';
+    let said = '';
+    try { said = (await res.json()).error; } catch { /* not the server's own words */ }
+    return Utils.plainError(said, 'Your account was not deleted. Try again.');
   }
 
   // Training-data consent is persisted on the profiles row, not localStorage —
@@ -654,16 +719,33 @@ const SettingsView = (() => {
     } catch (e) { /* leave unchecked (opt-in default) on read failure */ }
   }
 
+  const PUSH_SAYS = "Alerts when you're in another app, as long as La Forge is open.";
+  // On only when it is on here and the browser lets them through. The phone
+  // apps have none, so the row goes.
+  function _paintPush() {
+    const box = document.getElementById('set-notif');
+    if (!box) return;
+    const row = box.closest('.settings-row');
+    if (typeof Notification === 'undefined') { row.remove(); return; }
+    box.checked = _getSettings().notifications && Notification.permission === 'granted';
+    row.querySelector('.settings-row-desc').textContent = Notification.permission === 'denied'
+      ? 'Your browser blocks these. Allow them in its site settings.' : PUSH_SAYS;
+  }
+
+  // The credit left, in dollars (billing by real tokens), once it is known:
+  // it is read after a page opened by its address is drawn.
+  function _paintBalance() {
+    const el = document.getElementById('set-plan-name');
+    if (!el || typeof TokenConfig === 'undefined') return;
+    const balance = State.get('token_balance');
+    el.textContent = balance
+      ? `${TokenConfig.formatDollars(TokenConfig.availableMicros(balance))} of credit left. The free models need none.`
+      : 'The free models need no credit.';
+  }
+
   async function _loadSubscriptionData() {
     const user = State.get('user');
     if (!user) return;
-
-    // The credit left, in dollars (billing by real tokens).
-    const planNameEl = document.getElementById('set-plan-name');
-    if (planNameEl && typeof TokenConfig !== 'undefined') {
-      const left = TokenConfig.formatDollars(TokenConfig.availableMicros(State.get('token_balance')));
-      planNameEl.textContent = `${left} of credit left. The free models need none.`;
-    }
 
     // Credit history lives on the Credit page (token_transactions is the SSOT);
     // the old hardcoded "No billing history yet." lied to paying users.
@@ -677,6 +759,8 @@ const SettingsView = (() => {
   function destroy() {
     if (_onMemory && typeof MemoryStore !== 'undefined') document.removeEventListener(MemoryStore.EVENT, _onMemory);
     _onMemory = null;
+    if (_onSynced && typeof ChatSync !== 'undefined') document.removeEventListener(ChatSync.EVENT, _onSynced);
+    _onSynced = null;
   }
 
   return { title, render, destroy };

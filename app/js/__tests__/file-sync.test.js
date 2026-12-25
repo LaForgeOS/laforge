@@ -8,6 +8,10 @@
  *     look like a file is left out,
  *   - tidy sends up kept files the account lacks, and lets go of files
  *     no chat uses after a day, not before,
+ *   - clear takes them all out, for a user who wants no copy there,
+ *   - a message whose files went up only in part is sent again, and another
+ *     device doesn't take the part for the whole,
+ *   - what could not go up is said, and why,
  *   - FileStore asks the account for what it doesn't have, and sends up
  *     what it keeps, but not what it was just given.
  */
@@ -20,7 +24,7 @@ import { Blob as NodeBlob } from 'node:buffer';
 globalThis.Blob = NodeBlob;
 
 const DAY = 24 * 60 * 60 * 1000;
-let objects, removed, user, syncing, kept, local, stored;
+let objects, removed, user, syncing, kept, local, stored, broken;
 
 function bucket() {
   return {
@@ -31,6 +35,7 @@ function bucket() {
     }),
     upload: async (path, blob, opts) => {
       expect(opts).toMatchObject({ upsert: true, contentType: 'application/json' });
+      if (broken(path)) return { data: null, error: { message: 'Failed to fetch' } };
       objects.set(path, { body: await blob.text(), at: Date.now() });
       return { data: { path }, error: null };
     },
@@ -40,10 +45,10 @@ function bucket() {
 }
 
 beforeEach(() => {
-  objects = new Map(); removed = []; user = { id: 'u1' }; syncing = true; kept = []; local = new Map(); stored = [];
+  objects = new Map(); removed = []; user = { id: 'u1' }; syncing = true; kept = []; local = new Map(); stored = []; broken = () => false;
   globalThis.State = { get: (k) => (k === 'user' ? user : null), _reset() {} };
   globalThis.SB = { client: { storage: { from: (name) => { expect(name).toBe('chat-files'); return bucket(); } } }, isOnline: () => true };
-  globalThis.ChatSync = { enabled: () => syncing };
+  globalThis.ChatSync = { enabled: () => syncing, EVENT: 'chat-sync' };
   globalThis.ChatStore = { fileMessageIds: () => kept };
   globalThis.FileStore = {
     put: vi.fn(async (key, files, opts) => { stored.push([key, files, opts]); local.set(key, files); return true; }),
@@ -71,7 +76,7 @@ describe('FileSync', () => {
   it('sends each file up as its own JSON object in the user\'s folder, leaving one too large here', async () => {
     const big = { kind: 'pdf', name: 'huge.pdf', dataUrl: 'data:application/pdf;base64,' + 'A'.repeat(FileSync.MAX_FILE) };
     expect(await FileSync.upload('m1', [PIC, big, NOTE])).toBe(true);
-    expect([...objects.keys()]).toEqual(['u1/m1.0.json', 'u1/m1.2.json']);
+    expect([...objects.keys()].sort()).toEqual(['u1/m1.0.json', 'u1/m1.2.json']);
     expect(JSON.parse(objects.get('u1/m1.0.json').body)).toEqual(PIC);
     expect(JSON.parse(objects.get('u1/m1.2.json').body)).toEqual(NOTE);
   });
@@ -102,6 +107,105 @@ describe('FileSync', () => {
     objects.set('u1/older.0.json', { body: '{}', at: Date.now() - 2 * DAY });
     expect(await FileSync.tidy()).toBe(false);
     expect(objects.has('u1/older.0.json')).toBe(true);
+  });
+
+  it('takes every file of this account out of the account when asked, and can send them up again', async () => {
+    for (let i = 0; i < 1250; i++) objects.set(`u1/m${i}.0.json`, { body: '{}', at: Date.now() });
+    objects.set('u2/theirs.0.json', { body: '{}', at: Date.now() });
+    await FileSync.upload('mine', [PIC]);
+    syncing = false;
+    expect(await FileSync.clear()).toBe(true);
+    expect([...objects.keys()]).toEqual(['u2/theirs.0.json']);
+    syncing = true; kept = ['mine']; local.set('mine', [PIC]);
+    await FileSync.tidy(true);
+    expect([...objects.keys()].sort()).toEqual(['u1/mine.0.json', 'u2/theirs.0.json']);
+  });
+
+  // Another device took them out: ChatSync says so.
+  it('sends up again at once what it sent before, when told that the account has it no more', async () => {
+    kept = ['mine']; local.set('mine', [PIC]);
+    await FileSync.tidy(true);
+    objects.clear();
+    FileSync.forget();
+    await FileSync.tidy();
+    expect([...objects.keys()]).toEqual(['u1/mine.0.json']);
+  });
+
+  // The line dropped after the first of two: the other device had one for good.
+  it('sends a message\'s files again when only some went up, and gives no device a part as the whole', async () => {
+    kept = ['m1'];
+    local.set('m1', [PIC, NOTE]);
+    broken = (path) => path.endsWith('m1.0.json');
+    expect(await FileSync.upload('m1', [PIC, NOTE])).toBe(false);
+    expect([...objects.keys()]).toEqual(['u1/m1.1.json']);
+    // Another device asks meanwhile: it sees what is there, and asks again next time.
+    FileSync._reset();
+    expect((await FileSync.fetch(['m1'])).get('m1')).toEqual([NOTE]);
+    expect(stored).toEqual([]);
+    broken = () => false;
+    await FileSync.tidy(true);
+    expect([...objects.keys()].sort()).toEqual(['u1/m1.0.json', 'u1/m1.1.json']);
+    expect((await FileSync.fetch(['m1'])).get('m1')).toEqual([PIC, NOTE]);
+    expect(stored).toEqual([['m1', [PIC, NOTE], { synced: true }]]);
+  });
+
+  // With one file too large for the account, the others went up again at every start.
+  it('leaves a file that is there already when it tries a message again', async () => {
+    kept = ['m1'];
+    const huge = { kind: 'pdf', name: 'huge.pdf', dataUrl: 'data:application/pdf;base64,' + 'A'.repeat(FileSync.MAX_FILE) };
+    local.set('m1', [huge, PIC, NOTE]);
+    await FileSync.upload('m1', [huge, PIC, NOTE]);
+    expect([...objects.keys()].sort()).toEqual(['u1/m1.1.json', 'u1/m1.2.json']);
+    const sent = [...objects.values()];
+    objects.delete('u1/m1.2.json');
+    // The next start.
+    FileSync._reset();
+    await FileSync.tidy(true);
+    expect([...objects.keys()].sort()).toEqual(['u1/m1.1.json', 'u1/m1.2.json']);
+    expect(sent).toContain(objects.get('u1/m1.1.json'));
+    expect(sent).not.toContain(objects.get('u1/m1.2.json'));
+    expect(FileSync.behind()).toBe('A file is too large to copy to your account, so it is only on this device.');
+  });
+
+  it('says what is only on this device and why, and takes it back once it has gone up', async () => {
+    const told = vi.fn();
+    document.addEventListener('chat-sync', told);
+    kept = ['m1', 'm2', 'm3'];
+    expect(FileSync.behind()).toBe('');
+    broken = () => true;
+    await FileSync.upload('m1', [PIC]);
+    expect(FileSync.behind()).toBe('Some of your files are only on this device so far. La Forge keeps trying.');
+    expect(told).toHaveBeenCalledTimes(1);
+    broken = () => false;
+    await FileSync.upload('m1', [PIC]);
+    expect(FileSync.behind()).toBe('');
+    await FileSync.upload('m2', [{ kind: 'pdf', name: 'huge.pdf', dataUrl: 'data:application/pdf;base64,' + 'A'.repeat(FileSync.MAX_FILE) }]);
+    expect(FileSync.behind()).toBe('A file is too large to copy to your account, so it is only on this device.');
+    // Its message deleted: nothing is behind any more. Nor is another account's.
+    kept = ['m1'];
+    expect(FileSync.behind()).toBe('');
+    kept = ['m2'];
+    user = { id: 'u2' };
+    expect(FileSync.behind()).toBe('');
+    document.removeEventListener('chat-sync', told);
+  });
+
+  it('says so when the account has no room left for files', async () => {
+    kept = ['m1'];
+    objects.set('u1/old.0.json', { body: { length: FileSync.MAX_TOTAL - 10 }, at: Date.now() });
+    expect(await FileSync.upload('m1', [PIC])).toBe(false);
+    expect(FileSync.behind()).toBe('Your account has no room for more files, so your newest ones are only on this device.');
+  });
+
+  it('says when the files could not be taken out', async () => {
+    objects.set('u1/m1.0.json', { body: '{}', at: Date.now() });
+    const real = bucket();
+    for (const remove of [async () => ({ data: null, error: { message: 'down' } }), async () => ({ data: [], error: null })]) {
+      globalThis.SB.client.storage.from = () => ({ ...real, remove });
+      expect(await FileSync.clear()).toBe(false);
+    }
+    globalThis.SB.client.storage.from = () => ({ ...real, list: async () => ({ data: null, error: { message: 'down' } }) });
+    expect(await FileSync.clear()).toBe(false);
   });
 });
 

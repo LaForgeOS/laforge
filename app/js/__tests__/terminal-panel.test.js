@@ -241,6 +241,34 @@ describe('TerminalPanel', () => {
     document.dispatchEvent(new CustomEvent('nice:theme-change'));
     expect(term.options.theme.foreground).toBe('rgb(1, 2, 3)');
     expect(term.options.fontSize).toBe(12);
+    // The pixel font leaves no space between lines: the style asks for some.
+    expect(term.options.lineHeight).toBe(1);
+    panel.style.setProperty('--term-line', '1.5');
+    document.dispatchEvent(new Event('nice:theme-change'));
+    expect(term.options.lineHeight).toBe(1.5);
+  });
+
+  // xterm keeps the width of the letters it measured, those of a font that
+  // stood in included, until it is given another one.
+  it('measures its letters again when their font arrives', async () => {
+    const fonts = Object.assign(new EventTarget(), { load: async () => [] });
+    Object.defineProperty(document, 'fonts', { configurable: true, value: fonts });
+    const look = document.head.appendChild(document.createElement('style'));
+    look.textContent = '.term-panel { font-family:Pixel; }';
+    try {
+      const { term, pane } = await mounted();
+      let now = term.options.fontFamily;
+      const measured = [];
+      Object.defineProperty(term.options, 'fontFamily', { get: () => now, set: (f) => { if (f !== now) measured.push(f); now = f; } });
+      fonts.dispatchEvent(new Event('loadingdone'));
+      expect(measured).toEqual(['monospace', 'Pixel']);
+      // One that is not on the page is measured when it comes back.
+      pane.unmount();
+      fonts.dispatchEvent(new Event('loadingdone'));
+      expect(measured).toEqual(['monospace', 'Pixel', 'monospace']);
+      await mounted();
+      expect(measured).toEqual(['monospace', 'Pixel', 'monospace', 'Pixel']);
+    } finally { look.remove(); delete document.fonts; }
   });
 
   it('gives xterm a selection color it can read: the text color, see-through', async () => {
@@ -252,7 +280,7 @@ describe('TerminalPanel', () => {
 
   it('falls back to a selection color that shows when the text color is not rgb()', async () => {
     const real = window.getComputedStyle;
-    window.getComputedStyle = (el) => { const cs = real(el); return el.classList.contains('term-panel') ? { color: 'oklch(0.2 0 0)', backgroundColor: cs.backgroundColor, fontFamily: 'monospace', fontSize: '13px' } : cs; };
+    window.getComputedStyle = (el) => { const cs = real(el); return el.classList.contains('term-panel') ? { color: 'oklch(0.2 0 0)', backgroundColor: cs.backgroundColor, fontFamily: 'monospace', fontSize: '13px', getPropertyValue: () => '' } : cs; };
     try {
       const { term } = await mounted();
       expect(term.options.theme.selectionBackground).toBe('rgba(128, 128, 128, 0.3)');

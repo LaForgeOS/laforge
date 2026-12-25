@@ -5,10 +5,11 @@
  * agents couldn't find MCP tools by their short names.
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import { fakeIDB } from './helpers/idb.js';
 
 const __dirname_local = dirname(fileURLToPath(import.meta.url));
 
@@ -73,6 +74,29 @@ describe('McpBridge.loadTools — short-name resolution for agents', () => {
     await ToolRegistry.resolve('plain_tool').execute({ input: { q: 'x' } });
     expect(SB.functions.invoke.mock.calls.at(-1)[1].body.input).toEqual({ q: 'x' });
     SB.functions.invoke.mockReset();
+  });
+
+  it('asks first about a tool by its name and by what its server says of it, which discovery keeps', async () => {
+    State.set('mcp_connections', [{ id: 'conn-crm-1', name: 'CRM', catalog_id: 'crm', status: 'connected', available_tools: [] }]);
+    SB.functions.invoke.mockResolvedValueOnce({ data: { tools: [
+      { name: 'manage_objects', inputSchema: {} },
+      { name: 'account_overview', inputSchema: {}, annotations: { readOnlyHint: true } },
+      { name: 'get_or_make_list', inputSchema: {}, annotations: { readOnlyHint: false } },
+      { name: 'get_list', inputSchema: {} },
+    ] }, error: null });
+    await McpBridge.discoverTools('conn-crm-1');
+    McpBridge.loadTools();
+    const asks = (name) => ToolRegistry.get('mcp:crm:' + name).sideEffect;
+    expect(['manage_objects', 'account_overview', 'get_or_make_list', 'get_list'].map(asks)).toEqual([true, false, true, false]);
+    SB.functions.invoke.mockReset();
+  });
+
+  it('says which app a tool is from, for two of one name', () => {
+    State.set('mcp_connections', [
+      { id: '4f1c2a9e-0000-4000-8000-000000000000', name: 'My notes', catalog_id: null, status: 'connected', available_tools: ['search'] },
+      { id: 'conn-linear-1', name: 'Linear', catalog_id: 'linear', status: 'connected', available_tools: ['search'] },
+    ]);
+    expect(McpBridge.loadTools().map(id => ToolRegistry.get(id).source)).toEqual(['My notes', 'Linear']);
   });
 
   it('registers tools with the bare short name as display name', () => {
@@ -145,6 +169,46 @@ describe('McpBridge.loadTools — short-name resolution for agents', () => {
       const tool = ToolRegistry.resolve('gmail_search_messages');
       SB.functions.invoke = vi.fn(() => Promise.resolve({ data: { messages: [] }, error: null }));
       expect(await tool.execute({ query: 'x' })).toEqual({ messages: [] });
+    });
+
+    it('hands on a picture as a picture, beside its words', async () => {
+      McpBridge.loadTools();
+      const tool = ToolRegistry.resolve('gmail_search_messages');
+      SB.functions.invoke = vi.fn(() => Promise.resolve({ data: { result: '(a picture)', images: ['data:image/png;base64,QUJD'] }, error: null }));
+      expect(await tool.execute({})).toEqual({ text: '(a picture)', __images: ['data:image/png;base64,QUJD'] });
+      SB.functions.invoke = vi.fn(() => Promise.resolve({ data: { result: 'no picture', images: [] }, error: null }));
+      expect(await tool.execute({})).toBe('no picture');
+    });
+  });
+
+  describe('when the gateway could not do it', () => {
+    const refused = (body) => vi.fn(() => Promise.resolve({ data: null, error: { message: 'Edge Function returned a non-2xx status code', context: { json: async () => body } } }));
+
+    it('gives the reason alone, with the server\'s own words', async () => {
+      McpBridge.loadTools();
+      const tool = ToolRegistry.resolve('gmail_search_messages');
+      SB.functions.invoke = refused({ error: 'MCP server returned 403', detail: 'This workspace is archived' });
+      await expect(tool.execute({})).rejects.toThrow(/^MCP server returned 403: This workspace is archived$/);
+      SB.functions.invoke = refused({ error: 'MCP tool "gmail_search_messages" timed out', code: 'gateway_timeout' });
+      await expect(tool.execute({})).rejects.toThrow(/^MCP tool "gmail_search_messages" timed out$/);
+      // No answer to read: what is known.
+      SB.functions.invoke = vi.fn(() => Promise.resolve({ data: null, error: { message: 'Failed to send a request to the Edge Function' } }));
+      await expect(tool.execute({})).rejects.toThrow('Failed to send a request to the Edge Function');
+      // The same for a server's list of tools.
+      SB.functions.invoke = refused({ error: 'MCP server returned 401', detail: 'Sign in first' });
+      await expect(McpBridge.discoverTools('conn-gmail-1')).rejects.toThrow(/^MCP server returned 401: Sign in first$/);
+      expect(State.get('mcp_connections')[0].status).toBe('connected');
+    });
+
+    it('marks the connection at once when its sign-in is over, so its card says Reconnect', async () => {
+      const rows = State.get('mcp_connections');
+      for (const use of [() => ToolRegistry.resolve('gmail_search_messages').execute({}), () => McpBridge.discoverTools('conn-gmail-1')]) {
+        State.set('mcp_connections', [...rows, { id: 'other', name: 'Notion', status: 'connected' }]);
+        McpBridge.loadTools();
+        SB.functions.invoke = refused({ error: 'Reconnect Google Workspace in Connectors.', code: 'reconnect_needed' });
+        await expect(use()).rejects.toThrow(/^Reconnect Google Workspace in Connectors\.$/);
+        expect(State.get('mcp_connections').map(c => c.status)).toEqual(['error', 'connected']);
+      }
     });
   });
 
@@ -446,26 +510,33 @@ describe('McpBridge: the tools a connection uses', () => {
 });
 
 describe('McpBridge: tool descriptions kept in the browser', () => {
-  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const flush = (ms = 20) => new Promise((r) => setTimeout(r, ms));
   const gh = { id: 'c-gh', name: 'GitHub', catalog_id: 'github', status: 'connected', available_tools: ['get_me', 'search_repositories'] };
   const answer = { data: { tools: [{ name: 'get_me', description: 'Me', inputSchema: { type: 'object' } }, { name: 'search_repositories', description: 'Find', inputSchema: { type: 'object' } }] }, error: null };
-  const key = 'nice-mcp-defs-u1-c-gh';
+  const real = globalThis.indexedDB;
+  let idb;
+  const kept = () => idb.rows('nice-tools', 'defs').map(r => r.user + ' ' + r.conn).sort();
+  const put = (row) => idb.seed('nice-tools', 'defs', row);
+  // The page again: what it held in memory is gone.
+  const reload = async () => { State.set('user', null); await flush(); State.set('user', { id: 'u1' }); await flush(); };
 
   beforeEach(async () => {
     localStorage.clear();
+    idb = globalThis.indexedDB = fakeIDB();
     McpBridge.watchAccount();
     listImpl = async () => [gh];
-    State.set('user', null);
-    await flush();
-    State.set('user', { id: 'u1' });
-    await flush();
+    await reload();
     SB.functions.invoke.mockReset();
   });
+  afterEach(async () => { State.set('user', null); await flush(); idb.shutAll(); globalThis.indexedDB = real; });
 
   it('keeps what discovery answers, and puts it back on the rows of the next load', async () => {
     SB.functions.invoke.mockResolvedValueOnce(answer);
     await McpBridge.discoverTools('c-gh');
-    expect(JSON.parse(localStorage.getItem(key)).defs.get_me).toEqual({ description: 'Me', inputSchema: { type: 'object' } });
+    await flush();
+    expect(idb.rows('nice-tools', 'defs')[0].defs.get_me).toEqual({ description: 'Me', inputSchema: { type: 'object' } });
+    // Not in localStorage: the chats need the room.
+    expect(Object.keys(localStorage).filter(k => k.startsWith('nice-mcp-defs-'))).toEqual([]);
     // A fresh load (a new page, or Connectors fetching again) brings rows without descriptions.
     State.set('mcp_connections', [{ ...gh }]);
     expect(State.get('mcp_connections')[0].tool_definitions.search_repositories.description).toBe('Find');
@@ -476,23 +547,40 @@ describe('McpBridge: tool descriptions kept in the browser', () => {
     McpBridge.unloadTools();
   });
 
+  it('reads them back on a new page, even when the rows come first, and drops another account\'s', async () => {
+    const defs = { get_me: { description: 'Me' }, search_repositories: { description: 'Kept' } };
+    put({ user: 'u1', conn: 'c-gh', at: Date.now(), defs });
+    put({ user: 'u2', conn: 'c-gh', at: Date.now(), defs });
+    loadLibGlobal('lib/mcp-bridge.js');
+    McpBridge.watchAccount();
+    State.set('user', { id: 'u1' });
+    State.set('mcp_connections', [{ ...gh }]);
+    expect(State.get('mcp_connections')[0].tool_definitions).toBeUndefined();
+    await flush();
+    expect(State.get('mcp_connections')[0].tool_definitions.search_repositories.description).toBe('Kept');
+    expect(kept()).toEqual(['u1 c-gh']);
+  });
+
   it('asks again when the tool names changed or the copy is a week old', async () => {
     SB.functions.invoke.mockResolvedValueOnce(answer);
     await McpBridge.discoverTools('c-gh');
     State.set('mcp_connections', [{ ...gh, available_tools: ['get_me', 'search_repositories', 'create_issue'] }]);
     expect(State.get('mcp_connections')[0].tool_definitions).toBeUndefined();
-    const kept = JSON.parse(localStorage.getItem(key));
-    localStorage.setItem(key, JSON.stringify({ ...kept, at: Date.now() - 8 * 24 * 3600 * 1000 }));
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(now + 8 * 24 * 3600 * 1000);
     State.set('mcp_connections', [{ ...gh }]);
+    Date.now.mockRestore();
     expect(State.get('mcp_connections')[0].tool_definitions).toBeUndefined();
   });
 
   it('forgets a connection that is gone, one whose tool call failed, and every copy on sign-out', async () => {
     SB.functions.invoke.mockResolvedValueOnce(answer);
     await McpBridge.discoverTools('c-gh');
-    localStorage.setItem('nice-mcp-defs-u2-x', '{}');
+    await flush();
+    expect(kept()).toEqual(['u1 c-gh']);
     State.set('mcp_connections', []);
-    expect(localStorage.getItem(key)).toBeNull();
+    await flush();
+    expect(kept()).toEqual([]);
 
     State.set('mcp_connections', [{ ...gh }]);
     SB.functions.invoke.mockResolvedValueOnce(answer);
@@ -500,13 +588,26 @@ describe('McpBridge: tool descriptions kept in the browser', () => {
     McpBridge.loadTools();
     SB.functions.invoke.mockResolvedValueOnce({ data: null, error: { message: 'Bad input' } });
     await expect(ToolRegistry.get('mcp:github:get_me').execute({})).rejects.toThrow('Bad input');
-    expect(localStorage.getItem(key)).toBeNull();
+    await flush();
+    expect(kept()).toEqual([]);
     McpBridge.unloadTools();
 
     SB.functions.invoke.mockResolvedValueOnce(answer);
     await McpBridge.discoverTools('c-gh');
+    put({ user: 'u2', conn: 'x', at: Date.now(), defs: {} });
+    localStorage.setItem('nice-mcp-defs-u1-c-gh', '{}'); // from before they moved
     State.set('user', null);
-    expect(localStorage.getItem(key)).toBeNull();
-    expect(localStorage.getItem('nice-mcp-defs-u2-x')).toBeNull();
+    await flush();
+    expect(kept()).toEqual([]);
+    expect(localStorage.getItem('nice-mcp-defs-u1-c-gh')).toBeNull();
+  });
+
+  it('works for the visit where the browser keeps no such store', async () => {
+    idb.noOpen = true;
+    await reload();
+    SB.functions.invoke.mockResolvedValueOnce(answer);
+    await McpBridge.discoverTools('c-gh');
+    State.set('mcp_connections', [{ ...gh }]);
+    expect(State.get('mcp_connections')[0].tool_definitions.get_me.description).toBe('Me');
   });
 });

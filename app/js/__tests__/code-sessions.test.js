@@ -159,6 +159,14 @@ describe('CodeSessions', () => {
     expect(empty[1].content).toContain('ended before it was answered');
   });
 
+  it('names the files of a message that was files alone, in its title and to the model', () => {
+    const thread = [{ role: 'user', text: '', files: ['plan.md', 'shot.png'] }, { role: 'assistant', text: 'Read them.', final: true }];
+    const r = CodeSessions.save(ROOT, { thread });
+    expect(r.title).toBe('plan.md');
+    // An empty turn would be refused by the provider.
+    expect(CodeSessions.get(ROOT, r.id).history[0]).toEqual({ role: 'user', content: '(Attached: plan.md, shot.png)' });
+  });
+
   it('keeps the latest messages and turns of a very long session', () => {
     const thread = [];
     for (let i = 0; i < L.MAX_THREAD; i++) thread.push(...turn('ask ' + i, 'answer ' + i));
@@ -177,6 +185,37 @@ describe('CodeSessions', () => {
     expect(titles.length).toBe(L.MAX_SESSIONS);
     expect(titles).not.toContain('ask 0');
     expect(titles[0]).toBe('ask ' + L.MAX_SESSIONS);
+  });
+
+  it('says which older conversations went to make room, and that a long one lost its beginning', () => {
+    for (let i = 0; i < L.MAX_SESSIONS; i++) expect(CodeSessions.save(ROOT, { thread: turn('ask ' + i, 'ok') }).dropped).toEqual([]);
+    expect(CodeSessions.save(ROOT, { thread: turn('one more', 'ok') }).dropped).toEqual(['ask 0']);
+    // By the size of the whole record, in another folder too.
+    localStorage.clear();
+    const big = (title) => ({ title, thread: Array.from({ length: 90 }, () => turn('q', 'x'.repeat(4000))).flat() });
+    const dropped = [];
+    for (let i = 0; i < 6; i++) dropped.push(...CodeSessions.save('/f' + (i % 2), big('Big ' + i)).dropped);
+    expect(dropped.length).toBeGreaterThan(0);
+    expect(dropped).toEqual(dropped.map((_, i) => 'Big ' + i));
+    const left = ['/f0', '/f1'].flatMap(f => CodeSessions.list(f).map(s => s.title));
+    expect(left.sort()).toEqual(['Big 0', 'Big 1', 'Big 2', 'Big 3', 'Big 4', 'Big 5'].filter(t => !dropped.includes(t)));
+    // Its own beginning.
+    localStorage.clear();
+    const long = CodeSessions.save(ROOT, { thread: Array.from({ length: L.MAX_THREAD }, (_, i) => turn('q' + i, 'a')).flat() });
+    expect(CodeSessions.get(ROOT, long.id).cut).toBe(true);
+    // Saved again from what is left, it is still one that was cut.
+    CodeSessions.save(ROOT, { id: long.id, thread: CodeSessions.get(ROOT, long.id).thread });
+    expect(CodeSessions.get(ROOT, long.id).cut).toBe(true);
+    expect(CodeSessions.get(ROOT, CodeSessions.save(ROOT, { thread: turn('short', 'ok') }).id).cut).toBeUndefined();
+  });
+
+  it('says nothing went when nothing could be written', () => {
+    for (let i = 0; i < L.MAX_SESSIONS; i++) CodeSessions.save(ROOT, { thread: turn('ask ' + i, 'ok') });
+    const real = localStorage.setItem;
+    localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+    try { expect(CodeSessions.save(ROOT, { thread: turn('one more', 'ok') })).toMatchObject({ saved: false, dropped: [] }); }
+    finally { localStorage.setItem = real; }
+    expect(CodeSessions.list(ROOT)).toHaveLength(L.MAX_SESSIONS);
   });
 
   it('removes a session, and its folder with the last one', () => {

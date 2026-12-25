@@ -11,7 +11,8 @@
    'speaking' and reads the clip's level. What comes after (listening
    again, idle) is the caller's: pass onEnd, which fires on a natural end,
    an error, a refusal and an explicit stop() alike. onError(reason) says
-   why nothing played: 'credit', 'signed-out', 'blocked' or 'unavailable'.
+   why nothing played: 'credit', 'signed-out', 'blocked', 'unavailable', or
+   'language' (LocalVoice: no voice on the device speaks it).
 
    A theme whose voice is made on the device (provider 'phonon') is
    spoken by LocalVoice, with the same hooks and nothing sent anywhere.
@@ -30,6 +31,7 @@
    that is refused all the same ends with onError('blocked').
 ═══════════════════════════════════════════════════════════════════ */
 const CoreVoice = (() => {
+  const ANSWER_WAIT = 30000;
   let _audio = null;
   let _blobUrl = null;
   let _abort = null;
@@ -170,7 +172,8 @@ const CoreVoice = (() => {
     return null;
   }
 
-  function _wireAudioLifecycle(audio, abortCtrl, opts, direct) {
+  // `broke` ends a clip that did not come whole, and says it has.
+  function _wireAudioLifecycle(audio, abortCtrl, opts, direct, broke) {
     audio.onplay = () => {
       // Generation guard — same token speak()'s async steps use. The play
       // event is queued by play() and can fire AFTER a newer speak() or a
@@ -189,6 +192,7 @@ const CoreVoice = (() => {
       // speak() has taken over _audio / _abort.
       if (_abort && _abort !== abortCtrl) return;
       if (typeof CoreReactor !== 'undefined') CoreReactor.detachAnalyser();
+      if (broke && broke() !== false) return;
       _cleanup();
       const hook = _endHook; _endHook = null;
       if (hook) { try { hook(); } catch {} }
@@ -246,7 +250,10 @@ const CoreVoice = (() => {
     try {
       const session = (await c.auth.getSession())?.data?.session;
       if (_abort !== abortCtrl) return;
-      const res = await fetch(supabaseUrl + '/functions/v1/nice-tts', {
+      // Half a minute with no answer is no voice: a conversation waits on it.
+      let late = 0;
+      const none = new Promise((_, no) => { late = setTimeout(() => { no(new Error('No answer')); abortCtrl.abort(); }, ANSWER_WAIT); });
+      const res = await Promise.race([none, fetch(supabaseUrl + '/functions/v1/nice-tts', {
         method: 'POST',
         signal,
         headers: {
@@ -255,7 +262,7 @@ const CoreVoice = (() => {
           ...(session ? { 'Authorization': 'Bearer ' + session.access_token } : {}),
         },
         body: JSON.stringify({ text, provider: tv.provider, voice: tv.voice, speed: tv.speed, model: tv.model, voice_settings: tv.settings }),
-      });
+      })]).finally(() => clearTimeout(late));
 
       // 402: not enough credit for this clip. Said once; no more are asked
       // for. Where a voice can be made on the device, this reply and the
@@ -288,9 +295,10 @@ const CoreVoice = (() => {
     } catch (err) {
       // stop() ended it, or the browser refused it: its end has been told.
       if (failed) return;
-      if (err && err.name === 'AbortError') { _cleanup(); return; }
+      // Ended by a newer clip, what is here by now is that one's.
+      if (err && err.name === 'AbortError') { if (_abort === abortCtrl) _cleanup(); return; }
       if (typeof Notify !== 'undefined') {
-        Notify.send({ title: 'Voice unavailable', message: 'The voice service could not be reached.', type: 'system' });
+        Notify.send({ title: 'Voice unavailable', message: 'The voice service could not be reached.', type: 'error' });
       }
       fail('unavailable');
     }
@@ -308,7 +316,8 @@ const CoreVoice = (() => {
     // Safari hands a meter nothing but silence from a clip streamed this
     // way, and a clip sent through the meter is heard only through it. So
     // there the clip plays straight out, and the core moves without it.
-    _wireAudioLifecycle(_audio, abortCtrl, opts, path === 'managed');
+    let cut = false;
+    _wireAudioLifecycle(_audio, abortCtrl, opts, path === 'managed', () => cut && fail('cut'));
     _audio.src = _blobUrl;
 
     // Wait for the MediaSource to open before adding the source buffer.
@@ -367,7 +376,10 @@ const CoreVoice = (() => {
     _reader = reader;
     try {
       while (true) {
-        const r = await reader.read();
+        // As long without the next part of it as without an answer: it broke off.
+        let late = 0;
+        const none = new Promise((_, no) => { late = setTimeout(() => no(new Error('No more of it')), ANSWER_WAIT); });
+        const r = await Promise.race([none, reader.read()]).finally(() => clearTimeout(late));
         if (_abort !== abortCtrl) return;
         if (r.done) {
           readerDone = true;
@@ -378,12 +390,15 @@ const CoreVoice = (() => {
         pump();
       }
     } catch (err) {
-      if (err && err.name === 'AbortError') return;
-      // Body stream errored mid-play. Mark the source as decode-failed
-      // so the audio element fires onerror and the lifecycle finishes.
-      try { if (mse.readyState === 'open') mse.endOfStream('decode'); } catch {}
+      if (_abort !== abortCtrl || (err && err.name === 'AbortError')) return;
+      // The connection dropped part-way: what came is heard to its end, and
+      // then the caller is told that it broke off ('cut').
+      cut = true;
+      reader.cancel().catch(() => {});
+      readerDone = true;
+      tryEndOfStream();
     } finally {
-      _reader = null;
+      if (_reader === reader) _reader = null;
     }
   }
 
@@ -405,7 +420,8 @@ const CoreVoice = (() => {
   function stop() {
     if (typeof LocalVoice !== 'undefined') LocalVoice.stop();
     if (_abort) { _abort.abort(); _abort = null; }
-    if (_reader) { try { _reader.cancel(); } catch {} _reader = null; }
+    // Its request is ended already, so this is refused: nothing to report.
+    if (_reader) { try { const p = _reader.cancel(); if (p && p.catch) p.catch(() => {}); } catch {} _reader = null; }
     if (_audio) {
       // The element is kept for the next clip. Its handlers go first, and it
       // is emptied without an error event (an empty src would raise one).

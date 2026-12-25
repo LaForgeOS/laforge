@@ -80,6 +80,18 @@ afterEach(() => {
 
 const open = async () => { VoiceView.render(el); await new Promise(r => setTimeout(r, 0)); };
 
+it('says on the page itself whether it listens, for the theme\'s core, and takes that back when it closes', async () => {
+  const on = () => document.documentElement.dataset.voice;
+  VoiceView.render(el);
+  expect(on()).toBe('off');
+  await new Promise(r => setTimeout(r, 0));
+  expect(on()).toBe('listening');
+  engine.opts.onState('muted');
+  expect([on(), el.querySelector('.voice-view').dataset.state]).toEqual(['muted', 'muted']);
+  VoiceView.destroy();
+  expect(on()).toBeUndefined();
+});
+
 describe('the choice of voice', () => {
   it('is kept per account and says so when it changes', () => {
     const seen = vi.fn();
@@ -196,6 +208,15 @@ describe('VoiceView, choosing the voice', () => {
     theme(null, 'my-theme');
     await open();
     expect(el.querySelector('#voice-pick').hidden).toBe(true);
+  });
+
+  it('stays shut at the second press of a double on Start, which it takes the place of', async () => {
+    await open();
+    const press = (detail) => el.querySelector('#voice-pick').dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+    press(2);
+    expect(el.querySelector('#voice-picker').hidden).toBe(true);
+    press(0);
+    expect(el.querySelector('#voice-picker').hidden).toBe(false);
   });
 
   it('heads a character\'s list with its own voice, and keeps a provider\'s without playing it', async () => {
@@ -439,6 +460,20 @@ describe('VoiceView, when a turn goes wrong', () => {
     expect(status().classList.contains('is-problem')).toBe(true);
     fail('busy');
     expect(status().textContent).toMatch(/already on its way/);
+    fail('voice-language');
+    expect(status().textContent).toBe('This device has no voice for that language. The reply is on screen.');
+  });
+
+  // It asked to hear it again whatever had happened: with no connection, a
+  // sign-in that had ended or no free messages left, it failed again.
+  it('gives the reason the chat gives', async () => {
+    await open();
+    engine.opts.onError('no-reply', "GPT-6 Luna and the others tried can't answer right now. Try again in a minute.");
+    engine.opts.onState('listening');
+    expect(status().textContent).toBe("GPT-6 Luna and the others tried can't answer right now. Try again in a minute.");
+    expect(status().classList.contains('is-problem')).toBe(true);
+    engine.opts.onError('no-reply', 'TypeError: x is not a function');
+    expect(status().textContent).toBe('No reply came back. Say it again.');
   });
 
   it('puts listening back once the user speaks again', async () => {
@@ -498,6 +533,56 @@ describe('VoiceView, when the microphone cannot be used', () => {
 });
 
 describe('VoiceView, its controls', () => {
+  it('puts the focus on the stage, so Space interrupts from the start', async () => {
+    await open();
+    const stage = el.querySelector('#voice-stage');
+    expect(document.activeElement).toBe(stage);
+    expect(stage.tabIndex).toBe(0);
+    stage.click(); // what Space does to a button in focus
+    expect(VoiceEngine.interrupt).toHaveBeenCalled();
+  });
+
+  it('draws a frame round the stage for a key, not for a click or a tap', async () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    const asked = () => focus.mock.calls[focus.mock.contexts.findLastIndex(c => c.id === 'voice-stage')][0];
+    try {
+      document.dispatchEvent(new Event('pointerdown'));
+      await open();
+      expect(asked()).toEqual({ preventScroll: true, focusVisible: false });
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      await open();
+      expect(asked()).toEqual({ preventScroll: true, focusVisible: true });
+    } finally { focus.mockRestore(); }
+  });
+
+  it('leaves the keyboard with the question about a theme that is hard to read', async () => {
+    const ask = document.body.appendChild(document.createElement('div'));
+    ask.className = 'theme-keep';
+    ask.innerHTML = '<button>Go back</button>';
+    ask.firstChild.focus();
+    try {
+      await open();
+      expect(document.activeElement).toBe(ask.firstChild);
+    } finally { ask.remove(); }
+  });
+
+  it('leaves the focus alone in a page just opened by its address', async () => {
+    Object.defineProperty(navigator, 'userActivation', { configurable: true, value: { hasBeenActive: false } });
+    try {
+      await open();
+      expect(document.activeElement).toBe(document.body);
+    } finally { delete navigator.userActivation; }
+  });
+
+  it('says where the whole reply is, and when the voice broke off', async () => {
+    VoiceEngine.speakable = vi.fn((t) => t);
+    await open();
+    engine.opts.onSaid('A reply.');
+    expect(VoiceEngine.speakable).toHaveBeenCalledWith('A reply.', undefined, 'in the chat');
+    engine.opts.onError('voice-cut');
+    expect(el.querySelector('#voice-status').textContent).toBe('The voice stopped early. The reply is in the chat.');
+  });
+
   it('shows no name in its header, and gives it to a screen reader', async () => {
     await open();
     const head = el.querySelector('.voice-head');
@@ -653,10 +738,64 @@ describe('VoiceView in the desktop app, where the words are made on the device',
   });
 });
 
+// The harness's router has no hashQuery: read the address as the real one does.
+const readAddress = () => { Router.hashQuery = () => Object.fromEntries(new URLSearchParams(window.location.hash.split('?')[1] || '')); };
+const forgetAddress = () => { delete Router.hashQuery; window.location.hash = ''; };
+
+describe('opened by its address, before the account is known', () => {
+  const status = () => el.querySelector('#voice-status').textContent;
+  const start = () => el.querySelector('#voice-start');
+  beforeEach(() => { readAddress(); State.set('user', undefined); vi.spyOn(Utils, 'hasAuthSession').mockReturnValue(true); });
+  afterEach(() => { forgetAddress(); vi.restoreAllMocks(); });
+
+  it('waits for the account, then for Start, in place of asking someone signed in to sign in', async () => {
+    await open();
+    expect([status(), start().hidden]).toEqual(['Loading…', true]);
+    State.set('user', { id: 'u1', email: 'ben@test.com' });
+    expect([status(), start().hidden, el.querySelector('.voice-view').dataset.state]).toEqual(['', false, 'ready']);
+    // Nobody pressed anything yet: the microphone is off.
+    expect(VoiceEngine.start).not.toHaveBeenCalled();
+    start().click();
+    await new Promise(r => setTimeout(r, 0));
+    expect([VoiceEngine.start.mock.calls.length, status()]).toEqual([1, 'Listening…']);
+    // The account read again changes nothing for the conversation.
+    State.set('user', { id: 'u1', email: 'ben@test.com', is_admin: true });
+    expect([status(), start().hidden]).toEqual(['Listening…', true]);
+  });
+
+  it('asks for a sign-in once the kept session turns out to be over', async () => {
+    await open();
+    State.set('user', null);
+    expect([status(), start().hidden]).toEqual(['Sign in to talk.', false]);
+  });
+
+  it('takes those words back when the account stays in after all, as it does offline', async () => {
+    await open();
+    State.set('user', null);
+    State.set('user', { id: 'u1', email: 'ben@test.com' });
+    expect([status(), start().hidden, el.querySelector('.voice-view').dataset.state]).toEqual(['', false, 'ready']);
+    expect(VoiceEngine.start).not.toHaveBeenCalled();
+  });
+
+  it('waits for Start when the page is drawn again too, as when the system turns dark', async () => {
+    await open();
+    State.set('user', { id: 'u1', email: 'ben@test.com' });
+    await open();
+    expect([VoiceEngine.start.mock.calls.length, start().hidden]).toEqual([0, false]);
+  });
+
+  it('leaves the page alone once it was left', async () => {
+    await open();
+    VoiceView.destroy();
+    el.innerHTML = '<p>Another page</p>';
+    State.set('user', { id: 'u1' });
+    expect(el.innerHTML).toBe('<p>Another page</p>');
+  });
+});
+
 describe('opened by picking a theme', () => {
-  // The harness's router has no hashQuery: read the address as the real one does.
-  beforeEach(() => { Router.hashQuery = () => Object.fromEntries(new URLSearchParams(window.location.hash.split('?')[1] || '')); });
-  afterEach(() => { delete Router.hashQuery; window.location.hash = ''; });
+  beforeEach(readAddress);
+  afterEach(forgetAddress);
 
   it('runs the core and leaves the microphone off until Start', async () => {
     window.location.hash = '#/voice?start=tap';

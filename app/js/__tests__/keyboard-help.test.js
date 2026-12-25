@@ -36,33 +36,33 @@ describe('Keyboard Shortcuts overlay', () => {
     globalThis.CodeView = { shortcuts: () => [] };
     Keyboard.showHelp();
     expect(titles()).toEqual(['Navigation', 'Global']);
-    expect(rows('Navigation')[0]).toBe('G H | Go Home');
-    expect(rows('Global')).toContain('⌘ ⇧ O | New Chat');
+    expect(rows('Navigation')[0]).toBe('G H | Go home');
+    expect(rows('Global')).toContain('⌘ ⇧ O | New chat');
   });
 
   it('names the keys of the keyboard in use: the Mac\'s signs there, Ctrl and Shift elsewhere', () => {
     Keyboard.showHelp();
-    expect(rows('Global')).toEqual(['Cmd K | Command Palette', '⌘ , | Settings', '⌘ / | Show Shortcuts', '⌘ ⇧ O | New Chat', '? | Show Shortcuts']);
+    expect(rows('Global')).toEqual(['⌘ K | Search', '⌘ , | Settings', '⌘ / | Show shortcuts', '⌘ ⇧ O | New chat', '? | Show shortcuts']);
     Keyboard.hideHelp();
 
     // A Windows keyboard has no ⌘ or ⇧ on it; the shortcuts there are Ctrl's.
     for (const p of ['Win32', 'Linux x86_64']) {
       platform = p;
       Keyboard.showHelp();
-      expect(rows('Global'), p).toEqual(['Ctrl K | Command Palette', 'Ctrl , | Settings', 'Ctrl / | Show Shortcuts', 'Ctrl Shift O | New Chat', '? | Show Shortcuts']);
+      expect(rows('Global'), p).toEqual(['Ctrl K | Search', 'Ctrl , | Settings', 'Ctrl / | Show shortcuts', 'Ctrl Shift O | New chat', '? | Show shortcuts']);
       expect(document.getElementById('shortcut-help').textContent, p).not.toMatch(/⌘|⇧|Cmd/);
       // Held together, so joined with a plus like the Mac's.
-      const row = [...document.querySelectorAll('#shortcut-help .kb-row')].find(r => r.textContent.includes('New Chat'));
-      expect(row.textContent).toBe('Ctrl+Shift+ONew Chat');
+      const row = [...document.querySelectorAll('#shortcut-help .kb-row')].find(r => r.textContent.includes('New chat'));
+      expect(row.textContent).toBe('Ctrl+Shift+ONew chat');
       Keyboard.hideHelp();
     }
     // The other sections do not change with the keyboard.
-    expect(rows('Navigation')[0]).toBe('G H | Go Home');
+    expect(rows('Navigation')[0]).toBe('G H | Go home');
 
     // An iPad's keyboard has the Mac's keys.
     platform = 'iPad';
     Keyboard.showHelp();
-    expect(rows('Global')).toContain('⌘ ⇧ O | New Chat');
+    expect(rows('Global')).toContain('⌘ ⇧ O | New chat');
   });
 
   it('lists Code\'s keys as Code gives them, read again each time it opens', () => {
@@ -82,5 +82,55 @@ describe('Keyboard Shortcuts overlay', () => {
     Keyboard.showHelp();
     expect(rows('Code')).toEqual(['Esc | Stop Code', 'Shift Esc | Leave']);
     expect(document.querySelector('#shortcut-help .kb-row:last-of-type') && [...document.querySelectorAll('#shortcut-help .kb-row')].find(r => r.textContent.includes('Leave')).textContent).toBe('Shift+EscLeave');
+  });
+});
+
+describe('The letters that go to a page', () => {
+  let went;
+  const type = (keys, at = document.body) => { for (const k of keys) at.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })); };
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    went = [];
+    globalThis.Router = { navigate: (h) => went.push(h) };
+    Keyboard.init();
+  });
+
+  it('work on the page', () => {
+    type('gp');
+    expect(went).not.toEqual([]);
+  });
+
+  it('do nothing in an open menu, list or window', () => {
+    for (const role of ['menu', 'listbox', 'dialog', 'alertdialog']) {
+      document.body.insertAdjacentHTML('beforeend', `<div role="${role}"><button>x</button></div>`);
+      type('gp?', document.body.lastElementChild.firstElementChild);
+    }
+    document.body.insertAdjacentHTML('beforeend', '<dialog open><button>x</button></dialog>');
+    type('gp?', document.body.lastElementChild.firstElementChild);
+    expect(went).toEqual([]);
+    expect(document.getElementById('shortcut-help').classList.contains('open')).toBe(false);
+  });
+
+  it('do nothing with a window over the page, wherever the keyboard is', () => {
+    document.body.insertAdjacentHTML('beforeend', '<div aria-modal="true" id="up"></div>');
+    document.getElementById('up').getClientRects = () => [{}];
+    type('gp');
+    expect(went).toEqual([]);
+    document.getElementById('up').getClientRects = () => [];   // drawn, not shown
+    type('gp');
+    expect(went).not.toEqual([]);
+  });
+});
+
+describe('Going to another page', () => {
+  it('shuts the shortcut list', () => {
+    document.body.innerHTML = '';
+    Keyboard.init();
+    Keyboard.showHelp();
+    const here = location.hash;
+    location.hash = '#/usage';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    history.replaceState(null, '', here || '#');
+    expect(document.getElementById('shortcut-help').classList.contains('open')).toBe(false);
   });
 });

@@ -90,7 +90,21 @@ const WalletView = (() => {
   };
 
   /* ── Render ─────────────────────────────────────────────────── */
-  async function render(el) {
+  const _who = () => { const u = State.get('user'); return u ? u.id : u; };
+
+  function render(el) {
+    // The account is read after a page opened by its address is drawn, and
+    // can change. Told of the same one again, the page stays as it is.
+    let who = _who();
+    State.onScoped('user', () => {
+      if (_who() === who) return;
+      who = _who();
+      _draw(el);
+    });
+    return _draw(el);
+  }
+
+  async function _draw(el) {
     // Nothing learnt from an earlier render carries over: it may have been
     // another account's, or a balance that has since moved.
     _personal = null; _low = false; _pace = null; _summary = null;
@@ -133,6 +147,8 @@ const WalletView = (() => {
               <span id="wallet-low-text"></span>
               <button type="button" class="btn btn-sm btn-primary" data-action="buy-more">Add credit</button>
             </div>
+            ` : user === undefined && Utils.hasAuthSession() ? `
+            <p class="wallet-empty">Loading…</p>
             ` : `
             <p class="wallet-signin">The free models need no credit. Sign in to add credit for the others and see your balance here.</p>
             <button type="button" class="btn btn-sm btn-primary" data-action="sign-in">Sign in</button>
@@ -163,11 +179,11 @@ const WalletView = (() => {
           <div class="wallet-card">
             <h3 class="wallet-section-title" aria-level="2">What a task costs</h3>
             <div class="wallet-task-pick">
-              <select id="wallet-task-model" aria-label="Model">${models.map(m => `<option value="${Utils.escAttr(m.id)}"${m.id === sonnet ? ' selected' : ''}>${_esc(m.name)}</option>`).join('')}</select>
-              <select id="wallet-task-kind" aria-label="Task">${TASKS.map((t, i) => `<option value="${i}">${_esc(t[0])}</option>`).join('')}</select>
+              <select id="wallet-task-model" class="filter-select" aria-label="Model">${models.map(m => `<option value="${Utils.escAttr(m.id)}"${m.id === sonnet ? ' selected' : ''}>${_esc(m.name)}</option>`).join('')}</select>
+              <select id="wallet-task-kind" class="filter-select" aria-label="Task">${TASKS.map((t, i) => `<option value="${i}">${_esc(t[0])}</option>`).join('')}</select>
             </div>
             <div class="wallet-task-out"><span class="wallet-big" id="wallet-task-cost"></span> <span class="wallet-label" id="wallet-task-usd"></span></div>
-            <p class="wallet-note">About, from typical token counts: a reply is charged for what it really uses, thinking included. The chat shows its estimate before a message over 5¢ goes, and Code asks before a step over 5¢.</p>
+            <p class="wallet-note">About, from typical token counts: a reply is charged for what it really uses, thinking included. Code asks before a step over 5¢.</p>
           </div>
         </section>
 
@@ -307,7 +323,7 @@ const WalletView = (() => {
       const total = x.total != null ? x.total : tokens != null ? tokens : count * x.tokens;
       return `<div class="wallet-buys-item"><span class="wallet-mid">${_esc(TokenConfig.formatTokens(total))} tokens</span><span class="wallet-label">on ${_esc(x.where)} \u00b7 about ${_esc(_about(count))} ${_esc(x.unit)}</span></div>`;
     }).join('');
-    el.querySelectorAll('.wallet-pack').forEach(b => b.classList.toggle('active', Number(b.dataset.dollars) === dollars));
+    el.querySelectorAll('.wallet-pack').forEach(b => b.setAttribute('aria-pressed', b.classList.toggle('active', Number(b.dataset.dollars) === dollars)));
   }
 
   /* ── What a task costs ─────────────────────────────────────── */
@@ -364,7 +380,7 @@ const WalletView = (() => {
   const USAGE_MAX_PAGES = 20;
 
   const _ledger = () => SB.client.from('credit_transactions')
-    .select('type, amount_micros, balance_after_micros, model, tokens_in, tokens_out, metadata, created_at');
+    .select('id, type, amount_micros, balance_after_micros, model, tokens_in, tokens_out, metadata, created_at');
 
   // The last 30 days of charges, newest first. Read in pages of 1,000 (the
   // server's row cap) so a busy month is counted in full. Throws when the
@@ -407,23 +423,62 @@ const WalletView = (() => {
     }
 
     try {
-      const { data, error } = await _ledger()
-        .not('type', 'in', `(${[...SPEND].join(',')})`)
-        .order('created_at', { ascending: false })
-        .limit(20);
-      if (error) throw error;
+      const rows = await _historyRows(0, HISTORY_FIRST);
       if (seq !== _renders) return;
-      historyEl.innerHTML = _renderHistory(data || []);
+      historyEl.innerHTML = _renderHistory(rows.slice(0, HISTORY_FIRST));
+      if (rows.length > HISTORY_FIRST) _offerMore(historyEl, rows.slice(0, HISTORY_FIRST), seq);
     } catch {
       historyEl.innerHTML = '<p class="wallet-empty">Could not load your history.</p>';
     }
+  }
+
+  const HISTORY_FIRST = 20, HISTORY_MORE = 50;
+  // `count` rows of History, newest first, and one past them when there are more.
+  async function _historyRows(from, count) {
+    const { data, error } = await _ledger()
+      .not('type', 'in', `(${[...SPEND].join(',')})`)
+      // A purchase and its bonus are of one moment: the purchase first.
+      .order('created_at', { ascending: false }).order('type', { ascending: false }).order('id')
+      .range(from, from + count);
+    if (error) throw error;
+    return data || [];
+  }
+
+  function _offerMore(box, rows, seq) {
+    const list = box.querySelector('.wallet-tx-list');
+    const shown = new Set(rows.map(r => r.id));
+    let from = rows.length, busy = false;
+    list.insertAdjacentHTML('afterend', '<button type="button" class="btn btn-sm wallet-tx-more">Show more</button>');
+    const btn = list.nextElementSibling;
+    btn.addEventListener('click', async () => {
+      if (busy) return;
+      busy = true;
+      btn.textContent = 'Getting more…';
+      try {
+        const got = await _historyRows(from, HISTORY_MORE);
+        if (seq !== _renders) return;
+        // By id: one added meanwhile moves the rest on by one.
+        const next = got.slice(0, HISTORY_MORE).filter(r => !shown.has(r.id));
+        next.forEach(r => shown.add(r.id));
+        const last = list.lastElementChild;
+        list.insertAdjacentHTML('beforeend', next.map(_historyRow).join(''));
+        from += HISTORY_MORE;
+        btn.textContent = 'Show more';
+        if (got.length > HISTORY_MORE) return;
+        const first = last.nextElementSibling;
+        if (first && document.activeElement === btn) { first.tabIndex = -1; first.focus(); }
+        btn.remove();
+      } catch {
+        btn.textContent = 'Could not load. Try again';
+      } finally { busy = false; }
+    });
   }
 
   // Under the balance: how long it lasts at the last 30 days' pace. A newer
   // spender's pace counts from their first charge in the window, so one
   // busy day doesn't read as a month.
   function paceText(left, spent, firstAt, now = Date.now()) {
-    if (left <= 0) return 'All of it is used.';
+    if (left <= 0) return spent ? 'All of it is used.' : '';
     if (!spent) return `Nothing spent in the last ${USAGE_DAYS} days.`;
     const since = Number.isFinite(firstAt) ? firstAt : now - USAGE_DAYS * 86400000;
     const days = Math.min(USAGE_DAYS, Math.max(1, (now - since) / 86400000));
@@ -436,7 +491,7 @@ const WalletView = (() => {
   }
 
   // The balance card from the last 30 days of spend: what was used, the
-  // meter (what's left of what you had 30 days ago) with a caption saying
+  // meter (what's left of it and of what was used) with a caption saying
   // so, the pace line, and a prompt when the credit runs out within
   // LOW_DAYS. It also learns your pace and favourite models for "That's
   // about".
@@ -484,13 +539,12 @@ const WalletView = (() => {
     }
     const used = document.getElementById('wallet-used');
     if (used) used.textContent = spent ? _usd(spent) : 'No usage yet';
-    const pct = left + spent > 0 ? Math.round(left / (left + spent) * 100) : 0;
+    let pct = left + spent > 0 ? Math.round(left / (left + spent) * 100) : 0;
+    if (left > 0 && spent) pct = Math.min(99, Math.max(1, pct)); // some used, some left
     const fill = document.getElementById('wallet-meter-fill');
     if (fill) fill.style.width = `${pct}%`;
     const caption = document.getElementById('wallet-meter-caption');
-    if (caption) caption.textContent = spent
-      ? `${pct}% left of what you had 30 days ago, after ${_usd(spent)} used.`
-      : 'Your credit is all there: nothing spent in the last 30 days.';
+    if (caption) caption.textContent = spent ? `${pct}% left, after ${_usd(spent)} used in the last 30 days.` : '';
     document.querySelectorAll('.wallet-balance-pace[data-pace]').forEach(el => {
       el.textContent = paceText(left, spent, firstAt);
     });
@@ -501,10 +555,10 @@ const WalletView = (() => {
     _paintHeadBalance();
 
     // Your own models and what a reply on each costs you on average, for
-    // "That's about".
+    // "That's about". One with no rate per token (pictures) says nothing there.
     const byModel = new Map();
     for (const r of spend) {
-      if (!r.model) continue;
+      if (!TokenConfig.rateFor(r.model)) continue;
       const m = byModel.get(r.model) || { micros: 0, n: 0 };
       m.micros += Math.abs(Number(r.amount_micros) || 0);
       m.n += 1;
@@ -520,6 +574,7 @@ const WalletView = (() => {
 
   function _modelName(row) {
     if (!row.model) return 'Other';
+    if (typeof ChatImage !== 'undefined' && row.model === ChatImage.MODEL) return ChatImage.LABEL;
     return typeof LLMConfig !== 'undefined' && LLMConfig.label ? LLMConfig.label(row.model) : row.model;
   }
 
@@ -574,34 +629,30 @@ const WalletView = (() => {
   }
 
   function _renderHistory(rows) {
-    if (!rows.length) return '<p class="wallet-empty">No purchases yet.</p>';
+    return rows.length ? `<div class="wallet-tx-list">${rows.map(_historyRow).join('')}</div>` : '<p class="wallet-empty">No purchases yet.</p>';
+  }
+
+  function _historyRow(tx) {
+    const isRefund = tx.type === 'refund';
+    const icon = tx.type === 'bonus' || tx.type === 'conversion' ? 'gift' : isRefund ? 'refresh' : 'credit-card';
+    const amt = _usd(Math.abs(Number(tx.amount_micros) || 0));
+    const tokens = Number(tx.metadata && tx.metadata.tokens);
+    const label = tx.type === 'topup' ? 'Added credit'
+      : tx.type === 'bonus' ? 'Bonus credit'
+      : tx.type === 'conversion' ? `Your tokens, converted${tokens > 0 ? ` (${_fmt(tokens)} tokens)` : ''}`
+      : isRefund ? 'Refund'
+      : 'Adjustment';
+    const date = new Date(tx.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    const display = (Number(tx.amount_micros) < 0 ? '-' : '+') + amt;
     return `
-      <div class="wallet-tx-list">
-        ${rows.map(tx => {
-          const isRefund = tx.type === 'refund';
-          const icon = tx.type === 'bonus' || tx.type === 'conversion' ? 'gift' : isRefund ? 'refresh' : 'credit-card';
-          const amt = _usd(Math.abs(Number(tx.amount_micros) || 0));
-          const tokens = Number(tx.metadata && tx.metadata.tokens);
-          const label = tx.type === 'topup' ? 'Added credit'
-            : tx.type === 'bonus' ? 'Bonus credit'
-            : tx.type === 'conversion' ? `Your tokens, converted${tokens > 0 ? ` (${_fmt(tokens)} tokens)` : ''}`
-            : isRefund ? 'Refund'
-            : 'Adjustment';
-          const date = new Date(tx.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-          const display = (Number(tx.amount_micros) < 0 ? '-' : '+') + amt;
-          return `
-            <div class="wallet-tx-row">
-              <span class="wallet-tx-icon"><svg class="icon" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-${icon}"/></svg></span>
-              <div class="wallet-tx-info">
-                <span class="wallet-tx-label">${_esc(label)}</span>
-                <span class="wallet-tx-date">${_esc(date)}</span>
-              </div>
-              <span class="wallet-tx-amount ${Number(tx.amount_micros) < 0 ? 'tx-debit' : 'tx-credit'}">${_esc(display)}</span>
-            </div>
-          `;
-        }).join('')}
-      </div>
-    `;
+      <div class="wallet-tx-row">
+        <span class="wallet-tx-icon"><svg class="icon" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-${icon}"/></svg></span>
+        <div class="wallet-tx-info">
+          <span class="wallet-tx-label">${_esc(label)}</span>
+          <span class="wallet-tx-date">${_esc(date)}</span>
+        </div>
+        <span class="wallet-tx-amount ${Number(tx.amount_micros) < 0 ? 'tx-debit' : 'tx-credit'}">${_esc(display)}</span>
+      </div>`;
   }
 
   function destroy() { _renders++; if (_offBalance) _offBalance(); _summary = null; }

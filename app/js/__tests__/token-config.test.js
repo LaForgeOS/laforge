@@ -152,7 +152,9 @@ describe('TokenConfig — effort levels', () => {
     expect(TokenConfig.effortLevels('gpt-6-1-terra')).toEqual(['low', 'medium', 'high']);
     expect(TokenConfig.effortLevels('gemini-2-5-pro', { streamed: true })).toEqual(['low', 'medium', 'high']);
     expect(TokenConfig.effortLevels('gemini-2-5-flash')).toEqual([]);
-    expect(TokenConfig.effortDefault('kimi-k2-6')).toBe('max');
+    // Ours, not their makers': at those the thinking used up the reply.
+    expect(TokenConfig.effortDefault('kimi-k2-6')).toBe('low');
+    expect(TokenConfig.effortDefault('mistral-large-4')).toBe('low');
     expect(TokenConfig.effortDefault('claude-4-7-opus')).toBe('medium');
     expect(TokenConfig.effortDefault('gpt-5-4-pro')).toBeNull();
     expect(TokenConfig.effortDefault('gemini-2-5-flash')).toBeNull();

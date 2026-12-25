@@ -52,6 +52,25 @@ const SB = (() => {
     } catch { return null; }
   }
 
+  /* How the client asks for tables and files. A request that was taken and
+     never answered would be waited for for minutes, as long as the browser
+     itself waits, and all that waits for it with it: a page that says
+     "Loading", a round of sync, a switch. A read is given up after 20
+     seconds, the rest after half a minute, or later when it sends a lot.
+     Only until the answer begins, so a long one still arrives on a slow
+     line. Signing in takes the time it needs, and functions, which run
+     models, have a longer limit of their own (Utils.CALL_WAIT). */
+  const READS = /\/rest\/v1\/rpc\/(?:is_admin|library_themes_(?:page|mine|waiting))$/; // functions that only look something up
+  function _fetch(input, init = {}) {
+    const url = String(input);
+    if (init.signal || !/\/(?:rest|storage)\/v1\//.test(url)) return fetch(input, init);
+    const body = init.body;
+    const size = typeof body === 'string' ? body.length
+      : body && body.values ? [...body.values()].reduce((n, v) => n + (v.size || 0), 0) : 0;
+    const read = url.includes('/rest/v1/') && (init.method === 'GET' || READS.test(url));
+    return Utils.fetchWithin(input, init, read ? 20000 : 30000 + size / 30); // 30 KB a second
+  }
+
   function client() {
     if (!_client && typeof supabase !== 'undefined') {
       _client = supabase.createClient(URL, KEY, {
@@ -61,6 +80,7 @@ const SB = (() => {
           autoRefreshToken: true,
           detectSessionInUrl: true,
         },
+        global: { fetch: _fetch },
       });
       // A password-reset link lands the user back in the app with a recovery
       // token in the URL; Supabase parses it and emits PASSWORD_RECOVERY. Surface
@@ -226,13 +246,20 @@ const SB = (() => {
   };
 
   /* ── Database helpers (with retry + null-safety) ── */
+  // The columns the page asks for, of a table that holds more than it may see:
+  // a connection's keys stay on the server.
+  const COLUMNS = {
+    mcp_connections: 'id,user_id,spaceship_id,name,server_url,transport,auth_type,available_tools,enabled_tools,status,last_error,last_error_at,catalog_id,created_at,updated_at',
+  };
+
   function db(table) {
+    const columns = COLUMNS[table] || '*';
     return {
       async list(filters = {}) {
         const c = client();
         if (!c) return [];
         return _retry(async () => {
-          let q = c.from(table).select('*');
+          let q = c.from(table).select(columns);
           // Reserved filter keys
           const reserved = new Set(['orderBy', 'asc', 'limit']);
           // Map userId → user_id for convenience, then apply all other filters as eq()
@@ -254,7 +281,7 @@ const SB = (() => {
         const c = client();
         if (!c) return null;
         return _retry(async () => {
-          const { data, error } = await c.from(table).select('*').eq('id', id).single();
+          const { data, error } = await c.from(table).select(columns).eq('id', id).single();
           if (error) throw error;
           return data;
         });
@@ -264,7 +291,7 @@ const SB = (() => {
         const c = client();
         if (!c) return null;
         return _retry(async () => {
-          const { data, error } = await c.from(table).insert(row).select().single();
+          const { data, error } = await c.from(table).insert(row).select(columns).single();
           if (error) throw error;
           return data;
         });
@@ -274,7 +301,7 @@ const SB = (() => {
         const c = client();
         if (!c) return null;
         return _retry(async () => {
-          const { data, error } = await c.from(table).update(changes).eq('id', id).select().single();
+          const { data, error } = await c.from(table).update(changes).eq('id', id).select(columns).single();
           if (error) throw error;
           return data;
         });
@@ -331,7 +358,7 @@ const SB = (() => {
       const c = client();
       if (!c) return { data: null, error: 'Supabase client not available' };
       try {
-        const { data, error } = await c.functions.invoke(name, opts);
+        const { data, error } = await c.functions.invoke(name, { timeout: Utils.CALL_WAIT, ...opts });
         if (error) return { data: null, error };
         return { data, error: null };
       } catch (err) {

@@ -257,6 +257,18 @@ describe('A header row', () => {
   });
 });
 
+describe('What Settings says under a setting', () => {
+  it('leaves no word alone on its last line', () => {
+    expect(value('.settings-row-desc', 'text-wrap', TOP)).toBe('pretty');
+  });
+
+  // The words set to "pretty" there, and every paragraph, are balanced in Firefox.
+  it('does so in Firefox too, which has no "pretty"', () => {
+    const rule = squash(css).match(/@supportsnot\(text-wrap:pretty\)\{:where\((.*?)\)\{text-wrap:balance;\}\}/);
+    expect(rule?.[1]).toBe('p:not(.nc-mdp,.docs-contentp),.settings-row-desc');
+  });
+});
+
 // The page fills the whole screen (viewport-fit=cover), so a phone on its
 // side puts the camera cut-out over one edge of it. Each part at an edge
 // moves in by that side's safe area.
@@ -291,7 +303,7 @@ describe('A phone on its side', () => {
   });
 
   it('is not undone by the phone layout, which zeroes the page\'s padding before these rules', () => {
-    const phonePad = css.indexOf('margin-left:0; margin-top:calc(48px + var(--bar-gap) + var(--app-banner-height, 0px)); padding:0;');
+    const phonePad = css.indexOf('.app-main { margin-left:0; padding:calc(48px + var(--bar-gap)) 0 0; }');
     expect(phonePad).toBeGreaterThan(0);
     expect(css.indexOf('.app-main { padding-right:env(safe-area-inset-right, 0px); }')).toBeGreaterThan(phonePad);
   });

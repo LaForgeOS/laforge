@@ -39,6 +39,14 @@
       description: 'Sign in, start a chat, and find your way around La Forge.',
     },
     {
+      id: 'account',
+      slug: 'chats-and-account',
+      label: 'Chats and account',
+      icon: 'lock',
+      marketingIcon: 'fa-lock',
+      description: 'Where your chats are kept, having them on every device, and keeping your account safe.',
+    },
+    {
       id: 'integrations',
       slug: 'integrations',
       label: 'Connectors',
@@ -68,7 +76,7 @@
       label: 'Keyboard',
       icon: 'terminal',
       marketingIcon: 'fa-keyboard',
-      description: 'Modifier shortcuts and chord ladders for power-user navigation.',
+      description: 'The shortcuts for getting around La Forge without the mouse.',
     },
   ];
 
@@ -85,10 +93,10 @@
 
       <h2>Quick start</h2>
       <ol>
-        <li><strong>Sign in</strong>: create an account or sign in with Google. Gemini 3.5 Flash-Lite and Gemma 4 are free for up to 100 messages a day, with no API keys and no card.</li>
+        <li><strong>Sign in</strong>: create an account or sign in with Google. Gemini 3.5 Flash-Lite and Gemma 4 are free for up to 100 model calls a day, with no API keys and no card.</li>
         <li><strong>Start a chat</strong>: type into "Ask NICE…" and press Enter. The menu under the box picks the model for that chat.</li>
         <li><strong>Keep work in projects</strong>: the + beside Projects in the sidebar makes one, and its chats sit under it.</li>
-        <li><strong>Search the web</strong>: the globe under the box lets the model search, and the pages it cited show under its reply.</li>
+        <li><strong>Search the web</strong>: <strong>Web search</strong> in the + menu under the box lets the model search, and the pages it cited show under its reply.</li>
         <li><strong>Open Code</strong>: in the desktop app, Code works in a folder on your computer. It reads the folder on its own and asks before it edits a file or runs a command.</li>
       </ol>
 
@@ -109,53 +117,84 @@
       </dl>
     `; },
 
+    get 'account'() { return `
+      <h1>Chats and account</h1>
+      <p class="docs-lead">Where your chats are kept, how to have them on every device, and how to keep your account safe.</p>
+
+      <h2>Where your chats are kept</h2>
+      <p>Your projects and chats are saved on the device you use, in the browser or the app. Chats you make signed out move to your account when you sign in there.</p>
+      <p>To have them on your other devices, turn on <strong>Sync chats with your account</strong> in Settings, on each one. Your projects, chats and memory notes are then kept in your account too, with the files you send, the pictures NICE makes and the files you add to a project.</p>
+
+      <h2>Files and pictures</h2>
+      <p>To attach photos or documents to a message, choose <strong>Files</strong> in the + menu under the box, or paste them, or drop them on the chat.</p>
+
+      <h2>Memory</h2>
+      <p>Memory is short notes about you that every chat knows, such as "I write in UK English". Add and remove them under <strong>Memory</strong> in Settings, or ask NICE to remember or forget one.</p>
+
+      <h2>Temporary chats</h2>
+      <p>Press <strong>Temporary</strong> before you start for a chat that isn't saved or synced and doesn't use your memory notes. It ends when you leave it or reload the page.</p>
+
+      <h2>Archive and delete</h2>
+      <p>The dots beside a chat or project in the sidebar open its menu, to rename, archive or delete it. Archived ones move under <strong>Archived</strong> at the foot of the list, and can come back. Deleting one can't be undone.</p>
+
+      <h2>Export and import</h2>
+      <p>Under <strong>Your data</strong> in Settings, Export saves the chats and settings of this device to a file, and Import puts them back, here or on another device. Files and pictures are not in it.</p>
+
+      <h2>Two-step sign-in</h2>
+      <p>Turn it on under <strong>Security</strong> in the account menu, and La Forge asks for a code from an authenticator app each time you sign in. Keep the recovery codes it gives you: if you lose your phone, one of them gets you back in. Each works once, and using one turns two-step sign-in off until you set it up again.</p>
+
+      <h2>Delete your account</h2>
+      <p><strong>Delete account</strong>, at the foot of Settings, deletes your account and what is saved with it: your chats, connections and billing records, and what La Forge keeps on that device. It can't be undone, so export your data first if you want a copy.</p>
+    `; },
+
     get 'integrations'() { return `
       <h1>Connectors</h1>
-      <p class="docs-lead">Connect the services you use through MCP (Model Context Protocol). Each connection belongs to your account and signs in once, with the service's own sign-in.</p>
+      <p class="docs-lead">Connect the services you use through MCP (Model Context Protocol). Each connection belongs to your account, and you sign in once, at the service itself.</p>
 
-      <h2>Wired integrations</h2>
-      <p>The services below are ready to connect today, and we add more over time. All run through <code>mcp-gateway</code>, which refreshes OAuth tokens before every tool call.</p>
+      <h2>What you can connect</h2>
+      <p>The services below are ready to connect today, and we add more over time. La Forge renews each sign-in by itself. When a service wants you to sign in again, its card says Reconnect.</p>
 
       <h3>Workspace &amp; communications</h3>
       <ul>
-        <li><strong>Google Workspace</strong> — Gmail (search, read, send, draft, labels), Calendar (read, create, update, delete events), Drive (search, read, create, upload — files created or opened by La Forge)</li>
+        <li><strong>Google Workspace</strong> — Gmail (search, read, labels), Calendar (read events), Drive (search, read, create, upload, only files made by La Forge)</li>
         <li><strong>Microsoft 365</strong> — Outlook Mail, Outlook Calendar, Contacts, OneDrive</li>
-        <li><strong>Slack</strong> — messages, channels, threads, canvases, users (read-only)</li>
+        <li><strong>Slack</strong> — messages, channels, threads, canvases, users (read &amp; write)</li>
       </ul>
 
       <h3>Engineering &amp; observability</h3>
       <ul>
-        <li><strong>GitHub</strong> — repos, issues, PRs, code, releases, Actions (read-only)</li>
-        <li><strong>Linear</strong> — issues, projects, comments, teams, cycles, docs (read-only)</li>
-        <li><strong>Atlassian</strong> — Jira issues, Confluence pages, Compass components (read-only)</li>
-        <li><strong>Sentry</strong> — issues, events, projects, releases, Seer analysis (read-only)</li>
+        <li><strong>GitHub</strong> — repos, issues, PRs, code, releases, Actions (read &amp; write)</li>
+        <li><strong>Linear</strong> — issues, projects, comments, teams, cycles, docs&nbsp;(read-only)</li>
+        <li><strong>Atlassian</strong> — Jira issues, Confluence pages, Compass components&nbsp;(read-only)</li>
+        <li><strong>Sentry</strong> — issues, events, projects, releases, Seer analysis&nbsp;(read-only)</li>
         <li><strong>Cloudflare</strong> — Workers, KV, R2, D1, Hyperdrive (read-only; D1 query allows raw SQL)</li>
         <li><strong>Cloudflare Browser</strong> — fetch URLs as HTML, Markdown, or screenshot (BYO Cloudflare account)</li>
-        <li><strong>Cloudflare Observability</strong> — Workers logs, metrics, field discovery (read-only)</li>
-        <li><strong>Cloudflare Builds</strong> — Workers Builds CI/CD: list, fetch, logs (read-only)</li>
+        <li><strong>Cloudflare Observability</strong> — Workers logs, metrics, field discovery&nbsp;(read-only)</li>
+        <li><strong>Cloudflare Builds</strong> — Workers Builds CI/CD: list, fetch, logs&nbsp;(read-only)</li>
       </ul>
 
       <h3>Sales, marketing &amp; payments</h3>
       <ul>
         <li><strong>HubSpot</strong> — CRM objects, properties, campaigns, owners (read &amp; write)</li>
-        <li><strong>Stripe</strong> — customers, payments, subscriptions, invoices, products (read-only)</li>
-        <li><strong>Klaviyo</strong> — profiles, lists, segments, campaigns, flows, events, metrics (read-only)</li>
+        <li><strong>Stripe</strong> — customers, payments, subscriptions, invoices, products</li>
+        <li><strong>Klaviyo</strong> — profiles, lists, segments, campaigns, flows, events, metrics</li>
       </ul>
 
       <h3>Docs, design &amp; automation</h3>
       <ul>
-        <li><strong>Notion</strong> — pages, databases, comments, teams, users (read-only)</li>
-        <li><strong>Airtable</strong> — workspaces, bases, tables, records, comments (read-only)</li>
-        <li><strong>Miro</strong> — boards, items, connectors, tags, search (read-only)</li>
-        <li><strong>Zapier</strong> — discover and run any of 9,000+ Zapier-connected apps (actions you enable surface as tools)</li>
+        <li><strong>Notion</strong> — pages, databases, comments, teams, users</li>
+        <li><strong>Airtable</strong> — workspaces, bases, tables, records, comments&nbsp;(read-only)</li>
+        <li><strong>Miro</strong> — boards, items, connectors, tags, search&nbsp;(read-only)</li>
+        <li><strong>Calendly</strong> — event types, availability, booked meetings</li>
+        <li><strong>Zapier</strong> — runs actions in the apps you use with Zapier (the ones you turn on there show up as tools)</li>
         <li><strong>Replicate</strong> — search and run thousands of open-source models (Flux, Stable Diffusion, Kling, Luma, Bark) — billed to <em>your</em> Replicate account, not La Forge</li>
       </ul>
 
       <h2>Coming soon</h2>
-      <p>More are waiting on partner approval, among them monday.com, Vercel, Asana, Figma and DocuSign.</p>
+      <p>More are coming, among them monday.com, Vercel, Asana, Figma and DocuSign.</p>
 
       <h2>Adding custom MCP servers</h2>
-      <p>Any MCP-compatible server can be connected. Open <strong>Connectors</strong> from the account menu, choose <strong>Add custom MCP server</strong>, provide the server URL, select the transport (Streamable HTTP or SSE), and configure authentication.</p>
+      <p>Any MCP-compatible server can be connected. Open <strong>Connectors</strong> from the account menu, choose <strong>Add custom MCP server</strong>, and give its name, its URL and its transport (Streamable HTTP or SSE).</p>
     `; },
 
     /* The 'models' section has dynamic content in-app: docs.js replaces
@@ -184,7 +223,7 @@
       </ul>
 
       <h2>Paid models</h2>
-      <p>Each paid model charges a reply for the text tokens it uses, at the rate in its Price column, from your credit. The free models are free for up to 100 messages a day; each message comes back a day after it was sent. See and add to your credit under <strong>Credit</strong> in the account menu.</p>
+      <p>Each paid model charges a reply for the text tokens it uses, at the rate in its Price column, from your credit. The free models are free for up to 100 model calls a day. A message uses one, or more when the model searches or uses tools, and each comes back a day later. See and add to your credit under <strong>Credit</strong> in the account menu.</p>
     `; },
 
     get 'tokens'() { return `
@@ -192,8 +231,8 @@
       <p class="docs-lead">The paid AI models draw on your credit, in dollars. You add credit when you need it, and it never expires. There are no plans or subscriptions.</p>
 
       <h2>What a reply costs</h2>
-      <p>A reply costs the text tokens it really uses: what it sends the model (the chat so far, its text and its files) and what the model writes, thinking included, each at the model's rate. Every model's rate per million tokens is on its card in Models, in the model menus and on the Credit page, with about what a short message costs. These tokens are the model's own count of text, not something you buy. Higher effort makes a model think longer, so it costs more; a web search adds the search provider's fee. Under each reply you see its tokens in and out and what it cost. A reply you stop pays for what it wrote.</p>
-      <p>Under each reply, the chat shows the tokens it used: the total, then what went in and what came out. Hover the line for what that came to in dollars. In Code, the agent calls the model at every step of a task, and each step sends the conversation so far, so steps grow as the task goes on; before a step that would cost more than 5¢, Code shows about what it costs and asks you to continue or stop. You can allow long steps on a model for the rest of a conversation. Scheduled missions have no one to ask: a step your credit can't cover stops the run, with the reason in its result, and isn't charged. A message on a model you can't pay for moves to the free model. The free models (Gemini 3.5 Flash-Lite and Gemma 4) cost nothing.</p>
+      <p>A reply costs the text tokens it really uses: what it sends the model (the chat so far, its text and its files) and what the model writes, thinking included, each at the model's rate. Every model's rate per million tokens is on its card in Models, in the model menus and on the Credit page, with about what a short message costs. These tokens are the model's own count of text, not something you buy. Higher effort makes a model think longer, so it costs more; a web search adds the search provider's fee. A reply you stop pays for what it wrote.</p>
+      <p>The arrow beside the model's name over a reply opens the tokens it used: the total, then what went in and what came out. Rest the mouse on them for what that came to in dollars. On a phone, both are in Details, under the reply. In Code, the agent calls the model at every step of a task, and each step sends the conversation so far, so steps grow as the task goes on; before a step that would cost more than 5¢, Code shows about what it costs and asks you to continue or stop. You can allow long steps on a model for the rest of a conversation. Scheduled chats have no one to ask: a step your credit can't cover stops the run, with the reason in its result, and isn't charged. A message on a model you can't pay for moves to the free model. The free models (Gemini 3.5 Flash-Lite and Gemma 4) cost nothing.</p>
 
       <h2>Adding credit</h2>
       <p>On the Credit page, pick any whole amount from $5 to $1,000 with the slider. Bigger amounts come with bonus credit:</p>
@@ -210,33 +249,35 @@
 
     get 'keyboard'() { return `
       <h1>Keyboard shortcuts</h1>
-      <p class="docs-lead">Power-user shortcuts for faster navigation. Press <kbd>?</kbd> any time to bring up the live overlay.</p>
+      <p class="docs-lead">Get around La Forge without the mouse. Press <kbd>?</kbd> at any time to see the shortcuts.</p>
 
-      <h2>Modifier shortcuts</h2>
+      <h2>Shortcuts</h2>
       <table>
-        <thead><tr><th>Shortcut</th><th>Action</th></tr></thead>
+        <thead><tr><th>Keys</th><th>What they do</th></tr></thead>
         <tbody>
-          <tr><td><kbd>Cmd/Ctrl + K</kbd></td><td>Command Palette</td></tr>
-          <tr><td><kbd>Cmd/Ctrl + Shift + O</kbd></td><td>New Chat</td></tr>
-          <tr><td><kbd>?</kbd></td><td>Show Shortcuts overlay</td></tr>
+          <tr><td><kbd>Cmd/Ctrl + K</kbd></td><td>Search</td></tr>
+          <tr><td><kbd>Cmd/Ctrl + Shift + O</kbd></td><td>New chat</td></tr>
+          <tr><td><kbd>Cmd/Ctrl + ,</kbd></td><td>Settings</td></tr>
+          <tr><td><kbd>Cmd/Ctrl + /</kbd></td><td>Show shortcuts</td></tr>
+          <tr><td><kbd>?</kbd></td><td>Show shortcuts</td></tr>
         </tbody>
       </table>
 
-      <h2>Navigation chords</h2>
-      <p>Two-key sequences with a 500ms window between presses. Tap <kbd>G</kbd> then a letter (release between presses) to navigate.</p>
+      <h2>Go to a page</h2>
+      <p>Press <kbd>G</kbd>, then the letter, one after the other and within half a second.</p>
       <table>
-        <thead><tr><th>Chord</th><th>Action</th></tr></thead>
+        <thead><tr><th>Keys</th><th>What they do</th></tr></thead>
         <tbody>
-          <tr><td><kbd>G  H</kbd></td><td>Go Home</td></tr>
-          <tr><td><kbd>G  C</kbd></td><td>${_say('Go Alerts', 'Go Comms')}</td></tr>
-          <tr><td><kbd>G  V</kbd></td><td>Go Models</td></tr>
-          <tr><td><kbd>G  P</kbd></td><td>Go Profile</td></tr>
-          <tr><td><kbd>G  T</kbd></td><td>Go Settings</td></tr>
+          <tr><td><kbd>G  H</kbd></td><td>Go home</td></tr>
+          <tr><td><kbd>G  C</kbd></td><td>${_say('Go to alerts', 'Go to comms')}</td></tr>
+          <tr><td><kbd>G  V</kbd></td><td>Go to models</td></tr>
+          <tr><td><kbd>G  P</kbd></td><td>Go to profile</td></tr>
+          <tr><td><kbd>G  T</kbd></td><td>Go to settings</td></tr>
         </tbody>
       </table>
 
-      <h2>Command palette</h2>
-      <p>Press <kbd>Cmd+K</kbd> to open the command palette. Type to fuzzy-search across chats, pages, actions, and settings. Hit Enter to execute.</p>
+      <h2>Search</h2>
+      <p>Press <kbd>Cmd+K</kbd>, or <kbd>Ctrl+K</kbd> on Windows, and type to find a chat, a page or an action. Press Enter to open the one you want.</p>
     `; },
 
   };

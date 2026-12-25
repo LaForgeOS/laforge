@@ -29,11 +29,13 @@ function fakeWorker(state) {
 }
 
 // A registration and container the test moves through a worker's life.
-function setup({ active = null, controller = null } = {}) {
+function setup({ active = null, controller = null, extra = {} } = {}) {
   const regListeners = {};
   const reg = {
     active, waiting: null, installing: null,
+    update: vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))),
     addEventListener: (t, fn) => { regListeners[t] = fn; },
+    ...extra,
   };
   const container = {
     controller,
@@ -69,6 +71,21 @@ describe('a new service worker', () => {
     t.reg.installing = null; t.reg.waiting = next;
     next.to('installed');
     expect(t.prompt).toHaveBeenCalledWith(next);
+  });
+
+  // Chrome's twelve-hour wake-up was asked for first, and nothing used it: a
+  // page waiting for that answer missed an update found meanwhile.
+  it('is offered though another of the browser\'s services does not answer', async () => {
+    const old = fakeWorker('activated');
+    const asked = vi.fn(() => new Promise(() => {}));
+    t = setup({ active: old, controller: old, extra: { periodicSync: { register: asked } } });
+    await Promise.resolve();
+    const next = fakeWorker('installing');
+    t.reg.installing = next;
+    t.found();
+    next.to('installed');
+    expect(t.prompt).toHaveBeenCalledWith(next);
+    expect(asked).not.toHaveBeenCalled();
   });
 
   it('is not an update on a first visit, in the order the spec gives', async () => {
@@ -109,5 +126,47 @@ describe('a new service worker', () => {
     t.found();
     first.to('installed');
     expect(t.prompt).not.toHaveBeenCalled();
+  });
+});
+
+// The browser looks for a new version when a page loads, and at no other
+// time: a window left open for days never heard of one.
+describe('a window left open', () => {
+  let t;
+  afterEach(() => { t && t.restore(); t = null; vi.useRealTimers(); });
+
+  it('looks for a new version when the person comes back to it, once an hour at most', async () => {
+    vi.useFakeTimers();
+    const back = () => document.dispatchEvent(new Event('visibilitychange'));
+    const old = fakeWorker('activated');
+    t = setup({ active: old, controller: old });
+    await vi.advanceTimersByTimeAsync(1000);
+    back();
+    expect(t.reg.update).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(3600000);
+    // Offline, the look fails, and says nothing (setup's update rejects).
+    back(); back();
+    expect(t.reg.update).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(3600000);
+    back();
+    expect(t.reg.update).toHaveBeenCalledTimes(2);
+  });
+});
+
+// A page that has only just opened takes an update without asking, unless
+// the person has done something. A file dragged in from the desktop makes no
+// press and no key: it went into the chat, and the page reloaded over it.
+describe('an update found while the page is still new', () => {
+  const quiet = src.match(/\n  const _QUIET_UPDATE_MS = [\s\S]*?(?=\n  function _promptSWUpdate)/);
+  const alone = { postMessage: (msg, [port]) => port.postMessage({ alone: true }) };
+  const start = () => new Function(quiet[0] + '\nreturn _quietUpdate;')();
+
+  it('is taken at once only when nothing has been done yet', async () => {
+    expect(await start()(alone)).toBe(true);
+    for (const type of ['pointerdown', 'keydown', 'drop', 'paste', 'input']) {
+      const quietUpdate = start();
+      window.dispatchEvent(new Event(type));
+      expect([type, await quietUpdate(alone)]).toEqual([type, false]);
+    }
   });
 });

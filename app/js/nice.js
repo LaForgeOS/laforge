@@ -7,9 +7,6 @@
    MODULE: Theme Engine (reused from main site)
 ───────────────────────────────────────────────────────────────── */
 const Theme = (() => {
-  // BUILTIN derived from THEMES — no separate list to maintain
-  let BUILTIN; // set after THEMES definition
-
   // Local key constants — Theme loads before Utils, so can't use Utils.KEYS
   const _K_THEME = 'ns-theme';
   const _K_FONT  = 'ns-font';
@@ -154,7 +151,7 @@ const Theme = (() => {
         // lets the anime cadence + accent shifts come through.
         settings:{ stability:0.7, similarity_boost:0.85, style:0.15, use_speaker_boost:true } } },
     { id:'16bit', no:12, name:'16-BIT', desc:'Retro pixel art in gold and navy, in a pixel font.', persona:{ name:'Announcer', callsign:'Player One' }, chips:['Insert coin to continue','Player One ready','Show me the high score'], builtin:true, accent:'#e2b714', preview:['#1a1a2e','#e2b714','#2980b9'],
-      data:{ colors:{ '--bg':'#1a1a2e','--bg2':'#16213e','--bg-alt':'#16213e','--surface':'#1f2b47','--surface2':'#253352','--border':'#2e4068','--border-hi':'#e2b714','--accent':'#e2b714','--color-error':'#ff8a8a','--on-accent':'#1a1a2e','--accent2':'#2980b9','--text':'#e8e0d0','--text-muted':'#a69d8d','--glow':'0 0 0 1px #e2b714','--glow-hi':'0 0 0 2px #2980b9','--panel-bg':'rgba(22,33,62,0.97)' }, fonts:{ '--font-h':"'Press Start 2P', cursive", '--font-b':"'Press Start 2P', cursive" }, radius:'0px' },
+      data:{ colors:{ '--bg':'#1a1a2e','--bg2':'#16213e','--bg-alt':'#16213e','--surface':'#1f2b47','--surface2':'#253352','--border':'#2e4068','--border-hi':'#e2b714','--accent':'#e2b714','--color-error':'#ff8a8a','--on-accent':'#1a1a2e','--accent2':'#2980b9','--text':'#e8e0d0','--text-muted':'#a69d8d','--glow':'0 0 0 1px #e2b714','--glow-hi':'0 0 0 2px #2980b9','--panel-bg':'rgba(22,33,62,0.97)' }, fonts:{ '--font-h':"'Press Start 2P', monospace", '--font-b':"'Press Start 2P', monospace" }, radius:'0px' },
       voice:{ provider:'elevenlabs', voice:'announcer', speed:1.0, model:'eleven_v3', label:'Announcer', spare:'Russell',
         // Classic 1990s arcade-cabinet announcer — Mortal Kombat / Street
         // Fighter / NBA Jam vibe. Resolves to ELEVENLABS_ANNOUNCER_VOICE_ID
@@ -163,7 +160,7 @@ const Theme = (() => {
         settings:{ stability:0.55, similarity_boost:0.85, style:0.3, use_speaker_boost:true },
         intro:'Player One — ready!' } },
     { id:'office', no:3, name:'The Office', desc:'A light, warm workspace in plain business words.', persona:{ name:'Dwight', callsign:'Captain' }, chips:['Run a security audit','Schedule the beet inventory','Identify all unauthorized personnel'], builtin:true, accent:'#0F52BA', preview:['#f0f0f2','#0F52BA','#3b7dd8'],
-      data:{ colors:{ '--bg':'#e8e8ec','--bg2':'#dcdce0','--bg-alt':'#f0f0f2','--surface':'rgba(0,0,0,0.02)','--surface2':'#f5f5f7','--border':'#d4d4d8','--border-hi':'#0F52BA','--accent':'#0F52BA','--on-accent':'#ffffff','--color-error':'#b91c1c','--color-success':'#166534','--accent2':'#3b7dd8','--text':'#18181b','--text-muted':'#52525b','--text-dim':'#a1a1aa','--glow':'0 0 0 1px rgba(15,82,186,0.08)','--glow-hi':'0 0 12px rgba(15,82,186,0.12)','--panel-bg':'#ffffff','--panel-border':'#d4d4d8','--nav-bg':'#647591','--nav-bg-dk':'#0E4C92','--nav-bg-hover':'#0a3d78','--nav-text':'#ffffff','--nav-text-muted':'#ffffff','--nav-text-dim':'rgba(255,255,255,0.6)','--nav-border':'rgba(255,255,255,0.15)','--nav-surface':'rgba(0,0,0,0.12)','--nav-surface2':'rgba(0,0,0,0.18)' }, fonts:{ '--font-h':"'Inter', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'10px' },
+      data:{ colors:{ '--bg':'#e8e8ec','--bg2':'#dcdce0','--bg-alt':'#f0f0f2','--surface':'rgba(0,0,0,0.02)','--surface2':'#f5f5f7','--border':'#d4d4d8','--border-hi':'#0F52BA','--accent':'#0F52BA','--on-accent':'#ffffff','--color-error':'#b91c1c','--color-success':'#166534','--accent2':'#3b7dd8','--text':'#18181b','--text-muted':'#52525b','--text-dim':'#a1a1aa','--glow':'0 0 0 1px rgba(15,82,186,0.08)','--glow-hi':'0 0 12px rgba(15,82,186,0.12)','--panel-bg':'#ffffff','--panel-border':'#d4d4d8','--nav-bg':'#647591','--nav-bg-dk':'#0E4C92','--nav-bg-hover':'#0a3d78','--nav-text':'#ffffff','--nav-text-muted':'#ffffff','--nav-text-dim':'rgba(255,255,255,0.8)','--nav-border':'rgba(255,255,255,0.15)','--nav-surface':'rgba(0,0,0,0.12)','--nav-surface2':'rgba(0,0,0,0.18)' }, fonts:{ '--font-h':"'Inter', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'10px' },
       voice:{ provider:'elevenlabs', voice:'dwight', speed:1.0, model:'eleven_v3', label:'Dwight', spare:'Easton',
         // Dwight K. Schrute — declarative, emphatic, ASSISTANT TO the regional
         // manager. Resolves to ELEVENLABS_DWIGHT_VOICE_ID server-side. Low
@@ -178,8 +175,6 @@ const Theme = (() => {
         settings:{ stability:0.65, similarity_boost:0.9, style:0.15, use_speaker_boost:true },
         intro:'Identify yourself.' } },
   ];
-
-  BUILTIN = THEMES.filter(t => t.builtin).map(t => t.id);
 
   let _hadFonts = false;  // whether the theme now on has fonts of its own
   let _put = [];  // the variables the theme now on set, for the next to clear
@@ -200,6 +195,7 @@ const Theme = (() => {
     document.querySelectorAll('.app-float-mark, .mobile-bar-nice-logo').forEach(svg => { svg.innerHTML = CustomThemes.logoArt(logo); });
   }
 
+  let _unkept = ''; // the one that is on, picked with no room on the device to keep it
   let _worn = null; // the theme the page wears for now, over the one that is on (wear)
   let _look = '';   // whose styles it wears
 
@@ -245,12 +241,13 @@ const Theme = (() => {
     if (typeof Font !== 'undefined' && (fonts || _hadFonts || Font.current() !== 'auto')) Font.set(Font.current());
     _hadFonts = fonts;
 
+    const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
+    // What the browser draws itself (the clock in a time field, the lists it
+    // opens, its scroll bars) is dark on a dark page and light on a light one.
+    root.style.colorScheme = typeof NativeApp !== 'undefined' && NativeApp._isDark(bg) ? 'dark' : 'light';
     // Update theme-color meta for PWA
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) {
-      const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
-      meta.setAttribute('content', bg || '#ffffff');
-    }
+    if (meta) meta.setAttribute('content', bg || '#ffffff');
   }
 
   /** Has the page look like another theme (the one in the Theme Editor),
@@ -270,11 +267,23 @@ const Theme = (() => {
   /** The theme the page looks like now. */
   function shown() { return _worn || getTheme(current()) || getTheme(DEFAULT); }
 
+  // From light to dark in one look only the colors change, so the page is
+  // left alone, with what is typed on it and where it is scrolled to. Not
+  // where the look is drawn on it: the reactor, the cards on Themes, and
+  // the Theme Editor, which puts its own theme on again.
+  function _onlyLight(name) {
+    const pair = pairOf(name), was = current();
+    return !!pair && was !== name && (was === pair.light || was === pair.dark)
+      && !_worn && !document.querySelector('#app-view :is(canvas, .theme-card)');
+  }
+
   function set(name) {
     const t = getTheme(name);
     if (!t) return;
+    const stays = _onlyLight(name);
     _worn = null;
-    localStorage.setItem(_K_THEME, name);
+    // With no room left on the device it is on until the page is closed.
+    try { localStorage.setItem(_K_THEME, name); _unkept = ''; } catch { _unkept = name; }
     _dress(t);
 
     // Theme-specific personality (body copy / toasts / placeholders)
@@ -293,7 +302,7 @@ const Theme = (() => {
     // Re-render the current view so any theme-specific DOM (Schematic's arc
     // reactor, JARVIS HUD rings, etc.) gets rebuilt against the new theme
     // instead of carrying stale markup from the previous one.
-    if (typeof Router !== 'undefined' && Router.refresh) Router.refresh();
+    if (!stays && typeof Router !== 'undefined' && Router.refresh) Router.refresh();
   }
 
   // Theme personality layer. Each theme entry can declare:
@@ -486,7 +495,7 @@ const Theme = (() => {
     if (back !== null) localStorage.removeItem(_K_TRIAL);
     const saved = [back, localStorage.getItem(_K_THEME)].find(id => id && getTheme(id)) || DEFAULT;
     const moved = localStorage.getItem(_K_DARK) === '1';
-    localStorage.setItem(_K_DARK, '1');
+    try { localStorage.setItem(_K_DARK, '1'); } catch { /* no room: said again next time */ }
     return saved === 'nice' && !moved && localStorage.getItem(_K_AUTO) === null ? DEFAULT : saved;
   }
 
@@ -498,11 +507,15 @@ const Theme = (() => {
         if (want !== current()) set(want);
       });
     }
+    // In a window nobody is using, what moves in a theme stands still (the
+    // rules with is-behind). One with the keyboard in a frame of ours is used.
+    const away = () => document.documentElement.classList.toggle('is-behind', !document.hasFocus());
+    for (const e of ['blur', 'focus']) window.addEventListener(e, away);
     // Populate any `data-term` elements that rendered before set() ran.
     if (typeof Terminology !== 'undefined' && Terminology.applyDOM) Terminology.applyDOM();
   }
 
-  function current() { return localStorage.getItem(_K_THEME) || DEFAULT; }
+  function current() { return _unkept || localStorage.getItem(_K_THEME) || DEFAULT; }
 
   /**
    * Apply the active theme's personality label map to a string. Used by
@@ -528,7 +541,45 @@ const Theme = (() => {
     return out;
   }
 
-  return { set, init, pairOf, followsSystem, setFollowSystem, mode, setMode, wear, shown, list, getTheme, current, rewrite, THEMES, BUILTIN };
+  return { set, init, pairOf, followsSystem, setFollowSystem, mode, setMode, wear, shown, list, getTheme, current, rewrite, THEMES };
+})();
+
+/* ─────────────────────────────────────────────────────────────────
+   MODULE: Backdrop — runs the canvases that move behind a theme
+───────────────────────────────────────────────────────────────── */
+const Backdrop = (() => {
+  const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)');
+
+  /** A canvas to switch on and off: `size` fits it to the window, `step`
+      draws it, every `ms`. Where the system asks for less motion it is a
+      still picture, `still` steps in. */
+  function of(canvas, { ms, size, step, still = 1 }) {
+    let on = false, raf = 0, last = 0;
+    function tick(now) {
+      raf = requestAnimationFrame(tick);
+      if (now - last < ms) return;
+      last = now;
+      step();
+    }
+    function go() {
+      cancelAnimationFrame(raf);
+      if (!on) return;
+      if (calm && calm.matches) for (let i = 0; i < still; i++) step();
+      else tick(0);
+    }
+    function toggle(v) {
+      on = v;
+      canvas.style.display = on ? 'block' : 'none';
+      if (on) size();
+      else canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+      go();
+    }
+    window.addEventListener('resize', () => { if (on) { size(); go(); } });
+    if (calm && calm.addEventListener) calm.addEventListener('change', go);
+    return { toggle };
+  }
+
+  return { of };
 })();
 
 /* ─────────────────────────────────────────────────────────────────
@@ -539,7 +590,6 @@ const MatrixRain = (() => {
   if (!canvas) return { toggle: () => {} };
 
   const ctx = canvas.getContext('2d');
-  let _on = false, _raf = null;
   const chars = 'アカサタナハマヤラワ0123456789ABCDEF';
   let cols, drops;
 
@@ -550,14 +600,7 @@ const MatrixRain = (() => {
     drops = Array(cols).fill(1);
   }
 
-  let _lastDraw = 0;
-  const _drawInterval = 80; // ms between frames (higher = slower rain)
-
-  function _draw(time) {
-    _raf = requestAnimationFrame(_draw);
-    if (time - _lastDraw < _drawInterval) return;
-    _lastDraw = time;
-
+  function _draw() {
     ctx.fillStyle = 'rgba(0,0,0,0.05)';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = '#00ff41';
@@ -570,18 +613,8 @@ const MatrixRain = (() => {
     }
   }
 
-  function toggle(on) {
-    _on = on;
-    canvas.style.display = on ? 'block' : 'none';
-    if (on) { _resize(); _draw(0); }
-    else {
-      if (_raf) { cancelAnimationFrame(_raf); _raf = null; }
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-    }
-  }
-
-  window.addEventListener('resize', () => { if (_on) _resize(); });
-  return { toggle };
+  // 80 ms: higher is slower rain. Sixty steps fill the screen.
+  return Backdrop.of(canvas, { ms: 80, size: _resize, step: _draw, still: 60 });
 })();
 
 /* ─────────────────────────────────────────────────────────────────
@@ -592,8 +625,6 @@ const GundamField = (() => {
   if (!canvas) return { toggle: () => {} };
 
   const ctx = canvas.getContext('2d');
-  let _on = false, _raf = null;
-
   const PARTICLE_COUNT = 60;
   let particles = [];
 
@@ -622,14 +653,7 @@ const GundamField = (() => {
     _init();
   }
 
-  let _lastDraw = 0;
-  const _interval = 50;
-
-  function _draw(time) {
-    _raf = requestAnimationFrame(_draw);
-    if (time - _lastDraw < _interval) return;
-    _lastDraw = time;
-
+  function _draw() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     for (let i = 0; i < particles.length; i++) {
@@ -660,18 +684,7 @@ const GundamField = (() => {
     ctx.globalAlpha = 1;
   }
 
-  function toggle(on) {
-    _on = on;
-    canvas.style.display = on ? 'block' : 'none';
-    if (on) { _resize(); _draw(0); }
-    else {
-      if (_raf) { cancelAnimationFrame(_raf); _raf = null; }
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-    }
-  }
-
-  window.addEventListener('resize', () => { if (_on) _resize(); });
-  return { toggle };
+  return Backdrop.of(canvas, { ms: 50, size: _resize, step: _draw });
 })();
 
 /* ─────────────────────────────────────────────────────────────────
@@ -682,8 +695,6 @@ const StarField16 = (() => {
   if (!canvas) return { toggle: () => {} };
 
   const ctx = canvas.getContext('2d');
-  let _on = false, _raf = null;
-
   const STAR_COUNT = 120;
   const LAYERS = [
     { speed: 0.3, size: 1, color: '#4a4060', count: 50 },   // far — dim purple
@@ -716,8 +727,6 @@ const StarField16 = (() => {
     _init();
   }
 
-  let _lastDraw = 0;
-  const _interval = 50; // ~20fps for retro feel
   let _sky = null, _scan = null;
   function _tile(w, h, paint) {
     const t = document.createElement('canvas'); t.width = w; t.height = h;
@@ -725,11 +734,7 @@ const StarField16 = (() => {
     return ctx.createPattern(t, 'repeat');
   }
 
-  function _draw(time) {
-    _raf = requestAnimationFrame(_draw);
-    if (time - _lastDraw < _interval) return;
-    _lastDraw = time;
-
+  function _draw() {
     // The sky with its subtle pixel grid, one tile repeated.
     if (!_sky) {
       _sky = _tile(4, 4, (g) => { g.fillStyle = '#1a1a2e'; g.fillRect(0, 0, 4, 4); g.fillStyle = 'rgba(255,255,255,0.012)'; g.fillRect(0, 0, 1, 1); });
@@ -760,18 +765,8 @@ const StarField16 = (() => {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
 
-  function toggle(on) {
-    _on = on;
-    canvas.style.display = on ? 'block' : 'none';
-    if (on) { _resize(); _draw(0); }
-    else {
-      if (_raf) { cancelAnimationFrame(_raf); _raf = null; }
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-    }
-  }
-
-  window.addEventListener('resize', () => { if (_on) _resize(); });
-  return { toggle };
+  // About 20 frames a second, for a retro feel.
+  return Backdrop.of(canvas, { ms: 50, size: _resize, step: _draw });
 })();
 
 /* ─────────────────────────────────────────────────────────────────
@@ -852,7 +847,7 @@ const NICE = (() => {
       const phone = _isMobile();
       if (!e.target.closest('.side-link, .side-voice, .side-popover-item, .side-menu-id, .side-group-add[data-new="chat"]' + (phone ? ', [data-home-link]' : ''))) return;
       sidebar.classList.remove('open');
-      if (!phone) localStorage.setItem(Utils.KEYS.sidebarCollapsed, '1');
+      if (!phone) { try { localStorage.setItem(Utils.KEYS.sidebarCollapsed, '1'); } catch {} }
     });
   }
 
@@ -881,7 +876,7 @@ const NICE = (() => {
         sidebar.classList.toggle('open', open);
         if (!_isMobile()) {
           if (open) localStorage.removeItem(Utils.KEYS.sidebarCollapsed);
-          else localStorage.setItem(Utils.KEYS.sidebarCollapsed, '1');
+          else { try { localStorage.setItem(Utils.KEYS.sidebarCollapsed, '1'); } catch {} }
         }
       });
       new MutationObserver(syncToggle).observe(sidebar, { attributes: true, attributeFilter: ['class'] });
@@ -895,14 +890,23 @@ const NICE = (() => {
         e.stopPropagation();
         sidebar.classList.add('open');
         localStorage.removeItem(Utils.KEYS.sidebarCollapsed);
-        // The mark hides as the sidebar opens: focus goes to its toggle.
-        toggle?.focus({ preventScroll: true });
+        // The mark hides as the sidebar opens: focus goes to its toggle. With
+        // less motion asked for, that can't be seen for a few frames (more on
+        // a busy computer), nor take it. Not once the user has moved on.
+        const go = (frames) => {
+          toggle?.focus({ preventScroll: true });
+          const on = document.activeElement;
+          if (frames && (on === document.body || on === floatBtn)) requestAnimationFrame(() => go(frames - 1));
+        };
+        go(60);
       });
       let wasOpen = sidebar.classList.contains('open');
       new MutationObserver(() => {
         const open = sidebar.classList.contains('open');
         floatBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-        if (!open && wasOpen && !_isMobile() && sidebar.contains(document.activeElement)) floatBtn.focus();
+        const on = document.activeElement;
+        // Closed for a page that was picked, that page has the keyboard next.
+        if (!open && wasOpen && !_isMobile() && sidebar.contains(on)) { if (on === toggle) floatBtn.focus(); else Router.focusPage(); }
         wasOpen = open;
       }).observe(sidebar, { attributes: true, attributeFilter: ['class'] });
     }
@@ -1031,6 +1035,7 @@ const NICE = (() => {
         // or a name being typed (a rename).
         if (document.querySelector('#side-popover.open') || e.target.closest('input, textarea, [contenteditable="true"], [aria-modal="true"]')) return;
         const inside = sidebar.contains(document.activeElement);
+        e.preventDefault();
         sidebar.classList.remove('open');
         if (!inside) mobileToggle.focus();
       });
@@ -1045,10 +1050,12 @@ const NICE = (() => {
     // The phone drawer closes on an outside tap; the docked sidebar stays.
     document.addEventListener('click', (e) => {
       if (!_isMobile() || !sidebar.classList.contains('open')) return;
+      // New project opened it, with this same tap, to be named in it.
+      if (_renaming) return;
       // Asked of the tap's path, not of where its target is now: a tap that
       // redraws the list (+, or folding a group) has taken its button away.
       if (e.composedPath().includes(sidebar)) return;
-      if (e.target.closest('#mobile-sidebar-toggle, #side-ship-menu, .preview-panel, .nice-monitor')) return;
+      if (e.target.closest('#mobile-sidebar-toggle, #side-ship-menu, .confirm-overlay, .preview-panel, .nice-monitor')) return;
       sidebar.classList.remove('open');
     });
     _initCloseOnPick(sidebar);
@@ -1057,14 +1064,6 @@ const NICE = (() => {
 
     // Swipe gesture to open/close sidebar on mobile
     _initSwipeGesture(sidebar, overlay);
-
-    // Close button inside sidebar drawer
-    const closeBtn = document.getElementById('sidebar-close');
-    if (closeBtn) {
-      closeBtn.addEventListener('click', () => {
-        sidebar.classList.remove('open');
-      });
-    }
 
     // Account menu: the button in the sidebar footer opens it.
     const moreBtn = document.getElementById('side-more-btn');
@@ -1098,12 +1097,14 @@ const NICE = (() => {
         else if (e.key === 'ArrowUp') { e.preventDefault(); focusRow(at - 1); }
         else if (e.key === 'Home') { e.preventDefault(); focusRow(0); }
         else if (e.key === 'End') { e.preventDefault(); focusRow(-1); }
+        // Tab goes on from its button, as from any menu.
+        else if (e.key === 'Tab') { setMenu(false); moreBtn.focus(); }
       });
       document.addEventListener('click', (e) => {
         if (popover.classList.contains('open') && !popover.contains(e.target) && !moreBtn.contains(e.target)) setMenu(false);
       });
       document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && popover.classList.contains('open')) { setMenu(false); moreBtn.focus(); }
+        if (e.key === 'Escape' && popover.classList.contains('open')) { e.preventDefault(); setMenu(false); moreBtn.focus(); }
       });
       _initMenuModes(popover);
       // Any row closes the menu.
@@ -1264,8 +1265,7 @@ const NICE = (() => {
     const projects = ChatStore.projects();
     const loose = ChatStore.chats(null);
     _chatListShown = _chatListKey();
-    const refocus = _menuFocus('project') || _menuFocus('chat');
-    const onConductor = !!_menuFocus('conductor');
+    const refocus = _listPlace(el);
     _closeShipMenu();
     el.innerHTML = `${_conductorLinkHTML()}
       <section class="side-group${_folded('projects') ? '' : ' is-open'}" aria-labelledby="side-group-projects">
@@ -1282,8 +1282,7 @@ const NICE = (() => {
         ${loose.length ? '' : `<p class="side-empty">No ${Utils.esc(Terminology.named('chat', true).toLowerCase())} yet</p>`}
         </div>
       </section>${_archivedHTML()}`;
-    if (refocus) el.querySelector(`.side-ship-more[data-project="${CSS.escape(refocus)}"], .side-ship-more[data-chat="${CSS.escape(refocus)}"]`)?.focus();
-    if (onConductor) el.querySelector('.side-ship-more[data-conductor]')?.focus();
+    refocus();
     el.querySelectorAll('.side-group-toggle').forEach(t => t.addEventListener('click', () => {
       const id = t.dataset.group;
       _setFolded(id, !_folded(id));
@@ -1300,11 +1299,11 @@ const NICE = (() => {
     const item = conductor ? {} : kind === 'project' ? ChatStore.project(id) : ChatStore.chat(id);
     if (!row || !item) { _renaming = null; return; }
     _renaming = { kind, id };
-    // On a phone the closed menu is off screen and out of reach (New
-    // project on the chat page starts a naming there). Open it for the
-    // naming and close it after, so the name is typed where it can be seen.
+    // In a closed sidebar the box is out of sight and can't take the cursor
+    // (New project on the chat page starts a naming there). It opens for the
+    // naming and closes after it.
     const side = document.getElementById('app-sidebar');
-    const opened = !!side && _isMobile() && !side.classList.contains('open');
+    const opened = !!side && !side.classList.contains('open');
     if (opened) side.classList.add('open');
     row.classList.add('is-renaming');
     const input = document.createElement('input');
@@ -1331,18 +1330,25 @@ const NICE = (() => {
       if (opened) side.classList.remove('open');
     };
     input.addEventListener('keydown', (e) => {
+      if (Utils.composing(e)) return;
       if (e.key === 'Enter') { e.preventDefault(); finish(true); }
       else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
     });
     input.addEventListener('blur', () => finish(true));
     input.focus();
     input.select();
+    // A box nobody can type in would hold the list as it is for good.
+    if (document.activeElement !== input) finish(false);
   }
 
   async function _chatAction(kind, act, id) {
     if (kind === 'conductor') {
       if (act === 'rename') _startRename('conductor', id);
       else if (act === 'reset' && typeof Conductor !== 'undefined') Conductor.rename('');
+      else if (act === 'delete') {
+        const own = ChatStore.conductorChat(false);
+        if (own && await Confirm.ask({ title: `Delete the conversation with ${Conductor.name()}?`, message: "Your chats and its notes about you stay. This can't be undone.", confirm: 'Delete', danger: true })) ChatStore.deleteChat(own.id);
+      }
       return;
     }
     if (kind === 'project') {
@@ -1387,10 +1393,10 @@ const NICE = (() => {
     const esc = Utils.esc;
     // Folder names and paths come from disk, where a name may hold quotes.
     const attr = Utils.escAttr;
-    const refocus = _menuFocus('folder');
+    const refocus = _listPlace(el);
     _closeShipMenu();
     el.innerHTML = `
-      ${folders.map(f => `<div class="side-ship-row">
+      ${folders.map(f => `<div class="side-ship-row" data-row="folder:${attr(f.id)}">
           <a href="#/code?folder=${encodeURIComponent(f.id)}" class="side-link side-folder" data-folder="${attr(f.id)}" title="${attr(f.root)}">
             <b class="side-ship-mark" aria-hidden="true">${esc(Utils.initials(f.name))}</b>
             <span>${esc(f.name)}</span>
@@ -1402,10 +1408,10 @@ const NICE = (() => {
       ${host ? `<a href="#/code?open=folder" class="side-link side-ship-new side-folder-open" title="Open folder">
         <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><use href="#icon-plus"/></svg>
         <span>Open folder</span>
-      </a>` : ''}`;
+      </a>` : '<p class="side-empty">Your folders show here in the desktop app</p>'}`;
     _currentFolder = (folders.find(f => f.current) || {}).id || null;
     _highlightSidebarFolder();
-    if (refocus) el.querySelector(`.side-ship-more[data-folder="${CSS.escape(refocus)}"]`)?.focus();
+    refocus();
   }
 
   // Router clears links that carry a query on every route change, so the
@@ -1425,9 +1431,24 @@ const NICE = (() => {
   let _shipMenu = null;
   let _shipMenuBtn = null;
 
-  // The id of the row whose menu holds focus, when it is of this kind, so a
-  // redraw can put focus back on that row's new button.
-  const _menuFocus = (kind) => (_shipMenu && _shipMenu.dataset.kind === kind && _shipMenu.contains(document.activeElement)) ? _shipMenu.dataset.id : null;
+  // Where the keyboard is in the list, in the menu of a row or on the row, as
+  // a call that puts it back once the list is drawn again: on the same row,
+  // on the one that took its place, or on the heading when none is left.
+  function _listPlace(el) {
+    const on = _shipMenuBtn && _shipMenu.contains(document.activeElement) ? _shipMenuBtn : document.activeElement;
+    if (!on || !el.contains(on)) return () => {};
+    const rowsIn = (box) => [...box.querySelectorAll('.side-ship-row')];
+    const row = on.closest('.side-ship-row'), group = on.closest('.side-group'), id = group && group.getAttribute('aria-labelledby');
+    const nth = row ? rowsIn(group || el).indexOf(row) : -1;
+    const what = ['side-folder-open', 'side-link', 'side-voice', 'side-group-toggle', 'side-group-add'].find(c => on.classList.contains(c)) || 'side-ship-more';
+    return () => {
+      const box = id ? el.querySelector(`.side-group[aria-labelledby="${id}"]`) : el;
+      const rows = box ? rowsIn(box) : [];
+      const at = row ? rows.find(r => r.dataset.row === row.dataset.row) || rows[nth] || rows.at(-1) : box;
+      const heads = (box || el).querySelectorAll('.side-group-toggle, .side-folder-open');
+      ((at && at.querySelector('.' + what)) || heads[heads.length - 1])?.focus({ preventScroll: true });
+    };
+  }
 
   function _shipMenuEl() {
     if (_shipMenu) return _shipMenu;
@@ -1439,8 +1460,11 @@ const NICE = (() => {
     _shipMenu.addEventListener('click', (e) => {
       const item = e.target.closest('[data-act]');
       if (!item) return;
-      const { id, kind } = _shipMenu.dataset;
+      const { id, kind } = _shipMenu.dataset, btn = _shipMenuBtn;
+      // Back on the row first: a question goes back there when the answer is
+      // no, and the list knows whose place to keep when it is yes.
       _closeShipMenu();
+      btn?.focus();
       if (kind === 'folder') _folderAction(item.dataset.act, id);
       else _chatAction(kind, item.dataset.act, id);
     });
@@ -1479,11 +1503,13 @@ const NICE = (() => {
           + item('rename', 'edit', 'Rename') + item('archive', 'archive', 'Archive') + divider + item('delete', 'x', 'Delete');
     } else if (btn.dataset.conductor && typeof Conductor !== 'undefined') {
       const usual = Conductor.themeName() || Conductor.DEFAULT;
+      const own = ChatStore.conductorChat(false);
       menu.dataset.kind = 'conductor';
       menu.dataset.id = btn.dataset.conductor;
       menu.setAttribute('aria-label', `${Conductor.name()} options`);
       menu.innerHTML = item('rename', 'edit', 'Rename')
-        + (Conductor.customName() ? item('reset', 'x', `Go back to ${usual}`) : '');
+        + (Conductor.customName() ? item('reset', 'x', `Go back to ${usual}`) : '')
+        + (own && ChatStore.messages(own.id).length ? divider + item('delete', 'x', 'Delete conversation') : '');
     } else if (btn.dataset.folder) {
       const id = btn.dataset.folder;
       const name = btn.closest('.side-ship-row')?.querySelector('.side-folder span')?.textContent || 'Folder';
@@ -1563,6 +1589,7 @@ const NICE = (() => {
         const d = e.detail || {};
         if (_sidebarMode !== 'nice' || !d.id) return;
         _renaming = { kind: d.kind, id: d.id };
+        if (d.kind === 'project') _setFolded('projects', false);
         _renderSidebarChats();
       });
     }
@@ -1659,7 +1686,7 @@ const NICE = (() => {
     // Photo if there is one, else the first letter of the name, else the outline icon.
     const avatar = document.getElementById('hdr-user');
     if (avatar) {
-      const url = user ? (meta.avatar_url || localStorage.getItem(Utils.KEYS.avatarUrl) || '') : '';
+      const url = user ? (meta.avatar_url || localStorage.getItem(Utils.KEYS.avatarUrl(user.id)) || '') : '';
       const letter = () => {
         if (name) avatar.textContent = (Array.from(name)[0] || '').toUpperCase();
         else avatar.innerHTML = '<svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-profile"/></svg>';
@@ -1695,14 +1722,7 @@ const NICE = (() => {
     // The skip link. Followed as a link, its "#app-view" would be read by
     // the router as a page that does not exist; move focus to the page.
     const skip = document.querySelector('.skip-to-content');
-    const view = document.getElementById('app-view');
-    if (skip && view) {
-      skip.addEventListener('click', (e) => {
-        e.preventDefault();
-        if (!view.hasAttribute('tabindex')) view.setAttribute('tabindex', '-1');
-        view.focus();
-      });
-    }
+    if (skip) skip.addEventListener('click', (e) => { e.preventDefault(); Router.focusPage(); });
   }
 
   /**
@@ -1861,7 +1881,7 @@ const NICE = (() => {
         if (typeof AuthModal !== 'undefined') AuthModal.open('Your session expired. Please sign in again.', { show: true });
       }
       if (typeof AuditLog !== 'undefined') {
-        AuditLog.log('auth', { description: user ? 'Signed in as ' + (user.email || 'user') : 'Signed out' });
+        AuditLog.log('auth', { description: user ? 'Signed in' : 'Signed out' });
       }
     });
 
@@ -1945,7 +1965,7 @@ const NICE = (() => {
   // the token balance. The service worker also drops the API answers it
   // kept for reading offline (sw.js files them under the account).
   function _teardownAccount() {
-    if (typeof Notify !== 'undefined' && Notify.teardownRealtime) Notify.teardownRealtime();
+    if (typeof Notify !== 'undefined' && Notify.forget) Notify.forget();
     if (_tokenBalanceSub) {
       try { SB.client.removeChannel(_tokenBalanceSub); } catch { /* already gone */ }
       _tokenBalanceSub = null;
@@ -2060,8 +2080,10 @@ const NICE = (() => {
     Router.on('/project/:id', NiceChatView);         // A NICE project: its chats, start one in it
     Router.on('/chat/:id', NiceChatView);            // One NICE chat
     Router.on('/nice', NiceChatView);                // The conductor: NICE, or the name it was given
-    if (typeof SharedChatView !== 'undefined') Router.on('/shared/:data', SharedChatView); // A chat shared by link (ChatShare)
-    if (typeof VoiceView !== 'undefined') Router.on('/voice', VoiceView); // A spoken conversation with it
+    // These two bring what stands in for the page's header.
+    const whole = (view) => Object.assign(view, { ownHead: true });
+    Router.on('/shared/:data', whole(lazy('SharedChatView', 'Shared chat', () => typeof SharedChatView !== 'undefined' ? SharedChatView : null))); // A chat shared by link (ChatShare)
+    Router.on('/voice', whole(lazy('VoiceView', 'Voice', () => typeof VoiceView !== 'undefined' ? VoiceView : null))); // A spoken conversation with it
     // Code: one agent on a folder (desktop app). In the iPhone and iPad
     // app, Code is the remote for Code on the user's computer.
     const appRemote = typeof RemoteView !== 'undefined' && typeof NativeApp !== 'undefined' && NativeApp.isApp();
@@ -2138,7 +2160,7 @@ const NICE = (() => {
   const _QUIET_UPDATE_MS = 20000;
   const _pageOpenedAt = Date.now();
   let _userActed = false;
-  ['pointerdown', 'keydown'].forEach(t => window.addEventListener(t, () => { _userActed = true; }, { once: true, capture: true }));
+  ['pointerdown', 'keydown', 'drop', 'paste', 'input'].forEach(t => window.addEventListener(t, () => { _userActed = true; }, { once: true, capture: true }));
 
   function _quietUpdate(worker) {
     return new Promise(resolve => {
@@ -2182,7 +2204,7 @@ const NICE = (() => {
 
   /* The desktop app's banner for a newer release (lib/desktop-update.js). */
   function _watchDesktopRelease() {
-    DesktopUpdate.watch(window.NiceDesktop, { stack: _bannerStack, remove: _removeBanner, resized: _updateBannerHeight });
+    DesktopUpdate.watch(window.NiceDesktop, _banners);
   }
 
   /* Activate the update that is waiting now, not the one the banner was put
@@ -2217,14 +2239,7 @@ const NICE = (() => {
     });
 
     navigator.serviceWorker.register('./sw.js')
-      .then(async (reg) => {
-        // Register periodic sync (12h interval)
-        if ('periodicSync' in reg) {
-          try {
-            await reg.periodicSync.register('nice-sync', { minInterval: 12 * 60 * 60 * 1000 });
-          } catch (e) { /* periodic sync not supported or permission denied */ }
-        }
-
+      .then((reg) => {
         // An update may already be waiting from a previous visit.
         if (reg.waiting && navigator.serviceWorker.controller) _promptSWUpdate(reg.waiting);
 
@@ -2244,11 +2259,13 @@ const NICE = (() => {
           });
         });
 
-        // Listen for SW messages
-        navigator.serviceWorker.addEventListener('message', (e) => {
-          if (e.data?.type === 'SYNC_READY' && typeof Notify !== 'undefined') {
-            Notify.send({ title: 'Back Online', message: 'Connection restored. Data synced.', type: 'system' });
-          }
+        // The browser looks for a new version only when a page loads: a
+        // window left open for days looks when the person comes back to it.
+        let looked = Date.now();
+        document.addEventListener('visibilitychange', () => {
+          if (document.hidden || Date.now() - looked < 60 * 60 * 1000) return;
+          looked = Date.now();
+          reg.update().catch(() => { /* offline: next time */ });
         });
       })
       .catch(err => {
@@ -2270,74 +2287,6 @@ const NICE = (() => {
         if (changed) localStorage.setItem(Utils.KEYS.enabledModels, JSON.stringify(map));
       }
     } catch (_) { /* malformed JSON: leave it, boot proceeds on defaults */ }
-  }
-
-  /* ── Realtime Presence ── */
-  let _presenceChannel = null;
-
-  function _initPresence() {
-    const user = State.get('user');
-    if (!user?.id || typeof SB === 'undefined' || !SB.client) return;
-
-    try {
-      const displayName = user.user_metadata?.display_name || user.email?.split('@')[0] || Terminology.label('guest');
-      _presenceChannel = SB.client.channel('nice-presence', {
-        config: { presence: { key: user.id } },
-      });
-
-      _presenceChannel
-        .on('presence', { event: 'sync' }, () => {
-          const state = _presenceChannel.presenceState();
-          const users = Object.values(state).flat();
-          State.set('onlineUsers', users);
-          _updatePresenceUI(users);
-        })
-        .subscribe(async (status) => {
-          if (status === 'SUBSCRIBED') {
-            await _presenceChannel.track({
-              user_id: user.id,
-              display_name: displayName,
-              current_view: Router.path(),
-              online_at: new Date().toISOString(),
-            });
-          }
-        });
-
-      // Update presence on route change
-      window.addEventListener('hashchange', () => {
-        if (_presenceChannel) {
-          _presenceChannel.track({
-            user_id: user.id,
-            display_name: displayName,
-            current_view: Router.path(),
-            online_at: new Date().toISOString(),
-          }).catch(() => {});
-        }
-      });
-    } catch (e) {
-      console.warn('[NICE] Presence init failed:', e);
-    }
-  }
-
-  function _updatePresenceUI(users) {
-    const el = document.getElementById('sidebar-presence');
-    if (!el) return;
-    const currentUser = State.get('user');
-    const others = users.filter(u => u.user_id !== currentUser?.id);
-    const count = users.length;
-
-    const avatarHTML = others.slice(0, 5).map(u => {
-      const initials = (u.display_name || 'U').slice(0, 2).toUpperCase();
-      const viewLabel = (u.current_view || '/').replace(/^\//, '') || 'Home';
-      return `<span class="presence-avatar" title="${Utils.escAttr((u.display_name || 'User') + ' viewing ' + viewLabel)}" style="display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--bg);font-size:.6rem;font-weight:700;cursor:default">${Utils.esc(initials)}</span>`;
-    }).join('');
-
-    el.innerHTML = `
-      <div class="presence-indicator">
-        <span class="presence-dot"></span>
-        <span class="presence-count">${count} online</span>
-        ${others.length ? `<div class="presence-avatars" style="display:flex;gap:2px;margin-left:6px">${avatarHTML}${others.length > 5 ? `<span class="presence-avatar presence-more" style="display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--border);color:var(--text-muted);font-size:.55rem;font-weight:600">+${others.length - 5}</span>` : ''}</div>` : ''}
-      </div>`;
   }
 
   /* ── Idle session timeout (lib/idle-timeout.js counts use across tabs) ── */
@@ -2365,25 +2314,22 @@ const NICE = (() => {
     if (document.getElementById('idle-warning-modal')) return;
     const overlay = document.createElement('div');
     overlay.id = 'idle-warning-modal';
-    overlay.className = 'modal-overlay open';
-    overlay.setAttribute('role', 'dialog');
+    overlay.className = 'modal-overlay';
     overlay.innerHTML = `
-      <div class="modal-box" style="max-width:400px;text-align:center;">
-        <div class="modal-hdr"><h3 class="modal-title">Session Expiring</h3></div>
+      <div class="modal-box" role="alertdialog" aria-modal="true" aria-labelledby="idle-title" aria-describedby="idle-text" style="max-width:400px;text-align:center;">
+        <div class="modal-hdr"><h3 class="modal-title" id="idle-title">Session Expiring</h3></div>
         <div class="modal-body">
-          <p style="margin-bottom:16px;">Your session will expire in 5 minutes due to inactivity.</p>
+          <p id="idle-text" style="margin-bottom:16px;">Your session will expire in 5 minutes due to inactivity.</p>
           <button class="btn btn-primary btn-sm" id="idle-dismiss-btn">I'm still here</button>
         </div>
       </div>`;
-    document.body.appendChild(overlay);
-    document.getElementById('idle-dismiss-btn')?.addEventListener('click', () => {
-      _dismissIdleWarning();
-    });
+    Utils.toFront(overlay);
+    Utils.openWindow(overlay, { first: '#idle-dismiss-btn', everyPage: true, onShut: () => overlay.remove() });
+    document.getElementById('idle-dismiss-btn')?.addEventListener('click', _dismissIdleWarning);
   }
 
   function _dismissIdleWarning() {
-    const modal = document.getElementById('idle-warning-modal');
-    if (modal) modal.remove();
+    Utils.shutWindow(document.getElementById('idle-warning-modal'));
   }
 
   /* ── Global error handlers ── */
@@ -2412,7 +2358,7 @@ const NICE = (() => {
           line: e.line || null,
           col: e.col || null,
           stack: (e.stack || '').slice(0, 2000),
-          url: location.href.slice(0, 200),
+          url: location.origin + location.pathname + '#' + Utils.loggedPath(),
           user_agent: navigator.userAgent.slice(0, 200),
         });
       } catch { /* don't recurse on error logging failures */ }
@@ -2420,6 +2366,14 @@ const NICE = (() => {
   }
 
   function _initErrorHandlers() {
+    // One break often brings more: a line a minute is enough. The error's
+    // own words go to the log, where they help someone.
+    let saidAt = 0;
+    const say = () => {
+      if (typeof Notify === 'undefined' || Date.now() - saidAt < 60000) return;
+      saidAt = Date.now();
+      Notify.send({ title: 'Something went wrong', message: "If it doesn't come right, reload La Forge.", type: 'system' });
+    };
     window.onerror = function(msg, src, line, col, err) {
       const message = err?.message || (typeof msg === 'string' ? msg : 'Unknown error');
       // Benign browser noise, not an application error: every load fired it
@@ -2432,9 +2386,7 @@ const NICE = (() => {
       _logErrorToDb({ message, source: src, line, col, stack: err?.stack });
       // Suppress Supabase/network errors from notification spam
       if (/supabase|fetch|network|CORS|ERR_/i.test(message)) return false;
-      if (typeof Notify !== 'undefined') {
-        Notify.send({ title: 'System Error', message: message.slice(0, 80), type: 'system' });
-      }
+      say();
       return false;
     };
 
@@ -2446,9 +2398,7 @@ const NICE = (() => {
       _logErrorToDb({ message, stack: reason?.stack, source: 'unhandledrejection' });
       // Suppress Supabase/network errors from notification spam
       if (/supabase|fetch|network|CORS|ERR_|Failed to fetch|Load failed/i.test(message)) return;
-      if (typeof Notify !== 'undefined') {
-        Notify.send({ title: 'Async Error', message: message.slice(0, 80), type: 'system' });
-      }
+      say();
     });
   }
 
@@ -2474,82 +2424,6 @@ const NICE = (() => {
     return () => modal.removeEventListener('keydown', handler);
   }
 
-  /* ── Sidebar drag & drop reordering ── */
-  let _draggedNavLink = null;
-
-  function _applySidebarOrder() {
-    const saved = localStorage.getItem(Utils.KEYS.sidebarOrder);
-    if (!saved) return;
-    try {
-      const order = JSON.parse(saved);
-      const container = document.getElementById('nav-group-main-items');
-      if (!container) return;
-      const links = Array.from(container.querySelectorAll('.side-link'));
-      const map = {};
-      links.forEach(l => { map[l.dataset.view] = l; });
-      order.forEach(id => { if (map[id]) container.appendChild(map[id]); });
-    } catch(e) { /* ignore */ }
-  }
-
-  function _saveSidebarOrder() {
-    const container = document.getElementById('nav-group-main-items');
-    if (!container) return;
-    const order = Array.from(container.querySelectorAll('.side-link')).map(l => l.dataset.view);
-    localStorage.setItem(Utils.KEYS.sidebarOrder, JSON.stringify(order));
-  }
-
-  function _initSidebarDnD() {
-    const container = document.getElementById('nav-group-main-items');
-    if (!container || window.innerWidth <= 768) return;
-
-    _applySidebarOrder();
-
-    container.querySelectorAll('.side-link').forEach(link => {
-      link.setAttribute('draggable', 'true');
-
-      link.addEventListener('dragstart', (e) => {
-        _draggedNavLink = link;
-        link.classList.add('side-dragging');
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/plain', link.dataset.view);
-      });
-
-      link.addEventListener('dragend', () => {
-        link.classList.remove('side-dragging');
-        container.querySelectorAll('.side-link').forEach(l => l.classList.remove('side-drag-over'));
-        _draggedNavLink = null;
-      });
-
-      link.addEventListener('dragover', (e) => {
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'move';
-        if (_draggedNavLink && _draggedNavLink !== link) {
-          link.classList.add('side-drag-over');
-        }
-      });
-
-      link.addEventListener('dragleave', () => {
-        link.classList.remove('side-drag-over');
-      });
-
-      link.addEventListener('drop', (e) => {
-        e.preventDefault();
-        link.classList.remove('side-drag-over');
-        if (_draggedNavLink && _draggedNavLink !== link) {
-          const children = Array.from(container.querySelectorAll('.side-link'));
-          const dragIdx = children.indexOf(_draggedNavLink);
-          const dropIdx = children.indexOf(link);
-          if (dragIdx < dropIdx) {
-            container.insertBefore(_draggedNavLink, link.nextSibling);
-          } else {
-            container.insertBefore(_draggedNavLink, link);
-          }
-          _saveSidebarOrder();
-        }
-      });
-    });
-  }
-
   /* ── Sidebar keyboard navigation ── */
   function _initSidebarKeyboard() {
     const links = Array.from(document.querySelectorAll('.side-link'));
@@ -2572,70 +2446,10 @@ const NICE = (() => {
     keys.forEach(k => { if (params[k]) captured[k] = params[k]; });
     if (!Object.keys(captured).length) return;
 
-    // First-touch: never overwrite
-    if (!localStorage.getItem(Utils.KEYS.utmFirst)) {
-      localStorage.setItem(Utils.KEYS.utmFirst, JSON.stringify(captured));
-    }
-    // Last-touch: always overwrite
-    localStorage.setItem(Utils.KEYS.utmLast, JSON.stringify(captured));
-  }
-
-  /* ── Step 50: Pull-to-refresh ── */
-  function _initPullToRefresh() {
-    const main = document.querySelector('.app-main');
-    if (!main || !('ontouchstart' in window)) return;
-
-    let _startY = 0;
-    let _pulling = false;
-    let _indicator = null;
-
-    // Create indicator element
-    _indicator = document.createElement('div');
-    _indicator.className = 'pull-refresh-indicator';
-    _indicator.textContent = '↻';
-    main.style.position = 'relative';
-    main.appendChild(_indicator);
-
-    main.addEventListener('touchstart', (e) => {
-      if (main.scrollTop <= 0) {
-        _startY = e.touches[0].clientY;
-        _pulling = true;
-      }
-    }, { passive: true });
-
-    main.addEventListener('touchmove', (e) => {
-      if (!_pulling) return;
-      const deltaY = e.touches[0].clientY - _startY;
-      if (deltaY > 20 && main.scrollTop <= 0) {
-        _indicator.classList.add('visible');
-      }
-      if (deltaY > 60) {
-        _indicator.classList.add('refreshing');
-      }
-    }, { passive: true });
-
-    main.addEventListener('touchend', () => {
-      if (!_pulling) return;
-      _pulling = false;
-      if (_indicator.classList.contains('refreshing')) {
-        // Reload current view
-        const hash = location.hash || '#/';
-        if (typeof Router !== 'undefined') Router.navigate(hash);
-        _announce('Page refreshed');
-      }
-      setTimeout(() => {
-        _indicator.classList.remove('visible', 'refreshing');
-      }, 300);
-    }, { passive: true });
-  }
-
-  /* ── Step 56: Screen reader announcements ── */
-  function _announce(message) {
-    const el = document.getElementById('sr-announcer');
-    if (!el) return;
-    el.textContent = '';
-    // Force re-announcement by clearing first
-    requestAnimationFrame(() => { el.textContent = message; });
+    const keep = (key) => { try { localStorage.setItem(key, JSON.stringify(captured)); } catch { /* no room: the app starts all the same */ } };
+    // First-touch: never overwrite. Last-touch: always.
+    if (!localStorage.getItem(Utils.KEYS.utmFirst)) keep(Utils.KEYS.utmFirst);
+    keep(Utils.KEYS.utmLast);
   }
 
   /* ── Guest / Demo mode ── */
@@ -2669,6 +2483,7 @@ const NICE = (() => {
      above the app. Its height is measured and exposed as --app-banner-height
      on <html>; the sidebar, mobile bar, and app-main all offset from it, so a
      banner never covers the page. */
+  const _banners = { stack: () => _bannerStack(), remove: (id) => _removeBanner(id), resized: () => _updateBannerHeight() };
   function _updateBannerHeight() {
     const stack = document.getElementById('app-banners');
     if (!stack) return;
@@ -2821,27 +2636,43 @@ const NICE = (() => {
     sync();
   }
 
+  // A file let go where nothing takes it: the browser would open it, in
+  // place of the app or in a tab of its own. Nothing happens instead.
+  function _refuseDrops() {
+    for (const type of ['dragover', 'drop']) document.addEventListener(type, (e) => {
+      if (e.defaultPrevented || ![...(e.dataTransfer?.types || [])].includes('Files')) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'none';
+    });
+  }
+
   /* ── Init ── */
   function init() {
     _initErrorHandlers();
+    _refuseDrops();
     // The Mac desktop app draws its window buttons over the page's top-left
     // corner, and its header rows move the window (app.css).
     if (window.NiceDesktop && window.NiceDesktop.isDesktop && window.NiceDesktop.platform === 'darwin') {
       document.documentElement.classList.add('desktop-mac');
       _followWinZoom();
     }
-    // The phone and tablet app draws the page under the status bar. The
-    // banner stack, which the layout already sits below, takes the status
-    // bar's height (app.css), so it's there even with no banner showing.
-    if (typeof NativeApp !== 'undefined' && NativeApp.isApp()) {
-      document.documentElement.classList.add('native-app', 'native-' + NativeApp.platform());
-      // The status bar's icons read against the theme, not the phone's mode.
-      NativeApp.matchBars();
-      document.addEventListener('nice:theme-change', NativeApp.matchBars);
+    // The phone and tablet app draws the page under the status bar, and so
+    // does the website put on an iPhone's home screen. The banner stack,
+    // which the layout already sits below, takes the status bar's height
+    // (app.css), so it's there even with no banner showing.
+    const inApp = typeof NativeApp !== 'undefined' && NativeApp.isApp();
+    if (inApp || navigator.standalone) {
+      document.documentElement.classList.add('native-app', inApp ? 'native-' + NativeApp.platform() : 'home-screen');
+      if (inApp) {
+        // The status bar's icons read against the theme, not the phone's mode.
+        NativeApp.matchBars();
+        document.addEventListener('nice:theme-change', NativeApp.matchBars);
+        NativeApp.followBack();
+      }
       _bannerStack();
       _updateBannerHeight();
       // A pairing code scanned with the Camera opens the app with it.
-      if (typeof RemoteView !== 'undefined') RemoteView.listen();
+      if (inApp && typeof RemoteView !== 'undefined') RemoteView.listen();
     }
     // Remote: the desktop app pairs phones and listens for them; the phone
     // app works a paired computer. The account menu offers it on both.
@@ -2862,16 +2693,16 @@ const NICE = (() => {
     }
     if (typeof ChatStore !== 'undefined') ChatStore.init();
     // A signed-in account's chats on its other devices too.
-    if (typeof ChatSync !== 'undefined' && typeof ChatStore !== 'undefined') ChatSync.start();
+    if (typeof ChatSync !== 'undefined' && typeof ChatStore !== 'undefined') ChatSync.start({ banners: _banners });
     // Answers to its scheduled chats, into their chats.
     if (typeof ChatSchedules !== 'undefined' && typeof ChatStore !== 'undefined') ChatSchedules.start();
     Utils.keepPageSettled();
     _initSidebar();
-    _initSidebarDnD();
     _initSidebarKeyboard();
     _initScrollToTop();
     _initShellButtons();
     _initAuth();
+    Utils.holdRoom(); // the sign-in has been read
     _initAdminSurfaces();
     _initRoutes();
     _registerSW();
@@ -2891,6 +2722,8 @@ const NICE = (() => {
     if (typeof Keyboard !== 'undefined') Keyboard.init();
 
     // Header user info
+    // One photo for everybody who used this device, until each account got its own.
+    try { localStorage.removeItem('nice-avatar-url'); } catch { /* storage blocked */ }
     _updateHeaderUser();
     State.on('user', _updateHeaderUser);
     document.addEventListener('nice:theme-change', _updateHeaderUser);
@@ -2903,21 +2736,12 @@ const NICE = (() => {
     const appView = document.getElementById('app-view');
     Router.init(appView);
 
-    // Quick Notes panel
-    if (typeof QuickNotes !== 'undefined') QuickNotes.init();
-
-    // Favorites / Bookmarks
-    if (typeof Favorites !== 'undefined') Favorites.init();
-
-    // Realtime presence
-    _initPresence();
-
     // Idle session timeout
     _initIdleTimeout();
 
     // Account menu alert indicators
     _updateAlertIndicators();
-    ['mcp_connections', 'token_balance']
+    ['mcp_connections', 'token_balance', 'notifications']
       .forEach(k => State.on(k, _updateAlertIndicators));
     _paintMenuBalance();
     State.on('token_balance', _paintMenuBalance);
@@ -2927,27 +2751,6 @@ const NICE = (() => {
     State.on('skin', () => {
       const hash = window.location.hash || '#/';
       if (typeof Router !== 'undefined') Router.navigate(hash);
-    });
-
-    // Offline queue (Step 52)
-    if (typeof OfflineQueue !== 'undefined') OfflineQueue.init();
-
-    // Pull-to-refresh (Step 50)
-    _initPullToRefresh();
-
-    // Nav highlighting (.active + aria-current) is owned by Router._updateNav.
-    window.addEventListener('hashchange', () => {
-      // Screen reader announce view change (Step 56)
-      const title = document.getElementById('app-page-title');
-      if (title) _announce('Navigated to ' + title.textContent);
-    });
-
-    // Announce notification count changes for screen readers (Step 56). The
-    // visual bell is gone (history lives in the Log tab now); Notify toasts +
-    // the PWA app badge still surface new notifications.
-    State.on('notifications', (notifs) => {
-      const unread = (notifs || []).filter(n => !n.read).length;
-      if (unread > 0) _announce(unread + ' new notification' + (unread !== 1 ? 's' : ''));
     });
 
     // Guest/demo mode (after auth init has set user)
@@ -2979,20 +2782,24 @@ const NICE = (() => {
   }
 
   // One rule (item dot when count > 0; a parent shows the sum), all sourced
-  // from the AlertCounts SSOT: the account menu items (integrations, wallet)
-  // each show their own dot; the gear aggregates them, but only
+  // from the AlertCounts SSOT: the account menu items (integrations, wallet,
+  // scheduled) each show their own dot; the gear aggregates them, but only
   // while the menu is closed, since once open the item dots are visible.
   function _updateAlertIndicators() {
     if (typeof AlertCounts === 'undefined') return;
     _setDot('alert-dot-integrations', AlertCounts.count('integrations'));
     _setDot('alert-dot-wallet',       AlertCounts.count('wallet'));
+    _setDot('alert-dot-scheduled',    AlertCounts.count('scheduled'));
     const popoverOpen = document.getElementById('side-popover')?.classList.contains('open');
     _setDot('gear-alert-dot', popoverOpen ? 0 : AlertCounts.sum('settings'));
   }
 
   function _setDot(id, count) {
     const el = document.getElementById(id);
-    if (el) el.hidden = !(count > 0);
+    if (!el) return;
+    el.hidden = !(count > 0);
+    // Its color says nothing to a screen reader.
+    el.innerHTML = el.hidden ? '' : '<span class="sr-only">, needs attention</span>';
   }
 
   // _initAuth, _removeBanner, _syncOffline and _offerSignIn are here for
@@ -3004,17 +2811,23 @@ const NICE = (() => {
    The app is many separate scripts. If one fails to arrive (a weak
    connection, a server hiccup), starting up throws part-way and the page
    was left blank with nothing said. Say so, with a way to try again. */
-document.addEventListener('DOMContentLoaded', () => {
-  Utils.useWebFonts();
-  try {
-    NICE.init();
-  } catch (err) {
-    console.error('[NICE] Startup failed:', err);
-    const view = document.getElementById('app-view');
-    if (!view || view.children.length) return;
-    view.innerHTML = '<div class="app-empty" role="alert"><h2>La Forge did not finish loading</h2>'
-      + '<p>Part of the app did not arrive, most often because of a weak connection.</p>'
-      + '<div class="app-empty-acts"><button type="button" class="btn btn-primary btn-sm">Reload</button></div></div>';
-    view.querySelector('button').addEventListener('click', () => location.reload());
-  }
-});
+(() => {
+  const start = () => {
+    Utils.useWebFonts();
+    try {
+      NICE.init();
+    } catch (err) {
+      console.error('[NICE] Startup failed:', err);
+      const view = document.getElementById('app-view');
+      if (!view || view.children.length) return;
+      view.innerHTML = '<div class="app-empty" role="alert"><h2>La Forge did not finish loading</h2>'
+        + '<p>Part of the app did not arrive, most often because of a weak connection.</p>'
+        + '<div class="app-empty-acts"><button type="button" class="btn btn-primary btn-sm">Reload</button></div></div>';
+      view.querySelector('button').addEventListener('click', () => location.reload());
+    }
+  };
+  // The app's last script: the page is read and the others have run. Not on
+  // DOMContentLoaded, which also waits for the visit counter Cloudflare adds
+  // to the live page. Where a firewall swallows that one, the app stayed blank.
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true }); else start();
+})();

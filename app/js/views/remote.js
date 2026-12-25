@@ -1,8 +1,8 @@
 /* ═══════════════════════════════════════════════════════════════════
    La Forge — Remote View
-   On the computer (desktop app): pair a phone or iPad with a QR code, and
+   On the computer (desktop app): pair a phone or tablet with a QR code, and
    see or remove the paired ones. Everywhere else, and as Code in the
-   iPhone and iPad app: work Code on a paired computer, following its
+   phone and tablet app: work Code on a paired computer, following its
    thread, sending messages, answering its questions and stopping it.
    The pairing and the encrypted channel are lib/remote.js.
 ═══════════════════════════════════════════════════════════════════ */
@@ -12,6 +12,7 @@ const RemoteView = (() => {
   const QR_SRC = './vendor/qrcode-generator-2.0.4.js';
   const ANSWER_MS = 6000;   // how long the computer has to answer before it reads as away
   const RETRY_MS = 5000;    // how often a computer that isn't answering is tried again
+  const QUIET_MS = 20000;   // how long without a word from it before it is asked if it is there
 
   let _el = null;
   let _pairing = null;     // the computer's open pairing: { pair, link }
@@ -25,10 +26,15 @@ const RemoteView = (() => {
   let _status = '';        // '', 'waiting', 'live', 'away', 'refused'
   let _note = '';
   let _awayTimer = 0;
+  let _heard = 0;          // when the computer last said something
+  let _lost = false;       // this device's own connection is down
   let _retry = 0;
   let _answered = null;    // the question an answer was just sent for: its buttons wait for the computer
   let _out = null;         // the message last sent, until the computer says it has it: { id, text, back, note }
   let _outSeq = 0;
+  let _as;                 // the account the page is open for: its id, '' for none, undefined until it is known
+  let _offUser = null;
+  let _joinSeq = 0;
 
   const _esc = (s) => Utils.esc(String(s == null ? '' : s));
   const _attr = (s) => Utils.escAttr(String(s == null ? '' : s));
@@ -47,6 +53,8 @@ const RemoteView = (() => {
     if (_awayTimer) { clearTimeout(_awayTimer); _awayTimer = 0; }
     if (_retry) { clearInterval(_retry); _retry = 0; }
     if (_link) { _link.close(); _link = null; }
+    if (_offUser) { _offUser(); _offUser = null; }
+    _joinSeq++;
     document.removeEventListener('visibilitychange', _onVisible);
     _el = null;
   }
@@ -66,20 +74,23 @@ const RemoteView = (() => {
     if (!_el) return;
     // RemoteHost's sweep also stops listening for a code that ran out.
     RemoteHost.sweep();
-    const paired = Remote.pairs().filter(p => p.role === 'remote' && !p.pending);
+    // The devices of whoever is signed in: not those paired by someone else
+    // who uses this computer.
+    const user = _user();
+    const paired = Remote.pairs().filter(p => p.role === 'remote' && !p.pending && user && (!p.user || p.user === user.id));
     const open = _pairing && _pairing.pair.expires > Date.now() && Remote.pairs().some(p => p.id === _pairing.pair.id && p.pending) ? _pairing : null;
     if (!open) _pairing = null;
     _el.innerHTML = `
       <div class="remote-page">
-        <p class="remote-lead">Work Code on this computer from your iPhone or iPad. Your phone sends messages, follows the work and answers Code's questions; everything runs here, in the folder open in Code, with the same permissions. Messages are encrypted between your devices, so La Forge's servers only pass them along.</p>
-        ${!_user() ? '<p class="remote-note">Sign in to La Forge to pair a phone.</p>' : open ? _pairingHTML(open) : '<button type="button" class="btn btn-primary btn-sm" id="remote-pair">Pair a phone or iPad</button>'}
-        <h2 class="remote-h">Paired devices</h2>
+        <p class="remote-lead">Work Code on this computer from your phone or tablet. It sends messages, follows the work and answers Code's questions; everything runs here, in the folder open in Code, with the same permissions. Messages are encrypted between your devices, so La Forge's servers only pass them along.</p>
+        ${!user ? '<p class="remote-note">Sign in to La Forge to pair a phone or see the paired ones.</p>' : open ? _pairingHTML(open) : '<button type="button" class="btn btn-primary btn-sm" id="remote-pair">Pair a phone or tablet</button>'}
+        ${!user ? '' : `<h2 class="remote-h">Paired devices</h2>
         ${paired.length ? `<ul class="remote-list">${paired.map(p => `
           <li class="remote-row">
             <span class="remote-row-name">${_esc(p.name || 'Phone')}</span>
             <span class="remote-row-meta">${p.last ? 'Last used ' + _esc(Utils.timeAgo ? Utils.timeAgo(new Date(p.last).toISOString()) : new Date(p.last).toLocaleString()) : 'Paired'}</span>
             <button type="button" class="btn btn-sm" data-forget="${_attr(p.id)}">Remove</button>
-          </li>`).join('')}</ul>` : '<p class="remote-note">None yet. A removed device can\'t reach this computer again until you pair it anew.</p>'}
+          </li>`).join('')}</ul>` : '<p class="remote-note">None yet. A removed device can\'t reach this computer again until you pair it anew.</p>'}`}
       </div>`;
     const btn = _el.querySelector('#remote-pair');
     if (btn) btn.addEventListener('click', _startPairing);
@@ -87,7 +98,7 @@ const RemoteView = (() => {
     // Called off at RemoteHost, which holds the channel: the code is
     // forgotten and nothing more is heard from it or sent to it.
     if (cancel) cancel.addEventListener('click', () => { const was = _pairing; _pairing = null; if (was) RemoteHost.cancel(was.pair.id); _paintHost(); });
-    _el.querySelectorAll('[data-forget]').forEach(b => b.addEventListener('click', () => RemoteHost.forget(b.dataset.forget)));
+    _el.querySelectorAll('[data-forget]').forEach(b => b.addEventListener('click', (e) => { if (Utils.secondPress(e) !== 2) RemoteHost.forget(b.dataset.forget); }));
     if (open) _drawQR(open.link);
     if (_tick) { clearInterval(_tick); _tick = 0; }
     if (open) _tick = setInterval(() => { if (!_pairing || _pairing.pair.expires <= Date.now()) _paintHost(); else _paintLeft(); }, 1000);
@@ -100,7 +111,7 @@ const RemoteView = (() => {
       <div class="remote-pairing">
         <div class="remote-qr" id="remote-qr" role="img" aria-label="Pairing code"></div>
         <ol class="remote-steps">
-          <li>Install La Forge on your iPhone or iPad and sign in with the same account.</li>
+          <li>Install La Forge on your phone or tablet and sign in with the same account.</li>
           <li>Open the Camera, point it at this code, and tap the La Forge link that appears.</li>
         </ol>
         <p class="remote-note" id="remote-left"></p>
@@ -159,12 +170,41 @@ const RemoteView = (() => {
     const hosts = Remote.pairs().filter(p => p.role === 'host');
     if (!hosts.length) { _paintNoHost(); return; }
     const host = hosts.find(p => _hostPair && p.id === _hostPair.id) || hosts[hosts.length - 1];
+    _followUser();
     if (!_link || !_hostPair || _hostPair.id !== host.id) _connect(host);
     else _paintRemote();
     document.addEventListener('visibilitychange', _onVisible);
   }
 
+  // The account signed in here, as _as keeps it.
+  const _account = () => { const u = typeof State !== 'undefined' ? State.get('user') : null; return u === undefined ? undefined : u ? u.id : ''; };
+
+  // Signed out, or in as someone else, while the page is open: what it
+  // shows goes, and the computer is asked again for whoever it is now.
+  function _followUser() {
+    _as = _account();
+    if (_offUser || typeof State === 'undefined' || !State.on) return;
+    const on = () => {
+      const now = _account();
+      if (now === _as) return;
+      _as = now;
+      if (_hostPair && _el) _connect(_hostPair);
+    };
+    State.on('user', on);
+    _offUser = () => State.off('user', on);
+  }
+
   function _paintNoHost() {
+    // Only the app can take a pairing code (it is a link that opens the app),
+    // so a phone's browser is told where Remote is, not steps that can't work.
+    if (typeof NativeApp === 'undefined' || !NativeApp.isApp()) {
+      _el.innerHTML = `
+      <div class="remote-page remote-pair">
+        <h2 class="remote-pair-title">Remote is in the La Forge app</h2>
+        <p class="remote-lead">Open La Forge on your phone or tablet to message Code on your computer, follow its work and answer its questions.</p>
+      </div>`;
+      return;
+    }
     // Under the page's own name (Remote), so a heading, not a second title,
     // and left-aligned: three steps read down the left edge.
     _el.innerHTML = `
@@ -173,7 +213,7 @@ const RemoteView = (() => {
         <p class="remote-lead">Then you can message Code, follow its work and answer its questions from here.</p>
         <ol class="remote-steps">
           <li>On your computer, open La Forge and choose Remote in the account menu.</li>
-          <li>Click Pair a phone or iPad.</li>
+          <li>Click Pair a phone or tablet.</li>
           <li>Open the Camera on this device, point it at the code and tap the La Forge link.</li>
         </ol>
       </div>`;
@@ -186,22 +226,53 @@ const RemoteView = (() => {
     _note = '';
     _answered = null;
     _out = null;
+    _lost = false;
+    const seq = ++_joinSeq;
+    // Whose device this is comes first: signed out, or signed in as someone
+    // else than the computer it was paired with, it asks for nothing. A
+    // session still being restored is waited for (_followUser).
+    const account = _account();
+    if (account === '' || (account && host.user && host.user !== account)) {
+      _note = account ? 'This device and your computer are signed in to different La Forge accounts.' : 'Sign in to La Forge on this device first, with the same account as your computer.';
+      _setStatus('refused');
+      return;
+    }
     _setStatus('waiting');
+    if (account === undefined && typeof State !== 'undefined' && State.on) return;
     if (!_retry) _retry = setInterval(_tryAgain, RETRY_MS);
+    const mine = () => seq === _joinSeq;
     try {
-      _link = await Remote.connect(host, _onBody, (s) => { if (s === 'live') _ask({ t: 'hello', device: _deviceName() }); });
+      const link = await Remote.connect(host, (body) => { if (mine()) _onBody(body); }, (s) => {
+        if (!mine()) return;
+        const back = _lost;
+        _lost = s === 'down';
+        if (_status !== 'refused' && (_lost || back)) _setStatus(_lost ? 'away' : 'waiting');
+        if (!_lost) _ask({ t: 'hello', device: _deviceName() });
+      });
+      if (!mine()) { link.close(); return; }
+      _link = link;
     } catch (e) {
+      if (!mine()) return;
       _note = e.message || String(e);
       _setStatus('away');
     }
   }
 
-  // A computer that isn't answering is tried again every few seconds, so
-  // the phone comes back by itself once La Forge is open there. Only while
-  // it reads as away and the page is in front. It is sent past _ask, which
-  // would start the wait for an answer over each time.
+  // A computer that isn't answering, or turned this device away, is tried
+  // again every few seconds, so the phone comes back by itself once La
+  // Forge is open there and signed in to the same account. Only while the
+  // page is in front. It is sent past _ask, which would start the wait for
+  // an answer over each time. One that has said nothing for a while is asked
+  // if it is there: one gone to sleep doesn't say goodbye.
   function _tryAgain() {
-    if (_status !== 'away' || !_link || !_hostPair || document.visibilityState === 'hidden') return;
+    if (!_link || !_hostPair || document.visibilityState === 'hidden') return;
+    if (_status === 'live') {
+      if (navigator.onLine === false) _setStatus('away');
+      else if (!_awayTimer && Date.now() - _heard > QUIET_MS) _ask({ t: 'get' });
+      return;
+    }
+    if (_status === 'away') _paintRemote();
+    if (!['away', 'refused'].includes(_status)) return;
     const user = _user();
     _link.send({ t: 'hello', device: _deviceName(), user: user ? user.id : '' });
   }
@@ -260,8 +331,22 @@ const RemoteView = (() => {
   }
 
   function _onBody(body) {
+    _heard = Date.now();
+    // La Forge was opened again on the computer: what is on screen is from
+    // before, so it is asked for anew.
+    if (body.t === 'here') { _ask({ t: 'hello', device: _deviceName() }); return; }
     if (_awayTimer) { clearTimeout(_awayTimer); _awayTimer = 0; }
-    if (body.t === 'refused') { _note = String(body.why || 'The computer refused.'); _setStatus('refused'); return; }
+    if (body.t === 'refused') {
+      // Nothing of what the computer showed before stays on the screen, and
+      // a message it did not take goes back in the box.
+      _giveBack();
+      _snap = null;
+      _answered = null;
+      _note = String(body.why || 'The computer refused.');
+      _setStatus('refused');
+      return;
+    }
+    if (_status === 'refused') _note = '';   // the reason is past
     if (body.t === 'unpaired') {
       Remote.removePair(_hostPair.id);
       if (_link) { _link.close(); _link = null; }
@@ -284,6 +369,8 @@ const RemoteView = (() => {
   function _statusText() {
     const name = (_hostPair && _hostPair.name) || 'your computer';
     if (_status === 'waiting') return `Reaching ${name}…`;
+    if (_status === 'away' && navigator.onLine === false) return 'This device is offline.';
+    if (_status === 'away' && _lost) return 'Lost the connection. Trying again…';
     if (_status === 'away') return `${name.charAt(0).toUpperCase() + name.slice(1)} isn't answering. Open La Forge there and keep it running.`;
     if (_status === 'refused') return _note;
     if (!_snap) return '';
@@ -292,7 +379,7 @@ const RemoteView = (() => {
   }
 
   function _msgHTML(m) {
-    if (m.role === 'user') return `<div class="code-msg code-msg-user">${_esc(m.text)}</div>`;
+    if (m.role === 'user') return `<div class="code-msg code-msg-user" dir="auto"><span class="sr-only" dir="ltr">You said: </span>${_esc(m.text)}${(m.files || []).length ? `<span class="code-msg-files${m.text ? '' : ' is-alone'}" role="group" aria-label="Attached">${m.files.map(n => `<span class="nc-file"><span class="nc-file-name">${_esc(n)}</span></span>`).join('')}</span>` : ''}</div>`;
     if (m.role === 'note') {
       return m.error
         ? `<div class="code-msg code-msg-note code-msg-error"><span class="status-dot dot-r" aria-hidden="true"></span><span>${_esc(m.text)}</span></div>`
@@ -304,7 +391,7 @@ const RemoteView = (() => {
       return `<details class="code-msg code-step" data-status="${_attr(m.status || 'ok')}"><summary><span class="status-dot ${dot}" aria-hidden="true"></span><span class="code-step-title">${_esc(label || '')}</span></summary>${m.detail ? `<pre class="code-step-out">${_esc(m.detail)}</pre>` : ''}</details>`;
     }
     const md = typeof Markdown !== 'undefined' && Markdown.render ? Markdown.render(m.text || '') : _esc(m.text || '');
-    return `<div class="code-msg code-msg-assistant">${md}</div>`;
+    return `<div class="code-msg code-msg-assistant" dir="auto">${md}</div>`;
   }
 
   // The console is drawn once; each change repaints only what changed, so
@@ -315,12 +402,12 @@ const RemoteView = (() => {
       <div class="remote-console">
         <div class="remote-status">
           <span class="status-dot" aria-hidden="true"></span>
-          <span class="remote-status-text"></span>
+          <span class="remote-status-text" role="status"></span>
           <button type="button" class="btn btn-sm remote-forget" data-act="forget">Unpair</button>
         </div>
         <div class="code-thread remote-thread" id="remote-thread" aria-live="polite"></div>
         <form class="remote-prompt" id="remote-prompt">
-          <textarea id="remote-input" rows="2" aria-label="Message to Code"></textarea>
+          <textarea id="remote-input" dir="auto" rows="2" aria-label="Message to Code"></textarea>
           <span class="remote-prompt-btn"></span>
         </form>
       </div>`;
@@ -336,8 +423,18 @@ const RemoteView = (() => {
       _ask({ t: 'send', id: _out.id, text });
     });
     _el.querySelector('.remote-console').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-answer], [data-act]');
+      const b = e.target.closest('[data-answer], [data-act], [data-plan]');
       if (!b) return;
+      if (b.dataset.plan) {
+        // As for a question: the plan on screen is named, and one tap counts.
+        const plan = _snap && _snap.plan;
+        if (!plan || _answered !== null) return;
+        _answered = _askKey(plan);
+        _note = '';
+        _ask({ t: 'plan', to: b.dataset.plan, plan: plan.id });
+        _paintRemote();
+        return;
+      }
       if (b.dataset.answer) {
         // The answer names the question on screen, so the computer takes it
         // for that one only. Once tapped, the buttons wait for its reply:
@@ -380,14 +477,59 @@ const RemoteView = (() => {
       </div>`;
   }
 
+  // The plan Code made waits for a go-ahead, as on the computer's own card.
+  function _planHTML(plan) {
+    const held = _answered !== null && _answered === _askKey(plan) ? ' disabled' : '';
+    return `<div class="code-plan" role="group" aria-label="Plan" data-ask="${_attr(_askKey(plan))}">
+        <div class="code-ask-q"><span class="status-dot dot-a" aria-hidden="true"></span><span>Go ahead with this plan?</span></div>
+        <p class="code-ask-note">Approving leaves Plan mode and tells Code to carry the plan out.</p>
+        <div class="code-ask-btns">
+          <button type="button" class="btn btn-primary btn-sm" data-plan="edits"${held}>Yes, accept edits</button>
+          <button type="button" class="btn btn-sm" data-plan="ask"${held}>Yes, ask first</button>
+          <button type="button" class="btn btn-sm" data-plan="keep"${held}>Keep planning</button>
+        </div>
+      </div>`;
+  }
+
   function _threadHTML() {
     const s = _snap;
     const ask = s && s.ask;
     return `
       ${s && s.thread.length ? s.thread.map(_msgHTML).join('') : `<p class="code-thread-empty">${_canSend() ? 'Send a message and Code starts work on your computer.' : ''}</p>`}
-      ${ask ? _askHTML(ask) : ''}
-      ${s && s.busy ? `<div class="code-msg code-msg-working"><div class="code-working-line"><span class="status-dot dot-a" aria-hidden="true"></span><span>${_esc(s.working || 'Working…')}</span></div>${s.out ? `<pre class="code-working-out">${_esc(s.out)}</pre>` : ''}</div>` : ''}
+      ${ask ? _askHTML(ask) : s && s.plan ? _planHTML(s.plan) : ''}
+      ${s && s.busy && _status === 'live' ? `<div class="code-msg code-msg-working"><div class="code-working-line"><span class="status-dot dot-a" aria-hidden="true"></span><span>${_esc(s.working || 'Working…')}</span></div>${s.out ? `<pre class="code-working-out">${_esc(s.out)}</pre>` : ''}</div>` : ''}
       ${_note && _status === 'live' ? `<div class="code-msg code-msg-note code-msg-error"><span class="status-dot dot-r" aria-hidden="true"></span><span>${_esc(_note)}</span></div>` : ''}`;
+  }
+
+  // Only what is new is drawn, as on the computer: a screen reader hears it
+  // once, and a step the reader opened stays open. The conversation there was
+  // when the page opened is not read out; a question that waits in it is.
+  function _patchThread(thread, html) {
+    const t = document.createElement('template');
+    t.innerHTML = html;
+    const first = !!_snap && !thread._snapped;
+    thread._snapped = !!_snap;
+    let cur = thread.firstElementChild;
+    const drop = (to) => { while (cur !== to) { const next = cur.nextElementSibling; cur.remove(); cur = next; } };
+    for (const node of [...t.content.children]) {
+      const drawn = node._html = node.outerHTML;
+      const ask = node.dataset.ask;
+      let same = cur;
+      while (same && same._html !== drawn && !(ask && same.dataset.ask === ask)) same = same.nextElementSibling;
+      if (same) {
+        drop(same);
+        // A question that was answered only has its buttons held.
+        const btns = node.querySelectorAll('button');
+        if (same._html !== drawn) same.querySelectorAll('button').forEach((b, i) => { b.disabled = !!btns[i] && btns[i].disabled; });
+        same._html = drawn;
+        cur = same.nextElementSibling;
+        continue;
+      }
+      if (node.matches('.code-msg-working') || (first && ask == null)) node.setAttribute('aria-live', 'off');
+      thread.insertBefore(node, cur);
+      Utils.sayMore(node.querySelector('.code-ask-pre'));
+    }
+    drop(null);
   }
 
   function _paintRemote() {
@@ -396,21 +538,20 @@ const RemoteView = (() => {
     _shell();
     const dot = _el.querySelector('.remote-status .status-dot');
     dot.className = 'status-dot ' + (_status === 'live' ? 'dot-g' : _status === 'waiting' ? 'dot-a' : 'dot-r');
-    _el.querySelector('.remote-status-text').textContent = _statusText();
+    const said = _el.querySelector('.remote-status-text'), text = _statusText();
+    if (said.textContent !== text) said.textContent = text; // once to a screen reader
     const thread = _el.querySelector('#remote-thread');
     const atFoot = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 40;
     const html = _threadHTML();
     if (thread._html !== html) {
-      // A step the reader opened stays open.
-      const open = [...thread.querySelectorAll('details[open]')].map(d => [...thread.children].indexOf(d));
-      thread.innerHTML = html;
       thread._html = html;
-      open.forEach(i => { const d = thread.children[i]; if (d && d.tagName === 'DETAILS') d.open = true; });
+      _patchThread(thread, html);
       if (atFoot) thread.scrollTop = thread.scrollHeight;
     }
     const can = _canSend();
     const input = _el.querySelector('#remote-input');
-    input.disabled = !can;
+    // Someone typing finishes the sentence; Send waits for the computer.
+    input.disabled = !can && document.activeElement !== input;
     input.placeholder = can ? 'Ask Code on your computer…' : '';
     const busy = !!(_snap && _snap.busy);
     const btns = _el.querySelector('.remote-prompt-btn');
@@ -444,8 +585,10 @@ const RemoteView = (() => {
     if (p.expires && p.expires < Date.now()) return 'That pairing code has run out. Make a new one on your computer.';
     const user = _user();
     if (!user) return 'Sign in to La Forge on this device first, with the same account as your computer, then scan the code again.';
-    if (p.userId && p.userId !== user.id) return 'That code is for a different La Forge account. Sign in with the account you use on your computer.';
-    Remote.savePair({ id: p.id, key: p.key, role: 'host', name: p.name, created: Date.now() });
+    // A code the app makes always names its account. One that names none was
+    // made elsewhere, and what is typed here would go to whoever made it.
+    if (p.userId !== user.id) return 'That code is for a different La Forge account. Sign in with the account you use on your computer.';
+    Remote.savePair({ id: p.id, key: p.key, role: 'host', name: p.name, user: user.id, created: Date.now() });
     _hostPair = null;
     // In the phone app Code is Remote; in a browser it's its own page.
     if (typeof Router !== 'undefined') Router.navigate(typeof NativeApp !== 'undefined' && NativeApp.isApp() ? '#/code' : '#/remote');
@@ -456,6 +599,17 @@ const RemoteView = (() => {
   const SAME_MS = 2000;      // a link that starts the app arrives twice within this
   const SESSION_MS = 10000;  // how long a link waits to learn who is signed in
 
+  // Android hands an app it starts again the link that first opened it, days
+  // later too, and so does each reload of the page. The last code taken is
+  // kept, with a + once it paired: at a start it is done with then, or when
+  // it has run out. One that failed and still runs is tried again.
+  const TAKEN_KEY = 'nice-remote-taken';
+  function _done(p) {
+    let v = '';
+    try { v = localStorage.getItem(TAKEN_KEY) || ''; } catch {}
+    return v === p.id + '+' || (v === p.id && p.expires < Date.now());
+  }
+
   // The app was opened by a link: a pairing code takes effect.
   function listen() {
     const cap = window.Capacitor;
@@ -463,6 +617,8 @@ const RemoteView = (() => {
     if (!app || typeof app.addListener !== 'function') return;
     const finish = (url) => {
       const why = acceptLink(url);
+      const p = _user() && Remote.readPairLink(url);
+      if (p) { try { localStorage.setItem(TAKEN_KEY, p.id + (why ? '' : '+')); } catch {} }
       if (typeof Notify !== 'undefined') Notify.send(why ? { title: 'Couldn\'t pair', message: why, type: 'error' } : { title: 'Paired', message: 'This device can now work Code on your computer.', type: 'success' });
     };
     // A link that started the app can arrive before the session is
@@ -478,9 +634,11 @@ const RemoteView = (() => {
     // A link that launched the app arrives both as the launch URL and as
     // an open event: it's taken once. The same link later is a new scan
     // (after signing in, say) and is taken again.
-    let last = '', lastAt = 0;
+    let last = '', lastAt = 0, starting = true;
     const take = (url) => {
       if (!url || !String(url).startsWith('com.laforgeos.app://pair')) return;
+      const p = starting && Remote.readPairLink(url);
+      if (p && _done(p)) return;
       const now = Date.now();
       if (url === last && now - lastAt < SAME_MS) return;
       last = url; lastAt = now;
@@ -495,7 +653,9 @@ const RemoteView = (() => {
       finish(url);
     };
     app.addListener('appUrlOpen', (e) => take(e && e.url));
-    if (typeof app.getLaunchUrl === 'function') app.getLaunchUrl().then((r) => take(r && r.url)).catch(() => {});
+    const started = () => setTimeout(() => { starting = false; }, SAME_MS);
+    if (typeof app.getLaunchUrl === 'function') app.getLaunchUrl().then((r) => take(r && r.url)).catch(() => {}).then(started);
+    else started();
   }
 
   return { title, render, destroy, acceptLink, listen };

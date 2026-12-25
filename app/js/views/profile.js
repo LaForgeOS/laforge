@@ -131,7 +131,7 @@ const ProfileView = (() => {
     const meta = user.user_metadata || {};
     const name = meta.display_name || user.email?.split('@')[0] || Terminology.label('guest');
     const initials = name.slice(0, 2).toUpperCase();
-    const avatarUrl = meta.avatar_url || localStorage.getItem(Utils.KEYS.avatarUrl) || '';
+    const avatarUrl = meta.avatar_url || localStorage.getItem(Utils.KEYS.avatarUrl(user.id)) || '';
 
     el.innerHTML = `
       <div class="profile-wrap">
@@ -213,12 +213,13 @@ const ProfileView = (() => {
     }
 
     // Copy referral link button
-    document.getElementById('btn-copy-referral')?.addEventListener('click', () => {
+    document.getElementById('btn-copy-referral')?.addEventListener('click', async () => {
       const link = Utils.publicOrigin() + '/app/#/?ref=' + user.id.slice(0, 8);
-      navigator.clipboard.writeText(link).then(() => {
+      try {
+        await navigator.clipboard.writeText(link);
         const btn = document.getElementById('btn-copy-referral');
         if (btn) { btn.textContent = 'Copied'; setTimeout(() => { btn.innerHTML = '<svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-share"/></svg> Copy referral link'; }, 2000); }
-      }).catch(() => {});
+      } catch { _say('The link could not be copied', link); }
     });
   }
 
@@ -388,24 +389,30 @@ const ProfileView = (() => {
   async function _handleAvatarUpload(e, user) {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.target.value = ''; // so the same file can be chosen again
 
     // Validate
     if (!file.type.startsWith('image/')) {
       _say('Choose an image file', 'A photo needs to be a picture: PNG, JPEG or the like.');
       return;
     }
-    if (file.size > 2 * 1024 * 1024) {
-      _say('That image is too large', 'Choose one under 2 MB.');
+    if (file.size > 20 * 1024 * 1024) {
+      _say('That image is too large', 'Choose one under 20 MB.');
       return;
     }
+    // A damaged file, or a kind this browser has no reader for (an iPhone's
+    // HEIC in Chrome).
+    const unread = () => _say('That picture could not be read', 'Choose a JPEG or PNG.');
 
     // Convert to base64 data URL for local storage
     const reader = new FileReader();
+    reader.onerror = unread;
     reader.onload = async (ev) => {
       const dataUrl = ev.target.result;
 
       // Resize to 128x128 for performance
       const img = new Image();
+      img.onerror = unread;
       img.onload = async () => {
         const canvas = document.createElement('canvas');
         canvas.width = 128;
@@ -418,9 +425,9 @@ const ProfileView = (() => {
         ctx.drawImage(img, sx, sy, size, size, 0, 0, 128, 128);
         const resized = canvas.toDataURL('image/jpeg', 0.85);
 
-        // Save locally
-        let kept = true;
-        localStorage.setItem(Utils.KEYS.avatarUrl, resized);
+        // Save locally, when there is room; the account has it all the same
+        let kept = true, here = true;
+        try { localStorage.setItem(Utils.KEYS.avatarUrl(user.id), resized); } catch { here = false; }
 
         // Try to update Supabase user metadata
         if (typeof SB !== 'undefined' && SB.client) {
@@ -432,6 +439,7 @@ const ProfileView = (() => {
             console.warn('[Profile] Failed to save avatar to Supabase:', err);
           }
         }
+        if (!kept && !here) { _say('Photo not saved', 'Try again when you are online.'); return; }
 
         // Update profile avatar
         const wrap = document.getElementById('profile-avatar-wrap');
@@ -465,17 +473,6 @@ const ProfileView = (() => {
     img.alt = '';
     userCard.textContent = '';
     userCard.appendChild(img);
-  }
-
-  // On load, update sidebar if avatar exists
-  function _initAvatar() {
-    const url = localStorage.getItem(Utils.KEYS.avatarUrl);
-    if (url) _updateSidebarAvatar(url);
-  }
-  // Run on module load
-  if (typeof document !== 'undefined') {
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _initAvatar);
-    else setTimeout(_initAvatar, 100);
   }
 
   return {

@@ -239,13 +239,11 @@ const AgentExecutor = (() => {
     // Provider-agnostic tools schema for nice-ai. LLM sees the bare tool
     // name (the same one ToolRegistry auto-aliases), not the mcp:prefix.
     //
-    // Dedup by name: Gemini's function_declarations API rejects duplicate
-    // names with `Duplicate function declaration found: <name>` and the
+    // No two may share a name: Gemini's function_declarations API rejects
+    // duplicates with `Duplicate function declaration found: <name>` and the
     // whole call fails. Multiple MCPs can expose tools with the same bare
-    // name (Replicate.search + Atlassian.search, etc.). ToolRegistry's
-    // alias map is first-registration-wins, so the second tool was already
-    // unreachable via name resolution — dropping it from the schema just
-    // tells the LLM the truth instead of hiding an unusable declaration.
+    // name (GitHub's and Linear's list_issues), so the second goes out with
+    // its app's name in front (_offeredName).
     //
     // The model sees each tool under a function name every provider takes
     // (_callName): letters, digits, _ and - only, so "Web Search" goes out
@@ -256,9 +254,9 @@ const AgentExecutor = (() => {
     const dedupedTools = [];
     const callNames = new Map();
     for (const t of availableTools) {
-      const name = _callName(t);
-      if (seenNames.has(name)) {
-        console.warn('[AgentExecutor] Duplicate tool name dropped from LLM schema:', name, '(kept earlier registration; this one was', t.id + ')');
+      const name = _offeredName(t, seenNames);
+      if (!name) {
+        console.warn('[AgentExecutor] Duplicate tool name dropped from LLM schema:', t.name, '(kept earlier registration; this one was', t.id + ')');
         continue;
       }
       seenNames.add(name);
@@ -285,10 +283,9 @@ const AgentExecutor = (() => {
 
     // The only tools _runReactLoop will run: the ones this agent was given,
     // reachable by id or by the name toolsSchema showed the model.
-    const allowedTools = {
-      ids: new Set(availableTools.map(t => t.id)),
-      byName: new Map(dedupedTools.flatMap(t => [[t.name, t.id], [callNames.get(t), t.id]])),
-    };
+    const byName = new Map(dedupedTools.map(t => [callNames.get(t), t.id]));
+    for (const t of dedupedTools) if (!byName.has(t.name)) byName.set(t.name, t.id);
+    const allowedTools = { ids: new Set(availableTools.map(t => t.id)), byName };
 
     return { availableTools, toolsSchema, systemPrompt, allowedTools };
   }
@@ -303,6 +300,21 @@ const AgentExecutor = (() => {
     };
     const name = clean(tool.name);
     return (name && name !== '_' ? name : '') || clean(tool.id) || 'tool';
+  }
+
+  // The name a tool goes out under: _callName's, or when another tool has
+  // it, that with the tool's own app in front (linear_list_issues). Null for
+  // a tool of La Forge's own, which has no app.
+  function _offeredName(tool, taken) {
+    const name = _callName(tool);
+    if (!taken.has(name)) return name;
+    const app = /^mcp:([^:]+):/.exec(tool.id);
+    if (!app) return null;
+    const who = _callName({ name: String(tool.source || app[1]).slice(0, 24) }).replace(/_+$/, '');
+    for (let n = 1; ; n++) {
+      const own = `${who}${n > 1 ? n : ''}_${name}`.slice(0, 64);
+      if (!taken.has(own)) return own;
+    }
   }
 
   /* The id of the tool a reply asks for, or null when this agent was not
@@ -444,9 +456,11 @@ const AgentExecutor = (() => {
       try {
         llmResponse = await _callLLM(
           agentBlueprint, systemPrompt, conversationMessages, spaceshipId, toolsSchema,
-          { webSearch: !!(opts && opts.webSearch), effort: (opts && opts.effort) || null, onDelta: opts && opts.onDelta, onMeta: opts && opts.onMeta, shouldStop: stopped }
+          { webSearch: !!(opts && opts.webSearch), effort: (opts && opts.effort) || null, onDelta: opts && opts.onDelta, onMeta: opts && opts.onMeta, shouldStop: stopped, needsTools: opts && opts.needsTools }
         );
       } catch (err) {
+        // A reply that broke after it was charged for is one of the calls.
+        if (err && err.call) calls.push(err.call);
         if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
         // The calls before this one were made (and charged): they go back too.
         return { finalAnswer: null, stepsUsed: stepIdx, error: err.message || String(err), calls };
@@ -570,6 +584,7 @@ const AgentExecutor = (() => {
             index: stepIdx,
             thought: combinedText,
             action: label,
+            ...(toolId ? { toolId } : {}),
             actionInput: block.input || {},
             observation,
             ...(stepImages.length ? { images: stepImages } : {}),
@@ -704,6 +719,7 @@ const AgentExecutor = (() => {
           index: stepIdx,
           thought: parsed.thought || '',
           action: textLabel,
+          ...(textToolId ? { toolId: textToolId } : {}),
           actionInput: parsed.actionInput,
           observation,
           finalAnswer: null,
@@ -1164,7 +1180,7 @@ const AgentExecutor = (() => {
 
     const apiMessages = [{ role: 'system', content: systemPrompt }, ...messages];
     const primaryModel = llmConfig.model || 'gemini-2-5-flash';
-    const requestBody = {
+    let requestBody = {
       model:          primaryModel,
       messages:       _fitWindow(_prepToolImages(apiMessages, primaryModel), primaryModel, toolsSchema),
       temperature:    llmConfig.temperature || 0.3,
@@ -1214,25 +1230,42 @@ const AgentExecutor = (() => {
       const shouldStop = callOpts && typeof callOpts.shouldStop === 'function' ? callOpts.shouldStop : null;
       let { data, error } = await _invokeWithBackoff(requestBody, streamOpts, shouldStop);
 
+      // Whether a model on the user's own server or key takes tools, only
+      // that server knows. One that doesn't is asked again without them,
+      // like a noTools model above. Where tools are the whole point
+      // (needsTools), the user is told instead.
+      const said = ownKey && error && requestBody.tools ? String(error.message || '') : '';
+      const cannot = /not support (tools?|function)|support tool use|\b(tools?|function)( calling| use)?\W{1,3}(is|are) not (supported|enabled)/i.test(said);
+      if (callOpts && callOpts.needsTools) {
+        if (cannot) throw new Error(`${OwnKeys.label(engine)} can't use tools, which ${callOpts.needsTools} needs. Pick another model.`);
+      } else if (cannot || /tools? (param|choice) requires/i.test(said)) {
+        requestBody = { ...requestBody, tools: undefined };
+        ({ data, error } = await _invokeWithBackoff(requestBody, streamOpts, shouldStop));
+      }
+
       // Walk LLMConfig.fallbackChain on retryable errors (503/429/404 — see
       // _isRetryableError). Stops on success, non-retryable error, or cap.
       const fallbackChain = llmConfig.fallbackChain || [];
       const MAX_FALLBACKS = 3;
       let tried = 0;
       let prevModel = requestBody.model;
+      // By the names the model menu shows, not their ids.
+      const named = (id) => (typeof LLMConfig !== 'undefined' && LLMConfig.label ? LLMConfig.label(id) : id);
       // Whether the request that was answered carried the tools natively.
       let nativeTools = Array.isArray(requestBody.tools) && requestBody.tools.length > 0;
+      // Whether each one refused the request itself (503): a long wait (429) is not that.
+      const refuses = async (err) => err?.context?.status === 503 && await _wantsAnotherModel(err);
+      let refused = await refuses(error);
       // DeepSeek takes back only the tool calls it made itself (checked
       // live 2026-12-09: another model's calls, or its own renamed, are
       // refused), so it can't carry on a run another model started.
       const othersCalls = !/^deepseek/.test(String(primaryModel)) && apiMessages.some(m => Array.isArray(m.content) && m.content.some(p => p && p.type === 'tool_use'));
       for (const fb of fallbackChain) {
-        if (tried >= MAX_FALLBACKS) break;
+        if (tried >= MAX_FALLBACKS || (shouldStop && shouldStop())) break;
         if (!((error || data?.error) && _isRetryableError(error, data))) break;
         if (othersCalls && /^deepseek/.test(fb.id)) continue;
+        if (!_readsAsMuch(fb.id, primaryModel, apiMessages)) continue;
         if (typeof Notify !== 'undefined') {
-          // By the names the model menu shows, not their ids.
-          const named = (id) => (typeof LLMConfig !== 'undefined' && LLMConfig.label ? LLMConfig.label(id) : id);
           Notify.send({ title: 'Switching model', message: named(prevModel) + ' is unavailable. Trying ' + named(fb.id) + '.', type: 'info' });
         }
         const fbBody = fb.noTools
@@ -1244,7 +1277,16 @@ const AgentExecutor = (() => {
         error = fbRes.error;
         prevModel = fb.id;
         nativeTools = Array.isArray(fbBody.tools) && fbBody.tools.length > 0;
+        refused = refused && await refuses(error);
         tried++;
+      }
+
+      // Every model tried is busy. The last one's words name a maker nobody
+      // picked, and say to switch: what was just done. Where all refused the
+      // request itself (a file or a length none takes), waiting changes nothing.
+      if (tried && (error || data?.error) && _isRetryableError(error, data)) {
+        throw new Error(`${named(primaryModel)} and ${tried > 1 ? 'the others tried' : named(prevModel)} can't ${refused
+          ? 'take this message. Try a shorter one, or one without files.' : 'answer right now. Try again in a minute.'}`);
       }
 
       if (error) {
@@ -1259,10 +1301,13 @@ const AgentExecutor = (() => {
         // body.error can be a nested object ({message, code, details}) when an
         // upstream provider error gets forwarded as-is. `new Error(obj)` would
         // coerce that to literal '[object Object]' — flatten it first.
-        throw new Error(_coerceErrorMessage(body && body.error)
+        const failed = new Error(_coerceErrorMessage(body && body.error)
           || (typeof error === 'string' ? error : null)
           || _coerceErrorMessage(error && error.message)
           || 'Edge function error');
+        // One that broke part way was charged for what it wrote.
+        if (error.cost) failed.call = { model: prevModel, downgraded: false, cost: error.cost };
+        throw failed;
       }
       if (!data || data.error) throw new Error(data?.error || 'Empty response');
 
@@ -1294,6 +1339,14 @@ const AgentExecutor = (() => {
       const answeredBy = data.downgraded && data.downgraded.to
         ? (typeof LLMConfig !== 'undefined' && LLMConfig.canonicalize ? LLMConfig.canonicalize(data.downgraded.to) : data.downgraded.to)
         : prevModel;
+
+      // The model declined: an error that says it (as the desktop app has it
+      // on the user's own key), not an empty reply or the part of one it had
+      // written. Only GPT's words, sent whole, are its answer: why not.
+      if (data.stop_reason === 'refusal' && (streamOpts || /^claude-/.test(answeredBy) || !_normalizeContentParts(rawContent).some(p => p.type !== 'text' || p.text.trim()))) {
+        throw Object.assign(new Error('The model declined to answer this. Try other words or another model.'),
+          data.cost ? { call: { model: answeredBy, downgraded: !!data.downgraded, cost: data.cost } } : {});
+      }
 
       return {
         content:    rawContent,
@@ -1343,9 +1396,9 @@ const AgentExecutor = (() => {
 
   /* True only for TRANSIENT overload (503/429) — the SAME model usually
      succeeds on a short retry, so back off and retry in place before walking
-     the fallbackChain (useless when the user has only one model enabled, e.g.
-     free-tier Gemini Flash). 404/unknown-model is not transient (needs a model
-     swap) so it skips straight to fallback. Keep in sync with ship-log.js. */
+     the fallbackChain (which may be empty: a model on the user's own key).
+     404/unknown-model is not transient (needs a model swap) so it skips
+     straight to fallback. Keep in sync with ship-log.js. */
   function _isTransientOverload(error, data) {
     if (error && error.final) return false;
     const httpStatus = error?.context?.status;
@@ -1368,7 +1421,7 @@ const AgentExecutor = (() => {
   }
 
   /* Invoke nice-ai with bounded same-model exponential backoff on transient
-     overload (up to 3 attempts: immediate, +600ms, +1200ms). */
+     overload (up to 3 attempts: immediate, +600ms, +1200ms). Stop ends it. */
   async function _invokeWithBackoff(body, streamOpts, shouldStop) {
     // A streamed reply on the user's key is never sent twice: each attempt
     // is billed to their key, and one that broke part way is an error.
@@ -1381,6 +1434,7 @@ const AgentExecutor = (() => {
       if (!((res.error || res.data?.error) && _isTransientOverload(res.error, res.data))) break;
       if (await _wantsAnotherModel(res.error)) break;
       await new Promise(r => setTimeout(r, _RETRY_BASE_MS * Math.pow(2, i - 1)));
+      if (shouldStop && shouldStop()) break;
       res = await invoke(body);
     }
     return res;
@@ -1401,11 +1455,18 @@ const AgentExecutor = (() => {
      (an error event, a broken read, after text or before any) comes back
      as a final error, never retried or handed to a fallback: each new
      attempt would be charged again. A reply cut off part way is an error
-     too, not a finished reply. */
+     too, not a finished reply, and so is one that ends with no
+     message_stop: the provider broke off. */
   const FIRST_READ_MS = 1500;
+  // A stream with nothing on it for this long, not even the heartbeat, is
+  // dead. Counted in ticks: a computer that slept has not been waiting.
+  const QUIET_TICK_MS = 5000, QUIET_TICKS = 12;
   // After Stop, how long to look for the charge nice-ai writes when it
   // settles the stopped reply (ms between reads, about 4.5s in all).
   const SETTLE_WAITS = [300, 500, 800, 1200, 1700];
+  // The longest a reply whose connection broke waits for that charge before
+  // the user hears that it broke.
+  const BROKE_WAIT_MS = 1000;
 
   /* What a stopped reply in dollars was charged: the charge row nice-ai
      writes for its hold (named in the stream's meta event) once the stream
@@ -1441,7 +1502,7 @@ const AgentExecutor = (() => {
       const { data: { session } = {} } = client.auth ? await client.auth.getSession() : { data: {} };
       const key = client.supabaseKey;
       const base = client.functionsUrl ? String(client.functionsUrl.href || client.functionsUrl).replace(/\/$/, '') : '';
-      res = await fetch(base + '/nice-ai', {
+      res = await Utils.fetchWithin(base + '/nice-ai', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1471,7 +1532,8 @@ const AgentExecutor = (() => {
     const stopTimer = shouldStop ? setInterval(() => {
       if (!stopped && ((firstDone && (sawEvent || !buf)) || Date.now() - t0 > FIRST_READ_MS) && shouldStop()) { stopped = true; reader.cancel().catch(() => {}); }
     }, 250) : null;
-    const final = (message) => ({ data: null, error: { message, final: true } });
+    // It says what the reply was charged: the provider bills what it read.
+    const final = (message) => ({ data: null, error: { message, final: true, ...(meta.cost ? { cost: meta.cost } : {}) } });
     let buf = '', text = '', stop = 'end_turn', inTok = 0, outTok = 0, failure = null;
     const meta = {};
     const handle = (raw) => {
@@ -1510,6 +1572,13 @@ const AgentExecutor = (() => {
     };
     let ended = false; // a message_stop came, so the reply is whole
     let sawEvent = false; // a whole event has been read
+    let quiet = 0;
+    const quietTimer = setInterval(() => {
+      if (++quiet < QUIET_TICKS) return;
+      clearInterval(quietTimer);
+      failure = failure || 'The model stopped answering. Try again.';
+      reader.cancel().catch(() => {});
+    }, QUIET_TICK_MS);
     try {
       // Within the first FIRST_READ_MS, a Stop waits for the first whole
       // event (meta), even if it comes in pieces; after that, Stop is at once.
@@ -1525,6 +1594,7 @@ const AgentExecutor = (() => {
         if (asked && (n > 0 && (sawEvent || !buf))) { stopped = true; reader.cancel().catch(() => {}); break; }
         const read = n === 0 ? first : reader.read();
         chunk = asked ? await inTime(read) : await read;
+        quiet = 0;
         if (!chunk) { stopped = true; reader.cancel().catch(() => {}); break; }
         const { done, value } = chunk;
         if (done) break;
@@ -1544,22 +1614,21 @@ const AgentExecutor = (() => {
       if (!stopped) failure = failure || (err && err.message) || 'The reply was cut off.';
     } finally {
       if (stopTimer) clearInterval(stopTimer);
+      clearInterval(quietTimer);
     }
-    if (stopped) {
-      // Stopped by the caller: what arrived, for it to drop or keep. A reply
-      // in dollars is still charged for what it used (nice-ai settles it
-      // when the stream is cut), so read that charge to show it.
-      // A reply moved to the free model (nice-ai's auto_downgrade only ever
-      // moves to it) is priced free; nothing to read.
-      if (!meta.cost && !meta.downgraded && typeof meta.hold === 'string') {
-        const cost = await _settledCost(meta.hold);
-        if (cost) meta.cost = cost;
-      }
-    } else if (failure) {
-      return final(text ? `The reply was cut off: ${failure}` : failure);
-    } else if (!ended && !text) {
-      return final('The model sent back an empty reply.');
+    // Stopped by the caller, or broken off: a reply in dollars is still
+    // charged for what it used (nice-ai settles it when the stream is cut),
+    // so read that charge to show it. A reply moved to the free model
+    // (nice-ai's auto_downgrade only ever moves to it) is priced free;
+    // nothing to read.
+    if ((stopped || !ended) && !meta.cost && !meta.downgraded && typeof meta.hold === 'string') {
+      const read = _settledCost(meta.hold);
+      const cost = await (stopped ? read : Promise.race([read, new Promise(r => setTimeout(() => r(null), BROKE_WAIT_MS))]));
+      if (cost) meta.cost = cost;
     }
+    if (!stopped && failure) return final(text ? `The reply was cut off: ${failure}` : failure);
+    if (!stopped && !ended) return final(text ? 'The reply was cut off before it finished.' : 'The model sent back an empty reply.');
+    // Stopped or whole: what arrived, for the caller to drop or keep.
     return {
       data: {
         content: [{ type: 'text', text }],
@@ -1596,8 +1665,8 @@ const AgentExecutor = (() => {
      With keepToolTurns, images the user attached count the same way. */
   const MAX_TOOL_IMAGES = 2;
   const _IMAGE_GONE = '[An earlier screenshot was left out to save space.]';
-  const _IMAGE_TEXT_PATH = '[A screenshot was taken, but replies written as text cannot carry images. Use browser_read for the page as text.]';
-  const _IMAGE_BLIND = '[A screenshot was taken, but this model cannot see images. Use browser_read for the page as text.]';
+  const _IMAGE_TEXT_PATH = '[A picture came back, but replies written as text cannot carry images. If you have browser_read, use it for the page as text.]';
+  const _IMAGE_BLIND = '[A picture came back, but this model cannot see images. If you have browser_read, use it for the page as text.]';
   const _DATA_IMAGE = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
 
   function _modelSees(id) {
@@ -1610,7 +1679,9 @@ const AgentExecutor = (() => {
   function _splitToolImages(result) {
     if (!result || typeof result !== 'object' || !Array.isArray(result.__images)) return { result, images: [] };
     const { __images, ...rest } = result;
-    return { result: rest, images: __images.filter(u => typeof u === 'string' && _DATA_IMAGE.test(u)) };
+    // Nothing but words beside the pictures: they go as words, not as JSON.
+    const words = Object.keys(rest).length === 1 && typeof rest.text === 'string' ? rest.text : rest;
+    return { result: words, images: __images.filter(u => typeof u === 'string' && _DATA_IMAGE.test(u)) };
   }
 
   /** The messages as sent to `modelId`: tool images past the latest few, or all of them for a model that can't see, become text. Never changes `messages`. */
@@ -1635,6 +1706,17 @@ const AgentExecutor = (() => {
       out[i] = { ...m, content: parts };
     }
     return out;
+  }
+
+  /* Whether a model reads each file in the conversation that the one picked
+     reads. One that can't would answer as if the file was not there. */
+  function _readsAsMuch(id, picked, messages) {
+    const card = (x) => (typeof ModelCatalog !== 'undefined' && ModelCatalog.getById && ModelCatalog.getById(x)) || {};
+    const has = card(id), had = card(picked);
+    const needs = (p) => p.type === 'document' ? 'pdf'
+      : p.type === 'media' ? (/^data:video\//.test(p.media.url) ? 'video' : 'audio')
+      : p.type === 'image_url' && !p._toolImage ? 'vision' : null;
+    return !messages.some(m => Array.isArray(m.content) && m.content.some(p => p && had[needs(p)] && !has[needs(p)]));
   }
 
   /* shouldStop: for a reply that is not shown as it is written (one with
@@ -1697,9 +1779,9 @@ const AgentExecutor = (() => {
      the agent loop, the Integrations pill labels, and the bus all agree on
      what counts as a write. ToolRegistry loads before AgentExecutor (script
      order + hard dependency), so it is always present at call time. */
-  function _isSideEffectTool(toolId) {
+  function _isSideEffectTool(toolId, hints) {
     return typeof ToolRegistry !== 'undefined' && typeof ToolRegistry.isSideEffect === 'function'
-      ? ToolRegistry.isSideEffect(toolId)
+      ? ToolRegistry.isSideEffect(toolId, hints)
       : false;
   }
 
@@ -1728,10 +1810,10 @@ const AgentExecutor = (() => {
    * Classify a tool as read-only vs write/destructive. Used by the
    * Integrations view to badge each tool pill so users can see at a
    * glance what a connection is capable of. Returns 'write' for any
-   * side-effect tool, 'read' otherwise.
+   * side-effect tool, 'read' otherwise. `hints`: ToolRegistry.isSideEffect's.
    */
-  function classifyTool(toolId) {
-    return _isSideEffectTool(toolId) ? 'write' : 'read';
+  function classifyTool(toolId, hints) {
+    return _isSideEffectTool(toolId, hints) ? 'write' : 'read';
   }
 
   /**
@@ -1770,6 +1852,8 @@ const AgentExecutor = (() => {
    *     _stepCap); false ends the turn (`stopped`, `costDeclined`)
    *   - keepToolTurns: keep each turn's tool calls and results in the
    *     history, not only its answer
+   *   - needsTools: who can't do without tools ('Code'); a model that takes
+   *     none then ends the turn with words that say so
    *   - shouldStop: () => bool; true calls the turn off before its next
    *     model call or tool (the result comes back with `stopped: true`)
    * @returns {Object} Conversation controller with send(), history(), reset()

@@ -294,10 +294,15 @@ const Subscription = (() => {
     return typeof text === 'string' ? text.replace(/\bBilling page\b/g, 'Credit page') : text;
   }
 
+  // The refusals that credit ends (nice-ai's 402s, an older server's too).
+  // Any other code, such as a changed price, a two-step code still owed or
+  // the platform's IDLE_TIMEOUT, is for the reply to say.
+  const BILLING_CODES = new Set(['insufficient_credit', 'free_limit', 'insufficient_tokens', 'subscription_required', 'addon_required', 'past_due']);
+
   /** Translate a 402 response from `nice-ai` into an actionable toast.
       Returns true if the body was a billing error and was handled. */
   function handleBillingError(body) {
-    if (!body || !body.code) return false;
+    if (!body || !BILLING_CODES.has(body.code)) return false;
     if (typeof Notify === 'undefined') return true;
 
     // One balance in dollars (billing by real tokens): every block is "not
@@ -349,7 +354,7 @@ const Subscription = (() => {
       error so a missing, slow, or failing function never blocks the user —
       the Payment-Link fallback always works. One subscription with items
       (vs one Stripe sub per Payment Link) is the root-cause fix for the
-      multi-row past_due bug class. See docs/stripe-subscribe-spec.md. */
+      multi-row past_due bug class. */
   async function _tryStripeSubscribe(body) {
     if (typeof SB === 'undefined' || !SB.isReady || !SB.isReady()) return null;
     // Tell the function which Stripe mode to run in (test coexists with live).

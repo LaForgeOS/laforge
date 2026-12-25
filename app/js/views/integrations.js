@@ -13,39 +13,41 @@ const IntegrationsView = (() => {
      (e.g. the 'google' card matches google-gmail / google-calendar /
      google-drive rows written by the google-oauth callback). */
   const MCP_CATALOG = [
-    { id:'google',    name:'Google Workspace', desc:'Gmail, Drive, Calendar — read & write',                    icon:'brand-google',    tools:['gmail_search','gmail_read','gmail_send','gmail_draft','drive_search','drive_read','calendar_list','calendar_create','calendar_update'], transport:'streamable-http', auth:'oauth', cat:'workspace' },
-    { id:'microsoft', name:'Microsoft 365',    desc:'Outlook, Calendar, Contacts, OneDrive — read & write',     icon:'brand-microsoft', tools:['outlook_search_messages','outlook_send_message','outlook_create_draft','calendar_ms_list_events','calendar_ms_create_event','contacts_ms_search','onedrive_search_files','onedrive_read_file','onedrive_upload_file'], transport:'streamable-http', auth:'oauth', cat:'workspace' },
+    { id:'google',    name:'Google Workspace', desc:'Reads Gmail and Calendar. In Drive, only files La Forge made.', find:'email files', icon:'brand-google', tools:['gmail_search_messages','gmail_read_message','gmail_list_labels','calendar_list_events','calendar_get_event','calendar_list_calendars','drive_search_files','drive_get_file','drive_read_file','drive_upload_file','drive_create_folder'], transport:'streamable-http', auth:'oauth', cat:'workspace' },
+    { id:'microsoft', name:'Microsoft 365',    desc:'Outlook, Calendar, Contacts, OneDrive — read & write', find:'email files', icon:'brand-microsoft', tools:['outlook_search_messages','outlook_send_message','outlook_create_draft','calendar_ms_list_events','calendar_ms_create_event','contacts_ms_search','onedrive_search_files','onedrive_read_file','onedrive_upload_file'], transport:'streamable-http', auth:'oauth', cat:'workspace' },
     { id:'hubspot',   name:'HubSpot',           desc:'CRM objects, properties, campaigns — read & write',          icon:'brand-hubspot',   tools:['search_crm_objects','get_crm_objects','manage_crm_objects','search_properties','get_properties','search_owners','get_organization_details','get_user_details','get_campaign_contacts_by_type','get_campaign_analytics','get_campaign_asset_metrics'], transport:'streamable-http', auth:'oauth', cat:'crm' },
-    { id:'github',    name:'GitHub',            desc:'Repos, issues, pull requests, code, releases, Actions — read-only', icon:'brand-github', tools:['search_code','search_issues','search_pull_requests','search_repositories','search_users','get_commit','get_file_contents','get_label','get_latest_release','get_me','get_release_by_tag','get_tag','get_team_members','get_teams','issue_read','pull_request_read','list_branches','list_commits','list_issue_types','list_issues','list_pull_requests','list_releases','list_tags'], transport:'streamable-http', auth:'oauth', cat:'dev' },
-    { id:'slack',     name:'Slack',             desc:'Messages, channels, threads, canvases, users — read-only',         icon:'brand-slack',  tools:['slack_search_public','slack_search_public_and_private','slack_search_channels','slack_search_users','slack_read_channel','slack_read_thread','slack_read_canvas','slack_read_user_profile'], transport:'streamable-http', auth:'oauth', cat:'comms' },
+    { id:'github',    name:'GitHub',            desc:'Repos, issues, pull requests, code, releases, Actions — read & write', icon:'brand-github', tools:['search_code','search_issues','search_pull_requests','search_repositories','search_users','get_commit','get_file_contents','get_label','get_latest_release','get_me','get_release_by_tag','get_tag','get_team_members','get_teams','issue_read','pull_request_read','list_branches','list_commits','list_issue_types','list_issues','list_pull_requests','list_releases','list_tags'], transport:'streamable-http', auth:'oauth', cat:'dev' },
+    { id:'slack',     name:'Slack',             desc:'Messages, channels, threads, canvases, users — read & write',         icon:'brand-slack',  tools:['slack_search_public','slack_search_public_and_private','slack_search_channels','slack_search_users','slack_read_channel','slack_read_thread','slack_read_canvas','slack_read_user_profile'], transport:'streamable-http', auth:'oauth', cat:'comms' },
     { id:'linear',    name:'Linear',            desc:'Issues, projects, comments, teams, cycles, docs — read-only',      icon:'brand-linear', tools:['list_issues','get_issue','list_projects','get_project','list_teams','get_team','list_users','get_user','list_comments','list_cycles','list_milestones','get_milestone','list_documents','get_document','list_issue_labels','list_project_labels','list_issue_statuses','get_issue_status','get_attachment','extract_images','search_documentation'], transport:'streamable-http', auth:'oauth', cat:'pm' },
-    { id:'notion',    name:'Notion',            desc:'Pages, databases, comments, teams, users — read-only',             icon:'brand-notion', tools:['notion-search','notion-fetch','notion-get-comments','notion-get-teams','notion-get-users'], transport:'streamable-http', auth:'oauth', cat:'docs' },
-    { id:'stripe',    name:'Stripe',            desc:'Customers, payments, subscriptions, invoices, products — read-only', icon:'brand-stripe', tools:['list_customers','list_payment_intents','list_subscriptions','list_invoices','list_products','list_prices','list_coupons','list_disputes','retrieve_balance','get_stripe_account_info','fetch_stripe_resources','search_stripe_resources','search_stripe_documentation','stripe_api_details','stripe_api_search','stripe_integration_recommender'], transport:'streamable-http', auth:'oauth', cat:'payments' },
+    { id:'notion',    name:'Notion',            desc:'Pages, databases, comments, teams, users',             icon:'brand-notion', tools:['notion-search','notion-fetch','notion-get-comments','notion-get-teams','notion-get-users'], transport:'streamable-http', auth:'oauth', cat:'docs' },
+    { id:'stripe',    name:'Stripe',            desc:'Customers, payments, subscriptions, invoices, products', icon:'brand-stripe', tools:['list_customers','list_payment_intents','list_subscriptions','list_invoices','list_products','list_prices','list_coupons','list_disputes','retrieve_balance','get_stripe_account_info','fetch_stripe_resources','search_stripe_resources','search_stripe_documentation','stripe_api_details','stripe_api_search','stripe_integration_recommender'], transport:'streamable-http', auth:'oauth', cat:'payments' },
     { id:'atlassian', name:'Atlassian',         desc:'Jira issues, Confluence pages, Compass components — read-only',     icon:'brand-atlassian', tools:['searchJiraIssuesUsingJql','getJiraIssue','getVisibleJiraProjects','getTransitionsForJiraIssue','getIssueLinkTypes','getJiraIssueRemoteIssueLinks','getJiraIssueTypeMetaWithFields','getJiraProjectIssueTypesMetadata','lookupJiraAccountId','searchConfluenceUsingCql','getConfluencePage','getConfluenceSpaces','getPagesInConfluenceSpace','getConfluencePageDescendants','getConfluencePageFooterComments','getConfluencePageInlineComments','getConfluenceCommentChildren','searchAtlassian','fetchAtlassian','getTeamworkGraphContext','getTeamworkGraphObject','getCompassComponent','getCompassComponents','getCompassComponentActivityEvents','getCompassComponentLabels','getCompassComponentTypes','getCompassCustomFieldDefinitions','getCompassComponentsOwnedByMyTeams','atlassianUserInfo','getAccessibleAtlassianResources'], transport:'streamable-http', auth:'oauth', cat:'pm' },
-    { id:'cloudflare',name:'Cloudflare',        desc:'Workers, KV, R2, D1, Hyperdrive — read-only (D1 query allows raw SQL)', icon:'brand-cloudflare', tools:['accounts_list','set_active_account','search_cloudflare_documentation','workers_list','workers_get_worker','workers_get_worker_code','kv_namespaces_list','kv_namespace_get','r2_buckets_list','r2_bucket_get','d1_databases_list','d1_database_get','d1_database_query','hyperdrive_configs_list','hyperdrive_config_get','migrate_pages_to_workers_guide'], transport:'streamable-http', auth:'oauth', cat:'dev' },
+    { id:'cloudflare',name:'Cloudflare',        desc:'Workers, KV, R2, D1, Hyperdrive — read, and run any SQL on D1', icon:'brand-cloudflare', tools:['accounts_list','set_active_account','search_cloudflare_documentation','workers_list','workers_get_worker','workers_get_worker_code','kv_namespaces_list','kv_namespace_get','r2_buckets_list','r2_bucket_get','d1_databases_list','d1_database_get','d1_database_query','hyperdrive_configs_list','hyperdrive_config_get','migrate_pages_to_workers_guide'], transport:'streamable-http', auth:'oauth', cat:'dev' },
     { id:'cf-browser', name:'Cloudflare Browser',       desc:'Read web pages — HTML, Markdown, screenshots — billed to your Cloudflare account', icon:'brand-cloudflare', tools:['accounts_list','set_active_account','get_url_html_content','get_url_markdown','get_url_screenshot'], transport:'streamable-http', auth:'oauth', cat:'dev' },
     { id:'cf-observability', name:'Cloudflare Observability', desc:'Workers logs, metrics, field discovery — read-only debugging for production Workers', icon:'brand-cloudflare', tools:['accounts_list','set_active_account','query_worker_observability','observability_keys','observability_values'], transport:'streamable-http', auth:'oauth', cat:'dev' },
     { id:'cf-builds',  name:'Cloudflare Builds',        desc:'Workers Builds CI/CD — list builds, fetch details, pull logs — read-only',          icon:'brand-cloudflare', tools:['accounts_list','set_active_account','workers_builds_set_active_worker','workers_builds_list_builds','workers_builds_get_build','workers_builds_get_build_logs'], transport:'streamable-http', auth:'oauth', cat:'dev' },
     { id:'sentry',    name:'Sentry',            desc:'Issues, events, projects, releases, Seer analysis — read-only',     icon:'brand-sentry', tools:['find_organizations','find_projects','find_teams','find_releases','find_dsns','get_issue_details','get_event_details','get_trace_details','get_doc_url','search_issues','search_events','analyze_issue_with_seer','get_seer_run_state','whoami'], transport:'streamable-http', auth:'oauth', cat:'dev' },
     { id:'calendly',  name:'Calendly',          desc:'Scheduling: event types, availability, booked meetings', icon:'brand-calendly', tools:['availability-list_user_availability_schedules','availability-get_user_availability_schedule','availability-list_user_busy_times','event_types-create_event_type','event_types-update_event_type','event_types-list_event_types','event_types-get_event_type','event_types-list_event_type_available_times','event_types-list_event_type_availability_schedule','event_types-update_event_type_availability_schedule','locations-list_user_meeting_locations','meetings-list_events','meetings-get_event','meetings-cancel_event','meetings-create_invitee','meetings-list_event_invitees','meetings-get_event_invitee','meetings-create_invitee_no_show','meetings-get_invitee_no_show','meetings-delete_invitee_no_show','notetaker-list_recaps','notetaker-get_recap','notetaker-get_recap_transcript','organizations-get_organization','organizations-list_organization_memberships','organizations-get_organization_membership','organizations-list_organization_invitations','organizations-create_organization_invitation','organizations-revoke_organization_invitation','routing_forms-list_routing_forms','routing_forms-get_routing_form','routing_forms-list_routing_form_submissions','routing_forms-get_routing_form_submission','scheduling_links-create_single_use_scheduling_link','shares-create_share','users-get_current_user','users-get_user','list_calendly_skills','load_calendly_skill'], transport:'streamable-http', auth:'oauth', cat:'workspace' },
-    { id:'zapier',    name:'Zapier',            desc:'Discover and run any of 9,000+ Zapier-connected apps — actions you enable surface as tools', icon:'brand-zapier', tools:['discover_zapier_actions','enable_zapier_action','list_enabled_zapier_actions','execute_zapier_read_action'], transport:'streamable-http', auth:'none', cat:'automation' },
+    { id:'zapier',    name:'Zapier',            desc:'Runs actions in the apps you use with Zapier. The ones you turn on there show up as tools.', icon:'brand-zapier', tools:['discover_zapier_actions','enable_zapier_action','list_enabled_zapier_actions','execute_zapier_read_action'], transport:'streamable-http', auth:'none', cat:'automation' },
     { id:'airtable',  name:'Airtable',          desc:'Workspaces, bases, tables, records, comments — read-only',           icon:'brand-airtable', tools:['list_workspaces','list_bases','get_base_schema','list_tables','list_records','search_records','get_record','list_record_comments'], transport:'streamable-http', auth:'oauth', cat:'docs' },
-    { id:'monday',    name:'monday.com',        desc:'Boards, items, sub-items, updates, documents — pending monday.com public-app review',           icon:'brand-monday', tools:['monday-list-boards','monday-get-board-groups','monday-list-items-in-groups','monday-list-subitems-in-items','monday-get-board-by-id','monday-get-item-by-id','monday-get-update','monday-list-documents','monday-get-document-content'], transport:'streamable-http', auth:'oauth', cat:'pm', comingSoon:true },
-    { id:'klaviyo',   name:'Klaviyo',           desc:'Profiles, lists, segments, campaigns, flows, events, metrics — read-only', icon:'brand-klaviyo', tools:['get_profiles','get_profile','get_lists','get_list','get_segments','get_segment','get_campaigns','get_campaign','get_events','get_metrics','get_metric','get_flows','get_flow'], transport:'streamable-http', auth:'oauth', cat:'marketing' },
+    { id:'monday',    name:'monday.com',        desc:'Boards, items, sub-items, updates, documents',           icon:'brand-monday', tools:['monday-list-boards','monday-get-board-groups','monday-list-items-in-groups','monday-list-subitems-in-items','monday-get-board-by-id','monday-get-item-by-id','monday-get-update','monday-list-documents','monday-get-document-content'], transport:'streamable-http', auth:'oauth', cat:'pm', comingSoon:true },
+    { id:'klaviyo',   name:'Klaviyo',           desc:'Profiles, lists, segments, campaigns, flows, events, metrics', icon:'brand-klaviyo', tools:['get_profiles','get_profile','get_lists','get_list','get_segments','get_segment','get_campaigns','get_campaign','get_events','get_metrics','get_metric','get_flows','get_flow'], transport:'streamable-http', auth:'oauth', cat:'marketing' },
     { id:'miro',      name:'Miro',              desc:'Boards, items, connectors, tags, search — read-only',                icon:'brand-miro', tools:['list_boards','get_specific_board','list_items_on_board','get_specific_item','list_connectors_on_board','get_specific_connector','list_tags_on_board','get_tag','search_board_content'], transport:'streamable-http', auth:'oauth', cat:'design' },
     { id:'replicate', name:'Replicate',         desc:'Bring your own Replicate account — search and run thousands of open-source models (Flux, Stable Diffusion, Kling, Luma, Bark) billed to your Replicate account, not La Forge', icon:'brand-replicate', tools:['search','search_docs','list_collections','get_collections','list_hardware','get_account','list_models','get_models','list_models_examples','get_models_readme','list_models_versions','get_models_versions','create_models','update_models','create_models_predictions','create_predictions','list_predictions','get_predictions','cancel_predictions','create_deployments','update_deployments','list_deployments','get_deployments','create_deployments_predictions','create_trainings','list_trainings','get_trainings','cancel_trainings'], transport:'streamable-http', auth:'oauth', cat:'media' },
-    { id:'vercel',    name:'Vercel',            desc:'Deployments, projects, build & runtime logs — pending Vercel partner approval',  icon:'brand-vercel', tools:['list_teams','list_projects','get_project','list_deployments','get_deployment','get_deployment_build_logs','get_runtime_logs','search_documentation'], transport:'streamable-http', auth:'oauth', cat:'dev', comingSoon:true },
-    { id:'asana',     name:'Asana',             desc:'Projects, tasks, sections, comments — pending Asana partner approval',           icon:'brand-asana', tools:['list_workspaces','list_projects','get_project','list_tasks','get_task','search_tasks'], transport:'streamable-http', auth:'oauth', cat:'pm', comingSoon:true },
-    { id:'figma',     name:'Figma',             desc:'Files, frames, components, design tokens — pending Figma Dev Mode partner approval', icon:'brand-figma', tools:['list_files','get_file','get_node','get_components','search_files'], transport:'streamable-http', auth:'oauth', cat:'design', comingSoon:true },
-    { id:'docusign',  name:'DocuSign',          desc:'Envelopes, templates, accounts, folders — pending DocuSign Partner Program enrollment', icon:'brand-docusign', tools:['list_envelopes','get_envelope','list_templates','get_template','list_accounts','list_folders','get_user_info'], transport:'streamable-http', auth:'oauth', cat:'docs', comingSoon:true },
+    { id:'vercel',    name:'Vercel',            desc:'Deployments, projects, build & runtime logs',  icon:'brand-vercel', tools:['list_teams','list_projects','get_project','list_deployments','get_deployment','get_deployment_build_logs','get_runtime_logs','search_documentation'], transport:'streamable-http', auth:'oauth', cat:'dev', comingSoon:true },
+    { id:'asana',     name:'Asana',             desc:'Projects, tasks, sections, comments',           icon:'brand-asana', tools:['list_workspaces','list_projects','get_project','list_tasks','get_task','search_tasks'], transport:'streamable-http', auth:'oauth', cat:'pm', comingSoon:true },
+    { id:'figma',     name:'Figma',             desc:'Files, frames, components, design tokens', icon:'brand-figma', tools:['list_files','get_file','get_node','get_components','search_files'], transport:'streamable-http', auth:'oauth', cat:'design', comingSoon:true },
+    { id:'docusign',  name:'DocuSign',          desc:'Envelopes, templates, accounts, folders', icon:'brand-docusign', tools:['list_envelopes','get_envelope','list_templates','get_template','list_accounts','list_folders','get_user_info'], transport:'streamable-http', auth:'oauth', cat:'docs', comingSoon:true },
   ];
 
   /* Exact match on catalog_id, then umbrella-prefix fallback so
-     per-service rows resolve to the umbrella card. */
+     per-service rows resolve to the umbrella card. One of them that needs
+     signing in again stands for them all: they share the sign-in. */
   function _matchConnection(catalogId, mcps) {
     const exact = mcps.find(c => c.catalog_id === catalogId);
     if (exact) return exact;
-    return mcps.find(c => c.catalog_id && c.catalog_id.startsWith(catalogId + '-'));
+    const rows = mcps.filter(c => c.catalog_id && c.catalog_id.startsWith(catalogId + '-'));
+    return rows.find(c => c.status === 'error') || rows[0];
   }
 
   // A persisted connection carries its Supabase row UUID as its id. Rows
@@ -60,6 +62,17 @@ const IntegrationsView = (() => {
   // catalog ids / custom-url keys with a create in flight, so a double-click
   // can't open a second insert while the first is unconfirmed.
   const _connecting = new Set();
+
+  // Back from a provider whose sign-in could not be saved
+  // (?google_oauth_error=…). Any link can say so: only its name is used.
+  function _sayNotSaved() {
+    const [path, query] = window.location.hash.split('?');
+    const key = [...new URLSearchParams(query || '').keys()].find(k => k.endsWith('_error'));
+    const service = key && MCP_CATALOG.find(m => key.startsWith(m.id.replace(/-/g, '_') + '_'));
+    if (!service) return;
+    history.replaceState(null, '', path);
+    if (typeof Notify !== 'undefined') Notify.send({ title: 'Connection failed', message: `Could not finish connecting ${service.name}, please try again.`, type: 'error' });
+  }
 
   /* ── OAuth Return Handler ─────────────────────────────────────── */
   /* Lookup of `?<provider>_connected=true` params we may receive when
@@ -81,7 +94,7 @@ const IntegrationsView = (() => {
     cf_builds_connected:{ title: 'Cloudflare Builds connected', message: 'Workers Builds is now linked.' },
     sentry_connected:    { title: 'Sentry connected',       message: 'Your Sentry organization is now linked.' },
     calendly_connected:  { title: 'Calendly connected',     message: 'Your Calendly account is now linked.' },
-    zapier_connected:    { title: 'Zapier connected',       message: 'Your Zapier MCP server is now linked. Visit mcp.zapier.com to enable specific actions across 9,000+ apps.' },
+    zapier_connected:    { title: 'Zapier connected',       message: 'Your Zapier MCP server is now linked. Pick the actions it may use at mcp.zapier.com.' },
     airtable_connected:  { title: 'Airtable connected',     message: 'Your Airtable workspace is now linked.' },
     monday_connected:    { title: 'monday.com connected',   message: 'Your monday.com workspace is now linked.' },
     klaviyo_connected:   { title: 'Klaviyo connected',      message: 'Your Klaviyo account is now linked.' },
@@ -90,19 +103,19 @@ const IntegrationsView = (() => {
   };
 
   let _oauthHandled = false;
+  let _returned = ''; // the connector a provider sent the user back from, until the rows are read
   let _bar = null; // where the toolbar is drawn: the page's header row, or the view
   function _handleOAuthReturn(el) {
     if (_oauthHandled) return;
     const hashParts = window.location.hash.split('?');
     const params = new URLSearchParams(hashParts[1] || window.location.search || '');
 
-    let toast = null;
-    for (const key of Object.keys(OAUTH_RETURN_TOASTS)) {
-      if (params.get(key) === 'true') { toast = OAUTH_RETURN_TOASTS[key]; break; }
-    }
-    if (!toast) return;
+    const key = Object.keys(OAUTH_RETURN_TOASTS).find(k => params.get(k) === 'true');
+    if (!key) return;
 
     _oauthHandled = true;
+    // Any link can carry it, so it is said once the account's rows have it so.
+    _returned = key.replace('_connected', '').replace(/_/g, '-');
     // Clean URL first so a re-render won't see the param a second time.
     const cleanHash = hashParts[0] || '#/connections';
     history.replaceState(null, '', cleanHash);
@@ -110,15 +123,20 @@ const IntegrationsView = (() => {
     // State subscription redraws the cards when it lands. With nothing
     // loaded yet, render() is about to fetch anyway.
     if (!_pending()) _loadMcps();
-    if (typeof Notify !== 'undefined') {
-      Notify.send({ title: toast.title, message: toast.message, type: 'system' });
-    }
+  }
+
+  function _sayConnected(service) {
+    const conn = _matchConnection(service, _conns());
+    const toast = OAUTH_RETURN_TOASTS[service.replace(/-/g, '_') + '_connected'];
+    if (!toast || !conn || conn.status === 'error' || typeof Notify === 'undefined') return;
+    Notify.send({ title: toast.title, message: toast.message, type: 'system' });
   }
 
   /* ── Render ───────────────────────────────────────────────────── */
   function render(el) {
     // Handle OAuth return redirect
     _handleOAuthReturn(el);
+    _sayNotSaved();
 
     // A fresh mount starts from the default toolbar, so the search and view
     // state match what the markup below shows.
@@ -139,10 +157,10 @@ const IntegrationsView = (() => {
             </div>
             <p class="integrations-stats">${_statsHTML()}</p>
             <div class="intg-view-toggle">
-              <button class="bp-rarity-btn active" data-view="grid" id="mcp-view-grid" title="Grid view">
+              <button class="bp-rarity-btn active" data-view="grid" id="mcp-view-grid" title="Grid view" aria-pressed="true">
                 <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
               </button>
-              <button class="bp-rarity-btn" data-view="list" id="mcp-view-list" title="List view">
+              <button class="bp-rarity-btn" data-view="list" id="mcp-view-list" title="List view" aria-pressed="false">
                 <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
               </button>
             </div>
@@ -173,9 +191,9 @@ const IntegrationsView = (() => {
 
       <!-- Custom MCP Modal -->
       <div class="modal-overlay" id="modal-add-mcp">
-        <div class="modal-box">
+        <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="mcp-title">
           <div class="modal-hdr">
-            <h3 class="modal-title">Add a custom MCP server</h3>
+            <h3 class="modal-title" id="mcp-title">Add a custom MCP server</h3>
             <button class="modal-close" id="close-mcp-modal" aria-label="Close">
               <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-x"/></svg>
             </button>
@@ -188,7 +206,7 @@ const IntegrationsView = (() => {
               </div>
               <div class="auth-field">
                 <label for="mcp-url">Server URL</label>
-                <input type="url" id="mcp-url" required placeholder="https://mcp.example.com" />
+                <input type="url" id="mcp-url" required placeholder="https://mcp.example.com" aria-describedby="mcp-error" />
               </div>
               <div class="auth-field">
                 <label for="mcp-transport">Transport</label>
@@ -198,7 +216,7 @@ const IntegrationsView = (() => {
                 </select>
               </div>
               <p class="auth-sub">The server has to work without a sign-in, or carry its access in the URL. La Forge can't keep a separate key or token for it yet.</p>
-              <div class="auth-error" id="mcp-error"></div>
+              <div class="auth-error" id="mcp-error" role="alert"></div>
               <button type="submit" class="auth-submit">Connect server</button>
             </form>
           </div>
@@ -207,9 +225,9 @@ const IntegrationsView = (() => {
 
       <!-- Zapier Connect Modal -->
       <div class="modal-overlay" id="modal-zapier">
-        <div class="modal-box">
+        <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="zapier-title">
           <div class="modal-hdr">
-            <h3 class="modal-title">Connect Zapier</h3>
+            <h3 class="modal-title" id="zapier-title">Connect Zapier</h3>
             <button class="modal-close" id="close-zapier-modal" aria-label="Close">
               <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-x"/></svg>
             </button>
@@ -219,9 +237,9 @@ const IntegrationsView = (() => {
               <p class="auth-sub">Zapier gives each account its own MCP server URL. Visit <a href="https://mcp.zapier.com" target="_blank" rel="noopener">mcp.zapier.com</a>, create or open your MCP server, then copy its Server URL (it contains a private access token) and paste it below.</p>
               <div class="auth-field">
                 <label for="zapier-url">MCP Server URL</label>
-                <input type="url" id="zapier-url" required placeholder="https://mcp.zapier.com/api/v1/connect?token=..." />
+                <input type="url" id="zapier-url" required placeholder="https://mcp.zapier.com/api/v1/connect?token=..." aria-describedby="zapier-error" />
               </div>
-              <div class="auth-error" id="zapier-error"></div>
+              <div class="auth-error" id="zapier-error" role="alert"></div>
               <button type="submit" class="auth-submit">Connect Zapier</button>
             </form>
           </div>
@@ -262,14 +280,18 @@ const IntegrationsView = (() => {
     const mcps = _conns();
     const wait = _pending();
     const num = (n) => (wait ? '…' : n);
-    const errors = mcps.filter(m => m.status === 'error').length;
+    // As the cards show them: Google's three rows are one connection.
+    const cards = MCP_CATALOG.map(m => _cardConn(m, mcps)).filter(Boolean), own = _customConns(mcps);
+    const count = (list, status) => list.filter(m => m.status === status).length;
     const tools = mcps.reduce((sum, c) => sum + (c.available_tools || []).length, 0);
     if (!wait && !mcps.length) return '';
     const stat = (n, label) => `<span class="intg-stat"><span class="intg-stat-num">${n}</span> ${label}</span>`;
+    const bad = (n, label, tip) => (n ? `<span class="intg-stat" title="${tip}"><span class="status-dot dot-r"></span><span class="intg-stat-num">${n}</span> ${label}</span>` : '');
     return [
-      stat(num(mcps.filter(m => m.status === 'connected').length), 'connected'),
+      stat(num(count([...cards, ...own], 'connected')), 'connected'),
       stat(num(tools), tools === 1 ? 'tool' : 'tools'),
-      errors ? `<span class="intg-stat" title="The provider rejected these connections' sign-in. Click Reconnect on the card to sign in again."><span class="status-dot dot-r"></span><span class="intg-stat-num">${errors}</span> to reconnect</span>` : '',
+      bad(count(cards, 'error'), 'to reconnect', 'The provider rejected these connections\' sign-in. Click Reconnect on the card to sign in again.'),
+      bad(count(own, 'error'), 'not reached', 'These servers of your own didn\'t answer. Click Find tools on the card to try again.'),
     ].filter(Boolean).join('<span class="intg-stat-sep" aria-hidden="true">·</span>');
   }
 
@@ -317,28 +339,49 @@ const IntegrationsView = (() => {
   }
 
   /* ── Card Renderers ──────────────────────────────────────────── */
+  /* What a card shows: its row, or the rows of Google's services as one. They
+     share a sign-in, so when one of them needs it again the card does. */
+  function _cardConn(mcp, mcps) {
+    const conn = _matchConnection(mcp.id, mcps);
+    const rows = conn ? _cardConns(conn.id, mcp.id) : [];
+    if (rows.length < 2) return conn;
+    const all = (list) => [...new Set(rows.flatMap(c => list(c) || []))];
+    return {
+      ...(rows.find(c => c.status === 'error') || conn),
+      name: mcp.name,
+      available_tools: all(c => c.available_tools),
+      enabled_tools: all(_toolsOn),
+      tool_definitions: Object.assign({}, ...rows.map(c => c.tool_definitions)),
+    };
+  }
+
+  // Each button's name says its app: "Connect" alone is on every card.
   function _renderActionButton(mcp, conn, size) {
     const sizeCls = size === 'xs' ? 'btn-xs' : 'btn-sm';
     if (mcp.comingSoon) {
-      return `<button class="btn ${sizeCls}" disabled>Coming soon</button>`;
+      return `<button class="btn ${sizeCls}" aria-label="${mcp.name}: coming soon" disabled>Coming soon</button>`;
     }
     if (_pending()) {
       return `<button class="btn ${sizeCls}" disabled>${_loadFailed ? 'Unavailable' : 'Loading…'}</button>`;
     }
+    // Not disabled: that would drop the focus. Another press does nothing.
+    if (_starting.has(mcp.id)) {
+      return `<button class="btn ${sizeCls} mcp-connect-btn" data-catalog-id="${mcp.id}" aria-label="Connecting ${mcp.name}" aria-disabled="true">Connecting…</button>`;
+    }
     if (conn && conn.status === 'error') {
       const baseTip = 'The OAuth token for this connection was rejected by the provider. Click to re-authorize.';
       const tip = conn.last_error ? `${baseTip}\n\nGateway: ${conn.last_error}` : baseTip;
-      return `<button class="btn ${sizeCls} btn-danger mcp-reconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}" title="${Utils.escAttr(tip)}"><span class="status-dot dot-r"></span> Reconnect</button>`;
+      return `<button class="btn ${sizeCls} btn-danger mcp-reconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}" aria-label="Reconnect ${mcp.name}" title="${Utils.escAttr(tip)}"><span class="status-dot dot-r"></span> Reconnect</button><button class="btn ${sizeCls} mcp-disconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}" aria-label="Disconnect ${mcp.name}">Disconnect</button>`;
     }
     if (conn) {
-      return `<button class="btn ${sizeCls} mcp-disconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}"><span class="status-dot dot-g"></span> Connected</button>${_renderToolsButton(conn, sizeCls)}`;
+      return `<button class="btn ${sizeCls} mcp-disconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}" aria-label="${mcp.name}: connected. Disconnect"><span class="status-dot dot-g"></span> Connected</button>${_renderToolsButton(conn, sizeCls, mcp.id)}`;
     }
-    return `<button class="btn ${sizeCls} btn-primary mcp-connect-btn" data-catalog-id="${mcp.id}">Connect</button>`;
+    return `<button class="btn ${sizeCls} btn-primary mcp-connect-btn" data-catalog-id="${mcp.id}" aria-label="Connect ${mcp.name}">Connect</button>`;
   }
 
   function _renderMcpCards(catalog, mcps, viewMode) {
     return catalog.map(mcp => {
-      const conn = _matchConnection(mcp.id, mcps);
+      const conn = _cardConn(mcp, mcps);
       const connected = !!conn;
       const errored = connected && conn.status === 'error';
       // OAuth tokens that the provider rejected — see _renderActionButton
@@ -354,7 +397,7 @@ const IntegrationsView = (() => {
       if (viewMode === 'list') {
         return `<div class="intg-list-row ${listMod}" data-cat="${mcp.cat}">
           <div class="intg-list-icon"><svg class="intg-list-icon-svg"><use href="#icon-${mcp.icon}"/></svg></div>
-          <span class="intg-list-name">${mcp.name}${errored ? ` <span class="mcp-error-badge" title="${Utils.escAttr(errorBadgeTip)}">Reconnect</span>` : ''}</span>
+          <span class="intg-list-name" role="heading" aria-level="2">${mcp.name}${errored ? ` <span class="mcp-error-badge" title="${Utils.escAttr(errorBadgeTip)}">Reconnect</span>` : ''}</span>
           <span class="intg-list-desc">${_descFor(mcp, conn)}</span>
           ${_renderActionButton(mcp, conn, 'xs')}
         </div>`;
@@ -367,7 +410,7 @@ const IntegrationsView = (() => {
         ? _renderToolPills(realTools, conn)
         : mcp.tools.map(t => `<span class="mcp-tool-pill">${t}</span>`).join('');
 
-      const scopeBadge = connected ? _renderScopeBadge(realTools) : '';
+      const scopeBadge = connected ? _renderScopeBadge(realTools, conn) : '';
       const cardBadgeTip = errored && conn.last_error
         ? `OAuth token rejected by the provider — click Reconnect to re-authorize.\n\nGateway: ${conn.last_error}`
         : 'OAuth token rejected by the provider — click Reconnect to re-authorize';
@@ -379,7 +422,7 @@ const IntegrationsView = (() => {
         <div class="mcp-catalog-top">
           <div class="mcp-catalog-icon"><svg class="mcp-catalog-icon-svg"><use href="#icon-${mcp.icon}"/></svg></div>
           <div class="mcp-catalog-info">
-            <span class="mcp-catalog-name">${mcp.name}${errorBadge || scopeBadge}</span>
+            <span class="mcp-catalog-name" role="heading" aria-level="2">${mcp.name}${errorBadge || scopeBadge}</span>
             <span class="mcp-catalog-desc">${_descFor(mcp, conn)}</span>
           </div>
         </div>
@@ -413,28 +456,30 @@ const IntegrationsView = (() => {
 
   function _renderCustomActions(conn, sizeCls) {
     const id = Utils.escAttr(conn.id);
+    const name = Utils.escAttr(_customName(conn));
     const tools = (conn.available_tools || []).length;
     // Chats offer a connection only once it has tools, and nothing else
     // asks a server that listed none. The gateway reaches a server by its
     // saved row, so a signed-out row has no one to ask. Not disabled while
     // it asks: the cards are redrawn, and a disabled button drops the focus.
     const asking = _discovering.has(conn.id);
-    const find = tools || !_isPersistedId(conn.id) ? '' : `<button type="button" class="btn ${sizeCls} mcp-discover-btn" data-conn-id="${id}"${asking ? ' aria-disabled="true"' : ''}>${asking ? 'Asking…' : 'Find tools'}</button>`;
+    const find = tools || !_isPersistedId(conn.id) ? '' : `<button type="button" class="btn ${sizeCls} mcp-discover-btn" data-conn-id="${id}" aria-label="${asking ? `Asking ${name} for its tools` : `Find tools for ${name}`}"${asking ? ' aria-disabled="true"' : ''}>${asking ? 'Asking…' : 'Find tools'}</button>`;
     const state = conn.status === 'error' ? '<span class="status-dot dot-r"></span> Disconnect' : '<span class="status-dot dot-g"></span> Connected';
-    return `${find}<button class="btn ${sizeCls} mcp-disconnect-btn" data-catalog-id="" data-conn-id="${id}">${state}</button>${_renderToolsButton(conn, sizeCls)}`;
+    return `${find}<button class="btn ${sizeCls} mcp-disconnect-btn" data-catalog-id="" data-conn-id="${id}" aria-label="${conn.status === 'error' ? `Disconnect ${name}` : `${name}: connected. Disconnect`}">${state}</button>${_renderToolsButton(conn, sizeCls)}`;
   }
 
   function _renderCustomCards(rows, viewMode) {
     return rows.map(conn => {
       const tools = conn.available_tools || [];
+      const none = conn.status === 'error' ? 'Could not be reached' : 'No tools yet';
       const name = _esc(_customName(conn));
       const desc = _esc(['Custom server', _hostOf(conn.server_url)].filter(Boolean).join(' · '));
       const icon = (cls) => `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-globe"/></svg>`;
       if (viewMode === 'list') {
         return `<div class="intg-list-row intg-list-row--connected" data-custom="${Utils.escAttr(conn.id)}">
           <div class="intg-list-icon">${icon('intg-list-icon-svg')}</div>
-          <span class="intg-list-name">${name}</span>
-          <span class="intg-list-desc">${desc}${tools.length ? '' : ' · No tools yet'}</span>
+          <span class="intg-list-name" role="heading" aria-level="2">${name}</span>
+          <span class="intg-list-desc">${desc}${tools.length ? '' : ` · ${none}`}</span>
           ${_renderCustomActions(conn, 'btn-xs')}
         </div>`;
       }
@@ -442,11 +487,11 @@ const IntegrationsView = (() => {
         <div class="mcp-catalog-top">
           <div class="mcp-catalog-icon">${icon('mcp-catalog-icon-svg')}</div>
           <div class="mcp-catalog-info">
-            <span class="mcp-catalog-name">${name}${_renderScopeBadge(tools)}</span>
+            <span class="mcp-catalog-name" role="heading" aria-level="2">${name}${_renderScopeBadge(tools, conn)}</span>
             <span class="mcp-catalog-desc">${desc}</span>
           </div>
         </div>
-        <div class="mcp-catalog-tools">${tools.length ? _renderToolPills(tools, conn) : '<span class="mcp-tool-pill mcp-tool-pill--more">No tools yet</span>'}</div>
+        <div class="mcp-catalog-tools">${tools.length ? _renderToolPills(tools, conn) : `<span class="mcp-tool-pill mcp-tool-pill--more">${none}</span>`}</div>
         <div class="mcp-catalog-footer">
           <span class="mcp-catalog-transport"></span>
           <span class="mcp-catalog-acts">${_renderCustomActions(conn, 'btn-sm')}</span>
@@ -456,8 +501,7 @@ const IntegrationsView = (() => {
   }
 
   /* Ask a saved server for its tools (through the gateway) and say how it
-     went. A row is saved as "connected" before anything has reached the
-     server, so this answer is the first word on whether it works. */
+     went: this answer is the first word on whether it works. */
   async function _discoverCustom(connId, name) {
     if (_discovering.has(connId)) return;
     const say = (title, message, type) => { if (typeof Notify !== 'undefined') Notify.send({ title, message, type }); };
@@ -471,55 +515,51 @@ const IntegrationsView = (() => {
       (card?.querySelector('.mcp-discover-btn') || card?.querySelector('.mcp-disconnect-btn'))?.focus();
     };
     let tools = null;
+    let why = '';
     _discovering.add(connId);
     redraw();
     try {
       if (!_isPersistedId(connId) || typeof McpBridge === 'undefined') throw new Error('unavailable');
       tools = await McpBridge.discoverTools(connId);
-    } catch (_) {
+    } catch (err) {
       tools = null;
+      why = (err && err.reason && Utils.plainError({ message: err.reason }, '')) || '';
     } finally {
       _discovering.delete(connId);
+      // An answer puts "connected" back.
+      if (!tools) _setConns(_conns().map(c => (c.id === connId ? { ...c, status: 'error' } : c)));
       redraw();
     }
     // Disconnected, or another account, while the server answered.
     if (!_conns().some(c => c.id === connId)) return;
-    if (!tools) say(`Could not reach ${name}`, 'It is saved, but La Forge could not read its tools. Check the URL and that the server needs no sign-in, then press Find tools on its card.', 'error');
+    if (!tools) say(`Could not reach ${name}`, `It is saved, but its tools could not be read${why ? ` (${why.replace(/\.$/, '')})` : ''}. Check the URL and that the server needs no sign-in, then press Find tools on its card.`, 'error');
     else if (!tools.length) say(`${name} has no tools`, 'The server answered and listed no tools, so chats have nothing to use. Press Find tools on its card to ask again.', 'error');
     else say('Custom MCP server connected', `${name} is now connected to your account.`, 'system');
   }
 
   /* ── Tool classification helpers ──────────────────────────────── */
 
-  /** Classify a tool ID as 'read' or 'write' using the same patterns
-      the agent-executor uses to decide which calls need approval. */
-  function _classifyTool(toolId) {
-    if (typeof AgentExecutor !== 'undefined' && AgentExecutor.classifyTool) {
-      return AgentExecutor.classifyTool(toolId);
-    }
-    // Fallback — keep in sync with AgentExecutor.classifyTool
-    const patterns = ['send', 'publish', 'post', 'create', 'delete',
-      'update', 'write', 'upload', 'reply', 'archive', 'move',
-      'rename', 'remove', 'drop', 'put', 'patch', 'insert',
-      'destroy', 'revoke', 'cancel', 'schedule'];
-    const n = String(toolId || '').toLowerCase();
-    return patterns.some(p => n.includes(p)) ? 'write' : 'read';
+  /** 'read', or 'write' for a tool a chat asks about first: the same rule. */
+  function _classifyTool(name, conn) {
+    const def = ((conn && conn.tool_definitions) || {})[name];
+    return AgentExecutor.classifyTool('mcp::' + name, def && def.annotations);
   }
 
-  /** Render the tool pill list with read/write coloring; a tool not ticked is dimmed. */
+  /** Render the tool pill list with read/write coloring; a tool not ticked is crossed out. */
   // A card names this many tools at most; Tools lists them all.
   const CARD_TOOLS = 8;
+  const _toolsOn = (conn) => (typeof McpBridge !== 'undefined' && McpBridge.toolsOn ? McpBridge.toolsOn(conn) : conn.available_tools);
   function _renderToolPills(tools, conn) {
-    const on = new Set(conn && typeof McpBridge !== 'undefined' && McpBridge.toolsOn ? McpBridge.toolsOn(conn) : tools);
+    const on = new Set(conn ? _toolsOn(conn) : tools);
     // Those on first, so a card shows what chats can use.
     const ordered = [...tools.filter(t => on.has(t)), ...tools.filter(t => !on.has(t))];
     const more = ordered.length - CARD_TOOLS;
     const shown = more > 0 ? ordered.slice(0, CARD_TOOLS) : ordered;
     return shown.map(t => {
-      const kind = _classifyTool(t);
+      const kind = _classifyTool(t, conn);
       const off = !on.has(t);
-      const tip = (kind === 'write' ? 'Write / side-effect tool — needs approval when review mode is on' : 'Read-only tool') + (off ? '. Off: chats don\'t offer it' : '');
-      return `<span class="mcp-tool-pill mcp-tool-pill--${kind}${off ? ' mcp-tool-pill--off' : ''}" title="${Utils.escAttr(tip)}">${Utils.esc(t)}</span>`;
+      const tip = (kind === 'write' ? 'Can make changes: a chat asks you first' : 'Only reads') + (off ? '. Off: chats don\'t offer it' : '');
+      return `<span class="mcp-tool-pill mcp-tool-pill--${kind}${off ? ' mcp-tool-pill--off' : ''}" title="${Utils.escAttr(tip)}">${Utils.esc(t)}${off ? '<span class="sr-only"> (off)</span>' : ''}</span>`;
     }).join('') + (more > 0 ? `<span class="mcp-tool-pill mcp-tool-pill--more" title="Tools lists them all">and ${more} more</span>` : '');
   }
 
@@ -528,42 +568,48 @@ const IntegrationsView = (() => {
      (mcp_connections.enabled_tools; all of them until the account
      chooses). Fewer tools cost less: each one's description goes to the
      model with every step of a reply, and a model takes 128 at most. */
-  function _renderToolsButton(conn, sizeCls) {
+  function _renderToolsButton(conn, sizeCls, catalogId = '') {
     const all = (conn.available_tools || []).length;
     if (!all || typeof McpBridge === 'undefined' || !McpBridge.toolsOn) return '';
     const on = McpBridge.toolsOn(conn).length;
     const label = on === all ? `Tools · ${all}` : `Tools · ${on} of ${all}`;
-    return `<button type="button" class="btn ${sizeCls} mcp-tools-btn" data-conn-id="${Utils.escAttr(conn.id)}" aria-label="${Utils.escAttr(`Choose ${conn.name || 'its'} tools: ${on} of ${all} on`)}">${label}</button>`;
+    return `<button type="button" class="btn ${sizeCls} mcp-tools-btn" data-catalog-id="${Utils.escAttr(catalogId)}" data-conn-id="${Utils.escAttr(conn.id)}" aria-label="${Utils.escAttr(`Choose ${conn.name || 'its'} tools: ${on} of ${all} on`)}">${label}</button>`;
   }
 
-  let _picker = null; // { overlay, conn, on: Set, q, back }
-  function _openToolPicker(connId) {
-    const conn = _conns().find(c => c.id === connId);
-    if (!conn || _picker) return;
+  let _picker = null; // { overlay, name, on: a Set of tools for each row's id, q }
+  function _openToolPicker(connId, catalogId) {
+    const conns = _cardConns(connId, catalogId);
+    if (!conns.length || _picker) return;
     const overlay = document.createElement('div');
-    overlay.className = 'modal-overlay open tool-pick-overlay';
-    _picker = { overlay, connId, on: new Set(McpBridge.toolsOn(conn)), q: '', back: document.activeElement, error: '' };
+    overlay.className = 'modal-overlay tool-pick-overlay';
+    const name = conns.length > 1 ? _cardName(connId, catalogId) : conns[0].name;
+    const picker = _picker = { overlay, name, on: new Map(conns.map(c => [c.id, new Set(McpBridge.toolsOn(c))])), q: '', error: '' };
     // Descriptions help choose: a connection that never described its tools is asked now.
-    _picker.loading = !conn.tool_definitions || !Object.keys(conn.tool_definitions).length;
+    const ask = conns.filter(c => !c.tool_definitions || !Object.keys(c.tool_definitions).length);
+    _picker.loading = ask.length;
     document.body.appendChild(overlay);
     _paintPicker(true);
-    const close = () => _closeToolPicker();
+    Utils.openWindow(overlay, { first: '.tool-pick-search', onShut: () => {
+      _picker = null;
+      overlay.remove();
+      // Saving drew the cards again, and with them the button that had the focus.
+      if (document.activeElement === document.body && _mounted) [..._mounted.querySelectorAll('.mcp-tools-btn')].find(b => b.dataset.connId === connId)?.focus();
+    } });
     overlay.addEventListener('click', (e) => {
-      if (e.target === overlay) return close();
       const act = e.target.closest('[data-pick]');
       if (!act) return;
       const what = act.dataset.pick;
-      if (what === 'cancel') close();
+      if (what === 'cancel') _closeToolPicker();
       else if (what === 'save') _saveToolPicker();
       else if (what === 'all' || what === 'none') {
-        for (const name of _pickerShown()) { if (what === 'all') _picker.on.add(name); else _picker.on.delete(name); }
+        for (const { conn, name } of _pickerShown()) _picker.on.get(conn.id)[what === 'all' ? 'add' : 'delete'](name);
         _paintPicker();
       }
     });
     overlay.addEventListener('change', (e) => {
       const box = e.target.closest('input[data-tool]');
       if (!box) return;
-      if (box.checked) _picker.on.add(box.dataset.tool); else _picker.on.delete(box.dataset.tool);
+      _picker.on.get(box.dataset.conn)[box.checked ? 'add' : 'delete'](box.dataset.tool);
       _paintPickerCount();
     });
     overlay.addEventListener('input', (e) => {
@@ -571,28 +617,34 @@ const IntegrationsView = (() => {
       _picker.q = e.target.value.toLowerCase().trim();
       _paintPicker();
     });
-    _picker.onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
-    document.addEventListener('keydown', _picker.onKey, true);
-    if (_picker.loading) {
-      McpBridge.discoverTools(connId).catch(() => null).then(() => { if (_picker && _picker.connId === connId) { _picker.loading = false; _paintPicker(); } });
+    for (const c of ask) {
+      McpBridge.discoverTools(c.id).catch(() => null).then(() => {
+        if (_picker !== picker) return;
+        _picker.loading--;
+        // All of them are on until the account chooses, those found only now too.
+        const now = _conns().find(r => r.id === c.id);
+        if (now && !Array.isArray(now.enabled_tools)) (now.available_tools || []).filter(n => !(c.available_tools || []).includes(n)).forEach(n => _picker.on.get(c.id).add(n));
+        _paintPicker();
+      });
     }
   }
 
-  const _pickerConn = () => _picker && _conns().find(c => c.id === _picker.connId);
+  const _pickerConns = () => (_picker ? _conns().filter(c => _picker.on.has(c.id)) : []);
   const _toolWords = (name) => String(name || '').replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().trim();
+  const _toolDesc = (conn, name) => ((conn.tool_definitions || {})[name] || {}).description || '';
   function _pickerShown() {
-    const conn = _pickerConn();
-    if (!conn) return [];
-    const defs = conn.tool_definitions || {};
     const q = _picker.q;
-    return (conn.available_tools || []).filter(n => !q || (n + ' ' + _toolWords(n) + ' ' + ((defs[n] && defs[n].description) || '')).toLowerCase().includes(q));
+    return _pickerConns().flatMap(conn => (conn.available_tools || [])
+      .filter(n => _finds(q, n, _toolWords(n), _toolDesc(conn, n)))
+      .map(name => ({ conn, name })));
   }
 
+  const _pickerOn = (conn) => (conn.available_tools || []).filter(n => _picker.on.get(conn.id).has(n));
   function _pickerCountText() {
-    const conn = _pickerConn();
-    const all = conn ? (conn.available_tools || []).length : 0;
-    const n = [..._picker.on].filter(t => conn && (conn.available_tools || []).includes(t)).length;
-    if (!n) return `None on: chats won't offer ${conn ? conn.name : 'it'}.`;
+    const conns = _pickerConns();
+    const all = conns.reduce((sum, c) => sum + (c.available_tools || []).length, 0);
+    const n = conns.reduce((sum, c) => sum + _pickerOn(c).length, 0);
+    if (!n) return `None on: chats won't offer ${_picker.name || 'it'}.`;
     return `${n} of ${all} on${n > 128 ? '. A model takes 128 at most, so a chat can\'t use them all' : ''}.`;
   }
   function _paintPickerCount() {
@@ -601,14 +653,14 @@ const IntegrationsView = (() => {
   }
 
   function _paintPicker(first) {
-    const conn = _pickerConn();
-    if (!conn) { _closeToolPicker(); return; }
-    const defs = conn.tool_definitions || {};
+    const conns = _pickerConns();
+    if (!conns.length) { _closeToolPicker(); return; }
     const shown = _pickerShown();
-    const rows = shown.map(n => {
-      const d = (defs[n] && defs[n].description) || '';
-      const write = _classifyTool(n) === 'write';
-      return `<label class="tool-pick-row"><input type="checkbox" data-tool="${Utils.escAttr(n)}" ${_picker.on.has(n) ? 'checked' : ''} />
+    const rows = shown.map(({ conn, name: n }, i) => {
+      const d = _toolDesc(conn, n);
+      const write = _classifyTool(n, conn) === 'write';
+      const service = conns.length > 1 && conn !== shown[i - 1]?.conn ? `<h4 class="tool-pick-of">${Utils.esc(conn.name)}</h4>` : '';
+      return `${service}<label class="tool-pick-row"><input type="checkbox" data-conn="${Utils.escAttr(conn.id)}" data-tool="${Utils.escAttr(n)}" ${_picker.on.get(conn.id).has(n) ? 'checked' : ''} />
         <span class="tool-pick-text"><span class="tool-pick-name">${Utils.esc(_toolWords(n))}${write ? ' <span class="tool-pick-tag">Asks first</span>' : ''}</span>${d ? `<span class="tool-pick-desc">${Utils.esc(d.length > 160 ? d.slice(0, 157) + '…' : d)}</span>` : ''}</span></label>`;
     }).join('');
     const list = rows || `<p class="tool-pick-empty">${_picker.q ? 'No tools match.' : 'No tools.'}</p>`;
@@ -622,7 +674,7 @@ const IntegrationsView = (() => {
     _picker.overlay.innerHTML = `
       <div class="modal-box tool-pick-box" role="dialog" aria-modal="true" aria-labelledby="tool-pick-title">
         <div class="modal-body">
-          <h3 class="modal-title" id="tool-pick-title">${Utils.esc(conn.name || 'Connector')} tools</h3>
+          <h3 class="modal-title" id="tool-pick-title">${Utils.esc(_picker.name || 'Connector')} tools</h3>
           <p class="tool-pick-sub">Chats and scheduled chats offer only the tools you tick. Fewer cost less on paid models: each tool's description goes to the model with every step of a reply. Tools that change something still ask you first; scheduled chats never use them.</p>
           <div class="tool-pick-bar">
             <input type="search" class="memory-input tool-pick-search" placeholder="Search tools" aria-label="Search tools" />
@@ -638,17 +690,17 @@ const IntegrationsView = (() => {
           </div>
         </div>
       </div>`;
-    _picker.overlay.querySelector('.tool-pick-search').focus();
   }
 
   async function _saveToolPicker() {
-    const conn = _pickerConn();
-    if (!conn || _picker.saving) return;
-    const all = conn.available_tools || [];
-    const on = all.filter(n => _picker.on.has(n));
+    const conns = _pickerConns();
+    if (!conns.length || _picker.saving) return;
     _picker.saving = true;
     try {
-      await McpBridge.setEnabledTools(conn.id, on.length === all.length ? null : on);
+      await Promise.all(conns.map(c => {
+        const on = _pickerOn(c);
+        return McpBridge.setEnabledTools(c.id, on.length === (c.available_tools || []).length ? null : on);
+      }));
       _closeToolPicker();
     } catch (e) {
       if (!_picker) return;
@@ -659,28 +711,24 @@ const IntegrationsView = (() => {
   }
 
   function _closeToolPicker() {
-    if (!_picker) return;
-    const { overlay, onKey, back } = _picker;
-    _picker = null;
-    overlay.remove();
-    if (onKey) document.removeEventListener('keydown', onKey, true);
-    if (back && back.isConnected && back.focus) back.focus();
+    if (_picker) Utils.shutWindow(_picker.overlay);
   }
 
-  /** The card's description. The catalog's own says "read-only" for
-      connectors La Forge first offered that way, but a connection whose
-      tools can make changes isn't, and its R+W badge says so: drop the
-      "read-only" part there so the card doesn't contradict itself. */
+  /** The card's description. The catalog's own ends with what the sign-in
+      asks for; a connection's badge goes by its tools. Where the two differ
+      ("read-only" beside R+W, "read & write" beside R), drop the words so the
+      card doesn't contradict itself. */
   function _descFor(mcp, conn) {
     const tools = conn ? (conn.available_tools || []) : [];
-    if (!tools.some(t => _classifyTool(t) === 'write')) return mcp.desc;
-    return mcp.desc.replace(/\s*—\s*read-only.*$/, '');
+    if (!tools.length) return mcp.desc;
+    const writes = tools.some(t => _classifyTool(t, conn) === 'write');
+    return mcp.desc.replace(writes ? /\s*—\s*read-only.*$/ : /\s*—\s*read & write$/, '');
   }
 
   /** Derive a "Read only" / "Read + Write" badge from the tool set. */
-  function _renderScopeBadge(tools) {
+  function _renderScopeBadge(tools, conn) {
     if (!Array.isArray(tools) || !tools.length) return '';
-    const hasWrite = tools.some(t => _classifyTool(t) === 'write');
+    const hasWrite = tools.some(t => _classifyTool(t, conn) === 'write');
     if (hasWrite) {
       return ' <span class="mcp-scope-badge mcp-scope-badge--write" title="This connection can make changes on your behalf">R+W</span>';
     }
@@ -689,16 +737,18 @@ const IntegrationsView = (() => {
 
   /* ── Filter & View Logic ─────────────────────────────────────── */
   let _mcpView = 'grid', _mcpQ = '';
+  // Word by word: "google drive" is Google Workspace, whose card says Drive.
+  const _finds = (q, ...text) => q.split(/\s+/).every(w => text.join(' ').toLowerCase().includes(w));
 
   // The catalogue's cards, then one for each custom server.
   function _cardsHTML() {
     let filtered = MCP_CATALOG;
     let custom = _customConns(_conns());
     if (_mcpQ) {
-      filtered = filtered.filter(m => (m.name + ' ' + m.desc).toLowerCase().includes(_mcpQ));
-      custom = custom.filter(c => (_customName(c) + ' custom server ' + _hostOf(c.server_url)).toLowerCase().includes(_mcpQ));
+      filtered = filtered.filter(m => _finds(_mcpQ, m.name, m.desc, m.find));
+      custom = custom.filter(c => _finds(_mcpQ, _customName(c), 'custom server', _hostOf(c.server_url)));
     }
-    return _renderMcpCards(filtered, _conns(), _mcpView) + _renderCustomCards(custom, _mcpView);
+    return _renderMcpCards(filtered, _conns(), _mcpView) + _renderCustomCards(custom, _mcpView) || '<p class="text-muted">No connectors match.</p>';
   }
 
   function _applyFilters(el) {
@@ -726,7 +776,11 @@ const IntegrationsView = (() => {
     };
     return SB.db('mcp_connections').list({ userId: user.id }).then(rows => {
       if (!Array.isArray(rows)) throw new Error('No rows');
-      if (current()) State.set('mcp_connections', rows);
+      if (!current()) return;
+      State.set('mcp_connections', rows);
+      const service = _returned;
+      _returned = '';
+      if (service) _sayConnected(service);
     }).catch(() => {
       if (!current()) return;
       _loadFailed = true;
@@ -752,7 +806,7 @@ const IntegrationsView = (() => {
         // upserts the existing row by user_id+catalog_id and resets status.
         if (mcpReconn) return _connectMcp(mcpReconn.dataset.catalogId, el, { reconnect: true });
         const mcpTools = e.target.closest('.mcp-tools-btn');
-        if (mcpTools) return _openToolPicker(mcpTools.dataset.connId);
+        if (mcpTools) return _openToolPicker(mcpTools.dataset.connId, mcpTools.dataset.catalogId);
         const mcpFind = e.target.closest('.mcp-discover-btn');
         if (mcpFind) return _discoverCustom(mcpFind.dataset.connId, _cardName(mcpFind.dataset.connId, ''));
         const mcpDisc = e.target.closest('.mcp-disconnect-btn');
@@ -770,34 +824,19 @@ const IntegrationsView = (() => {
     // View toggle (grid/list)
     document.getElementById('mcp-view-grid')?.addEventListener('click', () => { _mcpView = 'grid'; _toggleViewBtns('mcp'); _applyFilters(el); });
     document.getElementById('mcp-view-list')?.addEventListener('click', () => { _mcpView = 'list'; _toggleViewBtns('mcp'); _applyFilters(el); });
-    // Custom MCP modal
-    document.getElementById('btn-add-custom-mcp')?.addEventListener('click', () => {
-      document.getElementById('modal-add-mcp')?.classList.add('open');
-    });
-    document.getElementById('close-mcp-modal')?.addEventListener('click', () => {
-      document.getElementById('modal-add-mcp')?.classList.remove('open');
-      document.getElementById('mcp-custom-form')?.reset();
-    });
-    document.getElementById('modal-add-mcp')?.addEventListener('click', (e) => {
-      if (e.target.id === 'modal-add-mcp') { e.target.classList.remove('open'); document.getElementById('mcp-custom-form')?.reset(); }
-    });
+    // Custom MCP modal, and Zapier's (paste-URL flow, not OAuth)
+    document.getElementById('btn-add-custom-mcp')?.addEventListener('click', () => _openForm('modal-add-mcp', '#mcp-name'));
     document.getElementById('mcp-custom-form')?.addEventListener('submit', (e) => _addCustomMcp(e, el));
-
-    // Zapier connect modal (paste-URL flow, not OAuth)
-    document.getElementById('close-zapier-modal')?.addEventListener('click', () => {
-      document.getElementById('modal-zapier')?.classList.remove('open');
-      document.getElementById('zapier-form')?.reset();
-    });
-    document.getElementById('modal-zapier')?.addEventListener('click', (e) => {
-      if (e.target.id === 'modal-zapier') { e.target.classList.remove('open'); document.getElementById('zapier-form')?.reset(); }
-    });
     document.getElementById('zapier-form')?.addEventListener('submit', (e) => _connectZapier(e, el));
 
   }
 
   function _toggleViewBtns(section) {
-    _bar?.querySelector(`#${section}-view-grid`)?.classList.toggle('active', _mcpView === 'grid');
-    _bar?.querySelector(`#${section}-view-list`)?.classList.toggle('active', _mcpView === 'list');
+    for (const view of ['grid', 'list']) {
+      const b = _bar?.querySelector(`#${section}-view-${view}`);
+      b?.classList.toggle('active', _mcpView === view);
+      b?.setAttribute('aria-pressed', String(_mcpView === view));
+    }
   }
 
   /* ── MCP Actions ──────────────────────────────────────────────── */
@@ -961,16 +1000,29 @@ const IntegrationsView = (() => {
     announce(row);
   }
 
-  // Desktop connectors whose start link is being fetched: a double-click on
-  // Connect would otherwise open the browser twice.
-  const _desktopStarting = new Set();
+  // Connectors whose sign-in is being started: a double-click on Connect
+  // would otherwise start it twice. Their card says Connecting….
+  const _starting = new Set();
+  function _markStarting(service, on) {
+    if (on) _starting.add(service); else _starting.delete(service);
+    // Drawn again, the button that was pressed is a new one.
+    const held = document.activeElement?.dataset?.catalogId === service;
+    _onChange();
+    if (held && _showing()) _mounted.querySelector(`button[data-catalog-id="${service}"]`)?.focus();
+  }
 
   /** Start an OAuth connection. POST /start binds the flow to this signed-in
    *  user and this browser, then returns the provider's consent URL. */
   async function _initiateOAuthGeneric(name, baseUrl) {
     const user = State.get('user');
     if (!user) {
-      if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign In Required', message: `Please sign in to connect ${name}.`, type: 'error' });
+      if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign in required', message: `Please sign in to connect ${name}.`, type: 'error' });
+      return;
+    }
+    // The phone app: the sign-in would end in the phone's browser, which has
+    // no way to hand it back yet.
+    if (typeof NativeApp !== 'undefined' && NativeApp.isApp()) {
+      if (typeof Notify !== 'undefined') Notify.send({ title: `Connect ${name} on the web`, message: 'This app can\'t yet. Connect it on laforgeos.com or in the desktop app, and it works here too.', type: 'system' });
       return;
     }
     // The desktop app: sign-in happens in the user's own browser, from a
@@ -978,14 +1030,14 @@ const IntegrationsView = (() => {
     // hands back through a laforge:// link (desktopConnected below).
     const desk = typeof window !== 'undefined' && window.NiceDesktop && typeof window.NiceDesktop.connectorStart === 'function' ? window.NiceDesktop : null;
     const service = (String(baseUrl).match(/\/functions\/v1\/([a-z0-9-]+)-oauth$/) || [])[1];
+    if (_starting.has(service)) return;
+    _markStarting(service, true);
     if (desk && service) {
-      if (_desktopStarting.has(service)) return;
-      _desktopStarting.add(service);
       let started = false;
       try {
         const session = await SB.auth.getSession();
         if (session?.access_token) started = await desk.connectorStart(service, session.access_token) === true;
-      } catch (_) { /* reported below */ } finally { _desktopStarting.delete(service); }
+      } catch (_) { /* reported below */ } finally { _markStarting(service, false); }
       if (typeof Notify !== 'undefined') {
         Notify.send(started
           ? { title: 'Finish in your browser', message: `Sign in to ${name} in your browser, then come back to La Forge.`, type: 'system' }
@@ -1004,16 +1056,20 @@ const IntegrationsView = (() => {
           credentials: 'include',
           headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
           body: JSON.stringify({ redirect_url: window.location.origin + '/app/#/connections' }),
+          signal: AbortSignal.timeout(20000),
         });
         const body = res.ok ? await res.json() : null;
         if (typeof body?.url === 'string' && body.url.startsWith('https://')) consentUrl = body.url;
       }
     } catch (_) { /* reported below */ }
     if (!consentUrl) {
+      _markStarting(service, false);
       if (typeof Notify !== 'undefined') Notify.send({ title: 'Connection failed', message: `Could not start connecting ${name}, please try again.`, type: 'error' });
       return;
     }
     window.location.href = consentUrl;
+    // Should this page stay (another app took the link) or be shown again on Back.
+    setTimeout(() => _markStarting(service, false), 5000);
   }
 
   /** The desktop app's browser finished a connector's sign-in and handed
@@ -1031,7 +1087,7 @@ const IntegrationsView = (() => {
     if (claim && desk) {
       let session = null;
       try { session = await SB.auth.getSession(); } catch (_) { /* treated as signed out */ }
-      if (!session?.access_token) return say('Sign In Required', `Sign in to La Forge to finish connecting ${name}.`, 'error');
+      if (!session?.access_token) return say('Sign in required', `Sign in to La Forge to finish connecting ${name}.`, 'error');
       try {
         await desk.connectorClaim(service, claim, session.access_token);
       } catch (e) {
@@ -1042,10 +1098,7 @@ const IntegrationsView = (() => {
       }
     }
     try { await _loadMcps(); } catch (_) { return; }
-    const conn = _matchConnection(String(service), _conns());
-    if (!conn || conn.status === 'error') return;
-    const toast = OAUTH_RETURN_TOASTS[String(service).replace(/-/g, '_') + '_connected'];
-    if (toast && typeof Notify !== 'undefined') Notify.send({ title: toast.title, message: toast.message, type: 'system' });
+    _sayConnected(String(service));
   }
 
   function _initiateGoogleOAuth()     { _initiateOAuthGeneric('Google services', GOOGLE_OAUTH_URL); }
@@ -1202,6 +1255,15 @@ const IntegrationsView = (() => {
     }
   }
 
+  // One of the page's two forms in a window, empty each time.
+  function _openForm(id, first) {
+    const win = document.getElementById(id);
+    if (!win) return;
+    const clear = () => { win.querySelector('form').reset(); win.querySelector('.auth-error').textContent = ''; };
+    clear();
+    Utils.openWindow(win, { first, onShut: clear });
+  }
+
   async function _addCustomMcp(e, el) {
     e.preventDefault();
     const errEl = document.getElementById('mcp-error');
@@ -1217,8 +1279,7 @@ const IntegrationsView = (() => {
     // is connected is for the server to say: see _discoverCustom.
     const finish = (conn) => {
       _setConns([..._conns(), conn]);
-      document.getElementById('modal-add-mcp')?.classList.remove('open');
-      document.getElementById('mcp-custom-form')?.reset();
+      Utils.shutWindow(document.getElementById('modal-add-mcp'));
     };
 
     const user = State.get('user');
@@ -1227,7 +1288,7 @@ const IntegrationsView = (() => {
       // No account, so no saved row for the gateway to reach the server by.
       // Signing in does not keep it either: the account's saved servers
       // are loaded in place of what is on the page, so it is added again.
-      if (typeof Notify !== 'undefined') Notify.send({ title: `${name} is not saved`, message: 'You are signed out, so it is only on this page. Sign in, then add it again to use it in chats.', type: 'system' });
+      if (typeof Notify !== 'undefined') Notify.send({ title: `${name} is not saved`, message: 'You are signed out, so it is only on this page. Sign in, then add it again to use it in chats.', type: 'error' });
       return;
     }
 
@@ -1239,7 +1300,8 @@ const IntegrationsView = (() => {
     _connecting.add(key);
     let row;
     try {
-      row = await SB.db('mcp_connections').create({ user_id: user.id, spaceship_id: 'account', name, server_url: url, transport, auth_type: auth, available_tools: [], status: 'connected' });
+      // Not connected yet: the gateway marks it so once the server has answered.
+      row = await SB.db('mcp_connections').create({ user_id: user.id, spaceship_id: 'account', name, server_url: url, transport, auth_type: auth, available_tools: [], status: 'error' });
     } catch (_) {
       // fall through to the inline error below
     } finally {
@@ -1249,21 +1311,17 @@ const IntegrationsView = (() => {
       if (errEl) errEl.textContent = 'Could not save this connection. Please try again.';
       return;
     }
-    finish(row);
+    finish({ ...row, status: 'connected' });
     await _discoverCustom(row.id, name);
   }
 
   function _openZapierConnect() {
     const user = State.get('user');
     if (!user) {
-      if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign In Required', message: 'Please sign in to connect Zapier.', type: 'error' });
+      if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign in required', message: 'Please sign in to connect Zapier.', type: 'error' });
       return;
     }
-    document.getElementById('zapier-form')?.reset();
-    const errEl = document.getElementById('zapier-error');
-    if (errEl) errEl.textContent = '';
-    document.getElementById('modal-zapier')?.classList.add('open');
-    setTimeout(() => document.getElementById('zapier-url')?.focus(), 50);
+    _openForm('modal-zapier', '#zapier-url');
   }
 
   // Zapier issues each account a per-user MCP URL with the access token
@@ -1287,24 +1345,7 @@ const IntegrationsView = (() => {
     const catalog = MCP_CATALOG.find(m => m.id === 'zapier');
     const existing = _matchConnection('zapier', State.get('mcp_connections') || []);
     const user = State.get('user');
-
-    // Commit a connection object into State, replacing the existing Zapier row
-    // in place (so the card stays one row) or appending a fresh one.
-    const commit = (conn) => {
-      const cur = State.get('mcp_connections') || [];
-      _setConns(existing ? cur.map(c => (c.id === existing.id ? conn : c)) : [...cur, conn]);
-      document.getElementById('modal-zapier')?.classList.remove('open');
-      document.getElementById('zapier-form')?.reset();
-      if (typeof Notify !== 'undefined') Notify.send({ title: 'Zapier connected', message: 'Your Zapier MCP server is now linked. Enable specific actions at mcp.zapier.com.', type: 'system' });
-    };
-
-    // Signed out: local-only row, no DB row to reconcile or orphan.
-    if (!user) {
-      commit(existing
-        ? { ...existing, server_url: url, auth_type: 'none', status: 'connected', last_error: null, last_error_at: null }
-        : { id: 'mc-' + Date.now(), name: 'Zapier', server_url: url, transport: catalog.transport, auth_type: 'none', available_tools: catalog.tools, status: 'connected', catalog_id: 'zapier', created_at: new Date().toISOString() });
-      return;
-    }
+    if (!user) { if (errEl) errEl.textContent = 'Sign in to connect Zapier.'; return; }
 
     // Await the write and seed State from the returned row so its id is the
     // real Supabase UUID. Updating in place only works when the existing row
@@ -1312,27 +1353,45 @@ const IntegrationsView = (() => {
     // so it must be created (and then replaces the mc- row, not duplicated).
     if (_connecting.has('zapier')) return;
     _connecting.add('zapier');
-    let saved;
+    const win = document.getElementById('modal-zapier');
+    const button = win?.querySelector('.auth-submit');
+    if (errEl) errEl.textContent = '';
+    if (button) button.textContent = 'Connecting…';
+    let saved = null;
+    let tools = null;
+    let why = '';
     try {
-      if (existing && _isPersistedId(existing.id)) {
-        saved = await SB.db('mcp_connections').update(existing.id, { server_url: url, auth_type: 'none', status: 'connected' });
-      } else {
-        saved = await SB.db('mcp_connections').create({
-          user_id: user.id, spaceship_id: 'account', name: 'Zapier',
-          server_url: url, transport: catalog.transport, auth_type: 'none',
-          available_tools: catalog.tools, status: 'connected', catalog_id: 'zapier',
-        });
+      // Not connected yet: the gateway reaches the server by its row, and
+      // marks it connected once the server has answered.
+      const row = { server_url: url, auth_type: 'none', status: 'error' };
+      saved = existing && _isPersistedId(existing.id)
+        ? await SB.db('mcp_connections').update(existing.id, row)
+        : await SB.db('mcp_connections').create({ user_id: user.id, spaceship_id: 'account', name: 'Zapier', transport: catalog.transport, available_tools: [], catalog_id: 'zapier', ...row });
+      if (saved) {
+        const cur = _conns();
+        _setConns(existing ? cur.map(c => (c.id === existing.id ? saved : c)) : [...cur, saved]);
+        tools = await McpBridge.discoverTools(saved.id);
       }
-    } catch (_) {
-      // fall through to the inline error below
+    } catch (err) {
+      why = (err && err.reason && Utils.plainError({ message: err.reason }, '')) || '';
     } finally {
       _connecting.delete('zapier');
+      if (button) button.textContent = 'Connect Zapier';
     }
     if (!saved) {
       if (errEl) errEl.textContent = 'Could not save the connection. Please try again.';
       return;
     }
-    commit(saved);
+    // Disconnected, or another account, while the server answered.
+    if (!_conns().some(c => c.id === saved.id)) return;
+    if (tools) {
+      Utils.shutWindow(win);
+      if (typeof Notify !== 'undefined') Notify.send({ title: 'Zapier connected', message: 'Your Zapier MCP server is now linked. Enable specific actions at mcp.zapier.com.', type: 'system' });
+      return;
+    }
+    const failed = `Zapier did not answer at this address${why ? ` (${why.replace(/\.$/, '')})` : ''}.`;
+    if (win?.classList.contains('open')) { if (errEl) errEl.textContent = `${failed} Check it and try again.`; }
+    else if (typeof Notify !== 'undefined') Notify.send({ title: 'Zapier is not connected', message: `${failed} Press Reconnect on its card to paste the address again.`, type: 'error' });
   }
 
   // Leaving the page closes what it opened over the app. The tool picker

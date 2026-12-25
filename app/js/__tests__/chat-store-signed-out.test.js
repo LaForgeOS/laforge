@@ -105,6 +105,23 @@ describe('ChatStore: chats made signed out', () => {
     expect(ChatStore.messages(own.id).map(m => m.text)).toEqual(['earlier, signed in', 'signed out']);
   });
 
+  it('leaves the account\'s messages in their order, though one is from a device with a slow clock', () => {
+    State.set('user', { id: 'u1' });
+    ChatStore.init();
+    const own = ChatStore.conductorChat(true);
+    const say = (id, text, min) => {
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-10T09:00:00Z') + min * 60000 });
+      ChatStore.addMessage(id, { role: 'user', text });
+      vi.useRealTimers();
+    };
+    say(own.id, '1 computer', 10); say(own.id, '2 phone', 1); say(own.id, '3 computer', 12);
+    State.set('user', null);
+    const guest = ChatStore.conductorChat(true);
+    say(guest.id, 'signed out', 11); say(guest.id, 'and again', 20);
+    State.set('user', { id: 'u1' });
+    expect(ChatStore.messages(own.id).map(m => m.text)).toEqual(['1 computer', '2 phone', 'signed out', '3 computer', 'and again']);
+  });
+
   it('moves them even when a view read the account\'s record before the store heard of the sign-in', () => {
     State.set('user', null);
     // A view listening before the store: it draws the account's chats first.

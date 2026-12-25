@@ -43,3 +43,20 @@ describe('the phone menu button', () => {
     expect(css).toContain('.app-sidebar.open ~ .app-mobile-bar #mobile-sidebar-toggle { visibility:hidden; }');
   });
 });
+
+// Escape, and Android's Back, which asks with the same key: what closes says
+// so, or Back would close it and leave the page as well.
+describe('Escape in the sidebar and the account menu', () => {
+  const src = readFileSync(resolve(__dirname, '..', 'nice.js'), 'utf-8');
+  const run = (from, to) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from)));
+
+  it('is taken by the open sidebar', () => {
+    const part = run("if (e.key !== 'Escape' || !_isMobile() || !sidebar.classList.contains('open')", "if (!inside) mobileToggle.focus();");
+    expect(part).toContain("sidebar.classList.remove('open');");
+    expect(part).toContain('e.preventDefault();');
+  });
+
+  it('is taken by the open account menu', () => {
+    expect(src).toContain("if (e.key === 'Escape' && popover.classList.contains('open')) { e.preventDefault(); setMenu(false); moreBtn.focus(); }");
+  });
+});

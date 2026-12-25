@@ -1,175 +1,107 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+/**
+ * The keys that work on every page (lib/keyboard.js): G and a letter goes to
+ * a page, ? opens the list of shortcuts, and Cmd or Ctrl with a key starts a
+ * chat, opens Settings or the list. What is typed in a field stays typing.
+ * The list itself is in keyboard-help.test.js.
+ */
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { installViewMocks, loadModule } from './helpers/view-harness.js';
 
-// Keyboard is a mock in setup.js, but we can test the chord logic directly
+installViewMocks();
+globalThis.Terminology = { pick: (a) => a };
+// The real module, in place of setup.js's stand-in.
+loadModule('lib/keyboard.js');
 
-describe('Keyboard shortcuts logic', () => {
-  // Replicating the chord matching algorithm for unit testing
-  const SHORTCUTS = [
-    { chord: ['g', 'h'], label: 'Go Home' },
-    { chord: ['g', 'a'], label: 'Go Agents' },
-    { chord: ['g', 's'], label: 'Go Shipyard' },
-    { chord: ['g', 'm'], label: 'Go Missions' },
-    { chord: ['n', 'a'], label: 'New Agent' },
-    { chord: ['?'],      label: 'Show Shortcuts' },
-  ];
+let went;
+const press = (key, held = {}, at = document.body) => {
+  const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...held });
+  at.dispatchEvent(e);
+  return e;
+};
+const type = (keys, at) => { for (const k of keys) press(k, {}, at); };
+const listOpen = () => document.getElementById('shortcut-help').classList.contains('open');
 
-  function matchShortcut(keys) {
-    if (keys.length === 1) {
-      return SHORTCUTS.find(s => s.chord.length === 1 && s.chord[0] === keys[0]) || null;
-    }
-    if (keys.length === 2) {
-      return SHORTCUTS.find(s =>
-        s.chord.length === 2 && s.chord[0] === keys[0] && s.chord[1] === keys[1]
-      ) || null;
-    }
-    return null;
-  }
+beforeEach(() => {
+  vi.useFakeTimers();
+  document.body.innerHTML = '';
+  history.replaceState(null, '', '#/');
+  went = [];
+  globalThis.Router = { navigate: (h) => went.push(h) };
+  globalThis.NICE = { newChat: vi.fn() };
+  Keyboard.init();
+});
+afterEach(() => {
+  Keyboard.hideHelp();
+  vi.runAllTimers();   // no first letter left waiting for the next test
+  vi.useRealTimers();
+});
 
-  function isChordStarter(key) {
-    return SHORTCUTS.some(s => s.chord.length === 2 && s.chord[0] === key);
-  }
-
-  it('should match single-key shortcuts', () => {
-    const match = matchShortcut(['?']);
-    expect(match).not.toBeNull();
-    expect(match.label).toBe('Show Shortcuts');
+describe('G and a letter', () => {
+  it('goes to the page of that letter, capital or not', () => {
+    for (const keys of ['gh', 'gc', 'gv', 'gp', 'gt', 'GH']) type(keys);
+    expect(went).toEqual(['#/', '#/alerts', '#/models', '#/profile', '#/settings', '#/']);
   });
 
-  it('should match two-key chords', () => {
-    const match = matchShortcut(['g', 'h']);
-    expect(match).not.toBeNull();
-    expect(match.label).toBe('Go Home');
+  it('goes nowhere with another letter, and starts again at the next G', () => {
+    type('gzh');
+    expect(went).toEqual([]);
+    type('ggh');
+    expect(went).toEqual(['#/']);
   });
 
-  it('should match g+a chord', () => {
-    expect(matchShortcut(['g', 'a']).label).toBe('Go Agents');
-  });
-
-  it('should match g+m chord', () => {
-    expect(matchShortcut(['g', 'm']).label).toBe('Go Missions');
-  });
-
-  it('should match n+a chord', () => {
-    expect(matchShortcut(['n', 'a']).label).toBe('New Agent');
-  });
-
-  it('should return null for unknown chords', () => {
-    expect(matchShortcut(['g', 'z'])).toBeNull();
-    expect(matchShortcut(['x', 'y'])).toBeNull();
-  });
-
-  it('should return null for unknown single keys', () => {
-    expect(matchShortcut(['z'])).toBeNull();
-  });
-
-  it('should identify chord starters', () => {
-    expect(isChordStarter('g')).toBe(true);
-    expect(isChordStarter('n')).toBe(true);
-    expect(isChordStarter('z')).toBe(false);
-    expect(isChordStarter('?')).toBe(false);
-  });
-
-  it('should not match partial chords as single keys', () => {
-    // 'g' alone is a chord starter, not a single-key shortcut
-    const match = matchShortcut(['g']);
-    expect(match).toBeNull();
+  it('waits half a second for the letter', () => {
+    type('g');
+    vi.advanceTimersByTime(600);
+    type('h');
+    expect(went).toEqual([]);
+    type('g');
+    vi.advanceTimersByTime(400);
+    type('h');
+    expect(went).toEqual(['#/']);
   });
 });
 
-describe('Keyboard input filtering', () => {
-  // Test the logic for ignoring keys when focused on inputs
-  function shouldIgnore(tagName, isContentEditable, modifiers) {
-    if (tagName === 'INPUT' || tagName === 'TEXTAREA' || tagName === 'SELECT' || isContentEditable) return true;
-    if (modifiers.meta || modifiers.ctrl || modifiers.alt) return true;
-    return false;
-  }
-
-  it('should ignore keys in INPUT fields', () => {
-    expect(shouldIgnore('INPUT', false, {})).toBe(true);
+describe('What is typed', () => {
+  it('stays typing in a field, a list of choices and text that can be edited', () => {
+    document.body.insertAdjacentHTML('beforeend', '<input><textarea></textarea><select></select><p contenteditable="true"></p>');
+    const p = document.querySelector('p');
+    Object.defineProperty(p, 'isContentEditable', { value: true });   // jsdom has none
+    for (const at of [...document.querySelectorAll('input, textarea, select'), p]) type('gh?', at);
+    expect(went).toEqual([]);
+    expect(listOpen()).toBe(false);
   });
 
-  it('should ignore keys in TEXTAREA fields', () => {
-    expect(shouldIgnore('TEXTAREA', false, {})).toBe(true);
-  });
-
-  it('should ignore keys in SELECT fields', () => {
-    expect(shouldIgnore('SELECT', false, {})).toBe(true);
-  });
-
-  it('should ignore contentEditable elements', () => {
-    expect(shouldIgnore('DIV', true, {})).toBe(true);
-  });
-
-  it('should ignore when meta key is held', () => {
-    expect(shouldIgnore('DIV', false, { meta: true })).toBe(true);
-  });
-
-  it('should ignore when ctrl key is held', () => {
-    expect(shouldIgnore('DIV', false, { ctrl: true })).toBe(true);
-  });
-
-  it('should not ignore regular key on body', () => {
-    expect(shouldIgnore('DIV', false, {})).toBe(false);
-  });
-
-  it('should ignore when alt key is held', () => {
-    expect(shouldIgnore('DIV', false, { alt: true })).toBe(true);
+  it('is left to the browser with Cmd, Ctrl or Alt held', () => {
+    for (const held of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }]) { press('g', held); press('h', held); }
+    type('g');
+    expect(press('h', { metaKey: true }).defaultPrevented).toBe(false);
+    expect(went).toEqual([]);
   });
 });
 
-describe('Keyboard chord timeout simulation', () => {
-  // Simulates the chord buffer behavior: keys pressed within a timeout window
-  // form a chord, keys pressed after timeout reset the buffer
-
-  function createChordBuffer(timeoutMs) {
-    let buffer = [];
-    let lastKeyTime = 0;
-
-    return {
-      press(key, timestamp) {
-        if (timestamp - lastKeyTime > timeoutMs) {
-          buffer = [];
-        }
-        buffer.push(key);
-        lastKeyTime = timestamp;
-        return [...buffer];
-      },
-      reset() {
-        buffer = [];
-        lastKeyTime = 0;
-      },
-      getBuffer() {
-        return [...buffer];
-      },
-    };
-  }
-
-  it('should accumulate keys within timeout window', () => {
-    const chord = createChordBuffer(500);
-    chord.press('g', 1000);
-    const keys = chord.press('h', 1200);
-    expect(keys).toEqual(['g', 'h']);
+describe('With Cmd or Ctrl held', () => {
+  it('Shift and O starts a chat, from the prompt too', () => {
+    document.body.insertAdjacentHTML('beforeend', '<textarea></textarea>');
+    const box = document.querySelector('textarea');
+    // With Shift down the key is a capital.
+    expect(press('O', { metaKey: true, shiftKey: true }, box).defaultPrevented).toBe(true);
+    press('O', { ctrlKey: true, shiftKey: true });
+    expect(NICE.newChat).toHaveBeenCalledTimes(2);
+    // Cmd+O alone is the browser's Open.
+    expect(press('o', { metaKey: true }).defaultPrevented).toBe(false);
+    expect(NICE.newChat).toHaveBeenCalledTimes(2);
   });
 
-  it('should reset buffer after timeout expires', () => {
-    const chord = createChordBuffer(500);
-    chord.press('g', 1000);
-    const keys = chord.press('a', 2000); // 1000ms later, exceeds 500ms timeout
-    expect(keys).toEqual(['a']); // buffer was reset
+  it('the comma opens Settings, and the slash the list of shortcuts', () => {
+    expect(press(',', { ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(location.hash).toBe('#/settings');
+    expect(listOpen()).toBe(false);
+    expect(press('/', { metaKey: true }).defaultPrevented).toBe(true);
+    expect(listOpen()).toBe(true);
   });
+});
 
-  it('should handle rapid three-key sequence', () => {
-    const chord = createChordBuffer(500);
-    chord.press('a', 100);
-    chord.press('b', 200);
-    const keys = chord.press('c', 300);
-    expect(keys).toEqual(['a', 'b', 'c']);
-  });
-
-  it('should reset on explicit reset call', () => {
-    const chord = createChordBuffer(500);
-    chord.press('g', 1000);
-    chord.reset();
-    expect(chord.getBuffer()).toEqual([]);
-  });
+it('? opens the list of shortcuts', () => {
+  type('?');
+  expect(listOpen()).toBe(true);
 });

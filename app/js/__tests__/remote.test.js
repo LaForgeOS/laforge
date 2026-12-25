@@ -101,18 +101,22 @@ describe('RemoteHost', () => {
   // What RemoteHost gave Code to call on every change. It asks once and
   // keeps it, so the first test's is every test's.
   let tell = null;
+  // And what it gave State to call when someone signs in or out.
+  let account = null;
+  const signIn = async (who) => { user = who; account(who); await settled(); };
 
   beforeEach(async () => {
     localStorage.clear();
     globalThis.SB = fakeSB();
     user = { id: 'u1' };
-    globalThis.State = { get: (k) => (k === 'user' ? user : null), _reset: () => {} };
+    globalThis.State = { get: (k) => (k === 'user' ? user : null), on: (k, fn) => { if (k === 'user') account = fn; }, off: () => {}, _reset: () => {} };
     globalThis.Notify = { send: vi.fn() };
     window.NiceDesktop = { isDesktop: true, platform: 'darwin' };
     code = {
       snapshot: vi.fn(() => ({ folder: 'site', busy: false, thread: [{ role: 'user', text: 'hi' }], ask: null })),
       send: vi.fn(async () => ''),
       answer: vi.fn(() => true),
+      plan: vi.fn(async () => ''),
       stop: vi.fn(),
       watch: vi.fn(() => () => {}),
     };
@@ -122,17 +126,17 @@ describe('RemoteHost', () => {
     if (!tell && code.watch.mock.calls.length) tell = code.watch.mock.calls[0][0];
     const read = Remote.readPairLink(link);
     pairId = read.id;
-    got = [];
+    const mine = got = [];
     // The phone keeps its own copy of the pair; here it shares the
     // computer's storage, so it's held apart from Remote.pairs().
     const asPhone = { id: read.id, key: read.key, role: 'host' };
-    let ch = await Remote.connect(asPhone, (b) => got.push(b));
+    let ch = await Remote.connect(asPhone, (b) => mine.push(b));
     phone = {
       send: async (b) => { await ch.send(b); await settled(); },
       // Sharing the computer's storage, the phone's channel is closed with
       // the pair when the computer drops it. Whoever holds the code can
       // still join: this is them doing so.
-      rejoin: async () => { ch = await Remote.connect(asPhone, (b) => got.push(b)); },
+      rejoin: async () => { ch = await Remote.connect(asPhone, (b) => mine.push(b)); },
     };
   });
 
@@ -279,15 +283,139 @@ describe('RemoteHost', () => {
 
   /* A phone that is waiting hears as soon as the computer is back. */
 
-  it('tells a paired phone where Code stands as soon as it listens again', async () => {
+  it('tells a phone that followed the work where Code stands as soon as it listens again', async () => {
     await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
-    // La Forge is closed on the computer, then opened again.
+    // The channel dropped, and is back.
     RemoteHost._links.forEach(l => l.close());
     RemoteHost._links.clear();
     got.length = 0;
     await RemoteHost.start();
     await settled();
     expect(got).toEqual([expect.objectContaining({ t: 'snap', s: expect.objectContaining({ folder: 'site' }) })]);
+  });
+
+  // La Forge opened again here: a new page, which has heard no phone yet.
+  async function openAgain() {
+    RemoteHost._links.forEach(l => l.close());
+    RemoteHost._links.clear();
+    got.length = 0;
+    const src = readFileSync(resolve(here, '../lib/remote.js'), 'utf-8');
+    const opened = new Function(src + '\nreturn RemoteHost;')();
+    const before = account;
+    await opened.start();
+    const changed = account;
+    account = before;
+    await settled();
+    return { changed, tell: code.watch.mock.calls.at(-1)[0], close: () => opened._links.forEach(l => l.close()) };
+  }
+
+  // The phone may have been signed out while La Forge was closed here.
+  it('shows a paired phone nothing after La Forge was opened again until the phone has spoken, and says it is there', async () => {
+    await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
+    const again = await openAgain();
+    again.tell({ folder: 'site', busy: true, thread: [{ role: 'user', text: 'secret' }], ask: null });
+    await settled();
+    expect(got).toEqual([{ t: 'here' }]);
+    await phone.send({ t: 'get', user: 'u1' });
+    expect(got.slice(1)).toEqual([expect.objectContaining({ t: 'snap' })]);
+    again.close();
+  });
+
+  it('says so once the session is back, when that takes longer than the channel, and to its own phones only', async () => {
+    await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
+    user = null;
+    const again = await openAgain();
+    expect(got).toEqual([]);
+    const now = async (who) => { user = who; again.changed(who); await settled(); };
+    await now({ id: 'u2' });
+    expect(got).toEqual([]);
+    await now({ id: 'u1' });
+    await now({ id: 'u1', is_admin: false });
+    expect(got).toEqual([{ t: 'here' }]);
+    again.close();
+  });
+
+  /* Who is shown the work: the account signed in here, on both sides. */
+  const work = { folder: 'site', busy: true, thread: [{ role: 'user', text: 'secret' }], ask: null };
+
+  it('sends a phone nothing more once it is signed out, until it is signed in again', async () => {
+    await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
+    got.length = 0;
+    await phone.send({ t: 'hello', device: 'iPhone', user: '' });
+    expect(got).toEqual([{ t: 'refused', why: 'Sign in to La Forge on this device first, with the same account as your computer.' }]);
+    tell(work);
+    await settled();
+    expect(got).toHaveLength(1);
+    await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
+    tell(work);
+    await settled();
+    expect(got.slice(1).map(b => b.t)).toEqual(['snap', 'snap']);
+  });
+
+  it('shows the work of whoever signs in here next to no phone of the account before', async () => {
+    await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
+    got.length = 0;
+    await signIn({ id: 'u2' });
+    expect(got).toEqual([{ t: 'refused', why: 'This device and your computer are signed in to different La Forge accounts.' }]);
+    tell(work);
+    await settled();
+    await phone.send({ t: 'get', user: 'u1' });
+    expect(got.map(b => b.t)).toEqual(['refused', 'refused']);
+    // Back in the first account, the phone follows again once it has spoken.
+    await signIn({ id: 'u1' });
+    tell(work);
+    await settled();
+    expect(got.slice(2)).toEqual([{ t: 'here' }]);
+    await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
+    expect(got.at(-1).t).toBe('snap');
+  });
+
+  it('tells the phones that followed when nobody is signed in here any more, and not on every change to the account', async () => {
+    await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
+    got.length = 0;
+    await signIn({ id: 'u1', is_admin: false });
+    expect(got).toEqual([]);
+    await signIn(null);
+    await signIn(null);
+    expect(got).toEqual([{ t: 'refused', why: 'Sign in to La Forge on your computer first.' }]);
+    tell(work);
+    await settled();
+    expect(got).toHaveLength(1);
+  });
+
+  it('shows nothing to a phone whose message Code was still taking when its account was signed out here', async () => {
+    await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
+    let taken;
+    code.send.mockImplementationOnce(() => new Promise(r => { taken = r; }));
+    await phone.send({ t: 'send', id: '1', text: 'run the tests', user: 'u1' });
+    got.length = 0;
+    await signIn(null);
+    taken('');
+    await settled();
+    expect(got.map(b => b.t)).not.toContain('snap');
+  });
+
+  it('keeps with a pair whose it is', async () => {
+    expect(Remote.pairs()[0].user).toBe('u1');
+    // One from before this was kept is given its account when its phone speaks.
+    Remote.updatePair(pairId, { user: undefined });
+    await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
+    expect(Remote.pairs()[0].user).toBe('u1');
+  });
+
+  it('passes on what the phone says to a plan it names, and why it could not be done', async () => {
+    await phone.send({ t: 'plan', to: 'edits', plan: 'p-1', user: 'u1' });
+    expect(code.plan).not.toHaveBeenCalled();   // not paired yet
+    await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
+    await phone.send({ t: 'plan', to: 'edits', user: 'u1' });
+    expect(code.plan).not.toHaveBeenCalled();   // names none
+    got.length = 0;
+    await phone.send({ t: 'plan', to: 'edits', plan: 'p-1', user: 'u1' });
+    expect(code.plan).toHaveBeenCalledWith('edits', 'p-1');
+    expect(got.map(b => b.t)).toEqual(['snap']);
+    code.plan.mockResolvedValueOnce('Open a folder in Code on your computer first.');
+    await phone.send({ t: 'plan', to: 'ask', plan: 'p-1', user: 'u1' });
+    expect(got).toContainEqual({ t: 'sent', why: 'Open a folder in Code on your computer first.' });
   });
 
   it('says nothing unasked to a code nobody has scanned', async () => {

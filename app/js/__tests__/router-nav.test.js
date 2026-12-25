@@ -4,7 +4,7 @@
  * re-runs it after a view rewrites the URL with history.replaceState.
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
@@ -100,13 +100,13 @@ describe('Router on a route with no view', () => {
     history.replaceState(null, '', '#/no-such-place');
     RealRouter.refresh();
     expect(spaceView.destroy).toHaveBeenCalledTimes(1);
-    expect(host.textContent).toContain('Page Not Found');
+    expect(host.textContent).toContain('Page not found');
     // It names the address and offers a way on, in plain words.
     expect(host.textContent).toContain('There is no page at /no-such-place');
     expect(host.querySelector('a[href="#/"]').textContent).toBe('New chat');
     expect(document.getElementById('app-fixed-tabs').children).toHaveLength(0);
-    expect(document.title).toBe('Page Not Found — La Forge');
-    expect(document.getElementById('app-page-title').textContent).toBe('Page Not Found');
+    expect(document.title).toBe('Page not found — La Forge');
+    expect(document.getElementById('app-page-title').textContent).toBe('Page not found');
     expect(current()).toEqual([]);
     // Leaving the not-found page destroys nothing twice.
     history.replaceState(null, '', '#/space');
@@ -127,7 +127,7 @@ describe('Router on a route with no view', () => {
       history.replaceState(null, '', '#/no-such-place');
       RealRouter.refresh();
       vi.advanceTimersByTime(500);
-      expect(host.textContent).toContain('Page Not Found');
+      expect(host.textContent).toContain('Page not found');
       expect(spaceView.render).not.toHaveBeenCalled();
       // Space never drew, so it is not torn down either.
       expect(spaceView.destroy).not.toHaveBeenCalled();
@@ -216,6 +216,68 @@ describe('Router.syncNav', () => {
   });
 });
 
+// A theme change draws the page again, also when the system turns dark by
+// itself: whoever was typing was left with the keyboard on nothing.
+describe('Router and the keyboard', () => {
+  RealRouter.on('/form', { title: 'Form', render: (el) => { el.innerHTML = '<textarea id="box">Half a sentence</textarea><button id="go">Go</button><input type="checkbox" id="on">'; } });
+  let host, reduced;
+  const at = () => document.activeElement.id || document.activeElement.tagName;
+  beforeEach(() => {
+    reduced = true;
+    window.matchMedia = () => ({ matches: reduced, addEventListener() {}, removeEventListener() {} });
+    host = document.createElement('main');
+    host.id = 'page';
+    document.body.appendChild(host);
+    history.replaceState(null, '', '#/form');
+    RealRouter.init(host);
+  });
+
+  it('keeps it where it was when the page is drawn again, the cursor in the box too', () => {
+    const box = document.getElementById('box');
+    box.focus();
+    box.setSelectionRange(5, 6);
+    RealRouter.refresh();
+    const now = document.getElementById('box');
+    expect(now).not.toBe(box);
+    expect(document.activeElement).toBe(now);
+    expect([now.selectionStart, now.selectionEnd]).toEqual([5, 6]);
+    for (const id of ['go', 'on']) {
+      document.getElementById(id).focus();
+      RealRouter.refresh();
+      expect(at()).toBe(id);
+    }
+  });
+
+  it('does so after the fade, and takes it from nothing it has gone to since', () => {
+    vi.useFakeTimers();
+    const other = document.body.appendChild(document.createElement('button'));
+    other.id = 'other';
+    try {
+      reduced = false;
+      document.getElementById('go').focus();
+      RealRouter.refresh();
+      vi.advanceTimersByTime(500);
+      expect(at()).toBe('go');
+      RealRouter.refresh();
+      other.focus();
+      vi.advanceTimersByTime(500);
+      expect(at()).toBe('other');
+      // Another page is not this one drawn again.
+      document.getElementById('go').focus();
+      history.replaceState(null, '', '#/fine');
+      window.dispatchEvent(new Event('hashchange'));
+      vi.advanceTimersByTime(500);
+      expect(at()).toBe('BODY');
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('puts it on the page as a whole when asked to', () => {
+    RealRouter.focusPage();
+    expect(at()).toBe('page');
+    expect(host.tabIndex).toBe(-1);
+  });
+});
+
 describe('Router page header', () => {
   const chatView = { title: 'Chat', ownHead: true, render: (el) => { el.innerHTML = '<p>chat</p>'; } };
   const modelsView = { title: 'Models', render: (el) => {
@@ -277,6 +339,34 @@ describe('Router page header', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  // Two chats in two tabs had one name between them.
+  it('calls a page by its own name, follows a new one, and says it once', () => {
+    const names = { 7: 'Plan my week' };
+    RealRouter.on('/head-named/:id', { title: 'Chat', nameOf: ({ id }) => names[id], render: () => {} });
+    globalThis.AuditLog = { log: vi.fn() };
+    onTestFinished(() => { delete globalThis.AuditLog; });
+    document.body.insertAdjacentHTML('beforeend', '<div id="sr-announcer"></div>');
+    const said = document.getElementById('sr-announcer'), name = document.getElementById('app-page-title');
+    history.replaceState(null, '', '#/head-named/7');
+    RealRouter.init(host);
+    expect(document.title).toBe('Plan my week — La Forge');
+    expect(name.textContent).toBe('Plan my week');
+    expect(said.textContent).toBe('Navigated to Plan my week');
+    names[7] = 'Plan my month';
+    RealRouter.retitle();
+    expect(document.title).toBe('Plan my month — La Forge');
+    expect(name.textContent).toBe('Plan my month');
+    // Drawn again for a theme, it is the page they are on.
+    said.textContent = '';
+    RealRouter.refresh();
+    expect(said.textContent).toBe('');
+    history.replaceState(null, '', '#/head-named/8');
+    RealRouter.refresh();
+    expect(document.title).toBe('Chat — La Forge');
+    // What a chat is called stays out of the log.
+    expect(AuditLog.log.mock.calls.map(c => c[1].description)).toEqual(Array(3).fill('Navigated to Chat'));
   });
 
   it('clears actions a view left before it failed', () => {

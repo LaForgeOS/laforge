@@ -134,7 +134,10 @@ const CustomThemes = (() => {
 
   /* ── What is kept ────────────────────────────────────────────── */
   const _line = (v, max) => String(typeof v === 'string' ? v : '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim();
-  const _safeExtra = (v) => typeof v === 'string' && v.length <= 120 && /^[#\w\s.,%()-]+$/.test(v) && !/url|image|var|env|attr|expression/i.test(v);
+  // A color there is one that can be told to be readable (problem), so not a
+  // name for one, nor a see-through page.
+  const _safeExtra = (k, v) => typeof v === 'string' && v.length <= 120 && /^[#\w\s.,%()-]+$/.test(v) && !/url|image|var|env|attr|expression/i.test(v)
+    && (/radius$|^--glow/.test(k) || !!(k === '--bg' ? hex(v) : _shown(v, '#000000')));
 
   function _card(raw) {
     if (!_isObj(raw)) return null;
@@ -168,7 +171,8 @@ const CustomThemes = (() => {
     const card = _card(raw.card);
     if (card) t.card = card;
     if (_isObj(raw.extra)) {
-      const extra = Object.fromEntries(EXTRA.filter(k => _has(raw.extra, k) && _safeExtra(raw.extra[k])).map(k => [k, raw.extra[k].trim()]));
+      const picked = COLORS.flatMap(c => t.colors[c.key] ? c.sets : []); // in their place
+      const extra = Object.fromEntries(EXTRA.filter(k => _has(raw.extra, k) && !picked.includes(k) && _safeExtra(k, raw.extra[k])).map(k => [k, raw.extra[k].trim()]));
       if (Object.keys(extra).length) t.extra = extra;
     }
     return t;
@@ -201,13 +205,14 @@ const CustomThemes = (() => {
   }
   const copy = (t) => JSON.parse(JSON.stringify(t));
 
-  function fresh(base) {
-    return { id: _newId(), name: _newName('My theme'), base: _isStart(base) ? base : 'nice-dark', colors: {}, fonts: {} };
+  /** A new one, named apart from those kept and from the names `taken`. */
+  function fresh(base, taken = []) {
+    return { id: _newId(), name: _newName('My theme', taken), base: _isStart(base) ? base : 'nice-dark', colors: {}, fonts: {} };
   }
   const _newId = () => 'my-' + Array.from({ length: 10 }, () => Math.floor(Math.random() * 36).toString(36)).join('');
   // The name, or with a number after it when there is one called that.
-  function _newName(wish) {
-    const names = new Set(_read().kept.map(t => t.name));
+  function _newName(wish, taken = []) {
+    const names = new Set([..._read().kept.map(t => t.name), ...taken]);
     let name = wish;
     for (let n = 2; names.has(name); n++) name = `${wish.slice(0, NAME_MAX - 3)} ${n}`;
     return name;
@@ -252,6 +257,21 @@ const CustomThemes = (() => {
     if (!t || !_write(_read().kept.filter(x => x.id !== id))) return false;
     if (Theme.current() === id) Theme.set(t.base);
     return true;
+  }
+
+  /** What a backup holds under `key` (DataIO), the themes or what isn't
+   *  saved of them, added to what is here: { text, took, left, room }, what
+   *  to keep, how many were added, how many didn't fit and how many do. One
+   *  this device has stays as it is here. */
+  function withBackup(key, text) {
+    const read = (t) => { let list = null; try { list = JSON.parse(t || '[]'); } catch { /* none in it */ } return (Array.isArray(list) ? list : []).map(clean).filter(Boolean); };
+    const saved = _read().kept, here = key === KEY ? saved : read(localStorage.getItem(key));
+    const ids = new Set([...saved, ...here].map(t => t.id));
+    const theirs = read(text).filter(t => !ids.has(t.id) && ids.add(t.id));
+    // Of what isn't saved the editor keeps the last few: the ones here.
+    const all = key === KEY ? [...here, ...theirs].slice(0, MAX) : [...theirs, ...here];
+    const took = all.length - here.length;
+    return { text: JSON.stringify(all), took, left: theirs.length - took, room: MAX };
   }
 
   /* ── From what is kept to a theme ────────────────────────────── */
@@ -414,10 +434,14 @@ const CustomThemes = (() => {
       ({ part, least: Math.min(...grounds.map((g, i) => contrast(inks[i] || inks[0], g))) }));
   }
 
+  // What text lies on. The old editor had two more values for the panels.
+  const _grounds = (t, c) => [[c.bg, 'background'], [c.panel, 'panels'], [c.menu, 'menu'],
+    ...['--panel-bg', '--surface2'].filter(k => t.extra && t.extra[k]).map(k => [_shown(t.extra[k], c.bg), 'panels'])];
+
   /** What makes it hard to use, in words, or ''. */
   function problem(t) {
     const c = colors(t);
-    const on = [['bg', 'background'], ['panel', 'panels'], ['menu', 'menu']].filter(([k]) => contrast(c.text, c[k]) < 4.5).map(([, name]) => name);
+    const on = [...new Set(_grounds(t, c).filter(([g]) => contrast(c.text, g) < 4.5).map(([, name]) => name))];
     if (on.length) return `Text is hard to read on the ${on.length > 1 ? on.slice(0, -1).join(', ') + ' and ' + on.at(-1) : on[0]}.`;
     const hard = [...new Set(_parts(t, c).filter(p => p.least < (p.part === 'send' ? 3 : 4.5)).map(p => PART_NAMES[p.part]))];
     if (hard.length) return `Words are hard to read on the ${hard.join(', ').replace(/, ([^,]*)$/, ' and $1')}.`.replace("the NICE's", "NICE's");
@@ -425,7 +449,7 @@ const CustomThemes = (() => {
     return '';
   }
   /** Text so close to what is behind it that the way back can't be read. */
-  const unreadable = (t) => { const c = colors(t); return ['bg', 'panel', 'menu'].some(k => contrast(c.text, c[k]) < 2) || _parts(t, c).some(p => p.least < 2); };
+  const unreadable = (t) => { const c = colors(t); return _grounds(t, c).some(([g]) => contrast(c.text, g) < 2) || _parts(t, c).some(p => p.least < 2); };
 
   /* ── Putting one on ──────────────────────────────────────────── */
   /* One that can't be read asks, in colors of its own, whether to keep it,
@@ -443,7 +467,7 @@ const CustomThemes = (() => {
     } else Theme.set(id);
   }
   function _ask(was) {
-    const el = document.createElement('div');
+    const el = document.createElement('div'), from = document.activeElement;
     el.className = 'theme-keep';
     el.setAttribute('role', 'alertdialog');
     el.setAttribute('aria-labelledby', 'theme-keep-text');
@@ -461,9 +485,12 @@ const CustomThemes = (() => {
       _asking = null;
       clearInterval(timer);
       document.removeEventListener('nice:theme-change', other);
+      const had = el.contains(document.activeElement);
       el.remove();
       try { localStorage.removeItem(TRIAL); } catch { /* read once at the next start */ }
       if (!keep) Theme.set(was);
+      // The keyboard goes back to where it was, or to the page that opened since.
+      if (had && document.activeElement === document.body) { if (from !== document.body && from?.isConnected) from.focus(); else Router.focusPage(); }
     };
     _asking = { end };
     document.addEventListener('nice:theme-change', other);
@@ -528,7 +555,7 @@ const CustomThemes = (() => {
     made.forEach(t => { if (kept.some(k => k.id === t.id)) t.id = fresh(t.base).id; });
     if (made.length && !_write([...kept, ...made])) {
       // No room to keep it as a theme. It is worn as before, and moved at a later start.
-      Object.entries(looks[now] || {}).forEach(([k, v]) => { if (EXTRA.includes(k) && _safeExtra(v)) document.documentElement.style.setProperty(k, v); });
+      Object.entries(looks[now] || {}).forEach(([k, v]) => { if (EXTRA.includes(k) && _safeExtra(k, v)) document.documentElement.style.setProperty(k, v); });
       return;
     }
     try { localStorage.removeItem(OLD); } catch { return; }
@@ -536,5 +563,5 @@ const CustomThemes = (() => {
     if (mine) Theme.set(mine.id);
   }
 
-  return { MARKS, LOGOS, LOGO_MAX, logoArt, OWN, styles, setStyles, COLORS, CARD, CARD_COLORS, FINISHES, LINE_MAX, cardColors, cardProblem, readable, PICTURE_MAX, bare, toFile, fromFile, STARTS, REACTORS, NAME_MAX, DESC_MAX, RADIUS_MAX, list, get, copy, fresh, clean, save, remove, colors, build, problem, contrast, unreadable, hex, use, moveOldEdits };
+  return { MARKS, LOGOS, LOGO_MAX, logoArt, OWN, styles, setStyles, COLORS, CARD, CARD_COLORS, FINISHES, LINE_MAX, cardColors, cardProblem, readable, PICTURE_MAX, bare, toFile, fromFile, withBackup, STARTS, REACTORS, NAME_MAX, DESC_MAX, RADIUS_MAX, list, get, copy, fresh, clean, save, remove, colors, build, problem, contrast, unreadable, hex, use, moveOldEdits };
 })();

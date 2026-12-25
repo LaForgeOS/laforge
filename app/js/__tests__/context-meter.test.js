@@ -64,6 +64,12 @@ describe('ContextMeter levels and words', () => {
     expect(ContextMeter.label({ used: 1200, window: 1048576, ratio: 1200 / 1048576, exact: false })).toBe('Context under 1% full · about 1.2k of 1.05M tokens');
   });
 
+  it('says when older messages are left out', () => {
+    withWindow();
+    const m = ContextMeter.measure({ model: 'm', draft: draft('c'.repeat(400)), left: true });
+    expect(ContextMeter.label(m)).toBe('Context under 1% full, older messages left out \u00b7 about 100 of 400k tokens');
+  });
+
   it('shortens counts', () => {
     expect([999, 1234, 12345, 375000, 1000000, 1048576, 10000000].map(ContextMeter.short)).toEqual(['999', '1.2k', '12k', '375k', '1M', '1.05M', '10M']);
   });
@@ -83,9 +89,9 @@ describe('ContextMeter levels and words', () => {
 });
 
 describe('the catalog windows', () => {
-  it("gives every model a window but Nemotron, whose hosted one NVIDIA doesn't state", () => {
+  it('gives every model a window', () => {
     const missing = ModelCatalog.MODEL_CATALOG.filter(m => !(m.context > 0)).map(m => m.id);
-    expect(missing).toEqual(['nemotron-3-super']);
+    expect(missing).toEqual([]);
     expect(ContextMeter.windowFor('gpt-5-mini')).toBe(922000);
     expect(ContextMeter.windowFor('claude-4-7-opus')).toBe(1000000);
   });

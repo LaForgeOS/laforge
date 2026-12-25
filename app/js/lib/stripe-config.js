@@ -16,7 +16,7 @@
 
    Live IDs are the real products in the NICE SPACESHIP Stripe account
    (acct_1RzKXIBTNqh90rCu). Test IDs mirror them in Stripe test mode for
-   billing QA without real money — see docs/stripe-test-mode-spec.md.
+   billing QA without real money.
 ═══════════════════════════════════════════════════════════════════ */
 
 const StripeConfig = (() => {
@@ -77,8 +77,7 @@ const StripeConfig = (() => {
        1. window.NICE_CONFIG.stripeMode === 'test'  (team QA build/origin)
        2. localStorage 'nice-stripe-mode' === 'test', admins only
      The webhook independently refuses to grant on test (livemode:false)
-     events for non-QA users, so neither path is a tokens exploit.
-     See docs/stripe-test-mode-spec.md. */
+     events for non-QA users, so neither path is a tokens exploit. */
   function activeMode() {
     try {
       if (typeof window !== 'undefined' && window.NICE_CONFIG && window.NICE_CONFIG.stripeMode === 'test') {

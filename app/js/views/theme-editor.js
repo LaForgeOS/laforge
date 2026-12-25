@@ -57,6 +57,7 @@ const ThemeEditorView = (() => {
   }
   const _drop = (id) => _keep(_drafts().filter(d => d.id !== id));
   const _put = (t) => _keep([..._drafts().filter(d => d.id !== t.id), t]);
+  const _names = (but = '') => _drafts().filter(d => d.id !== but).map(d => d.name);
   const _same = (a, b) => ThemeLibrary.same(a, b);
   // Whether anything was picked for it, or only its copy made.
   const _touched = (t) => !_same(t, { id: t.id, name: t.name, base: t.base, colors: {}, fonts: {} }) || !/^My theme( \d+)?$/.test(t.name);
@@ -72,9 +73,11 @@ const ThemeEditorView = (() => {
   function _render(el, params) {
     const id = (params && params.id) || '';
     if (CustomThemes.STARTS.includes(id)) {
-      const t = CustomThemes.fresh(id);
+      const t = CustomThemes.fresh(id, _names());
       _put(t);
-      location.replace('#/theme-editor/' + t.id);
+      const kept = _drafts().some(d => d.id === t.id);
+      if (!kept) _notSaved();
+      location.replace('#/theme-editor' + (kept ? '/' + t.id : ''));
       return;
     }
     const saved = id ? CustomThemes.get(id) : null;
@@ -93,7 +96,7 @@ const ThemeEditorView = (() => {
     // Begun and never touched: nothing to come back to.
     const drafts = _drafts().filter(d => CustomThemes.get(d.id) || _touched(d));
     _keep(drafts);
-    const open = drafts.filter(d => !CustomThemes.get(d.id)).at(-1);
+    const open = drafts.filter(d => !CustomThemes.get(d.id)).reverse();
     el.innerHTML = `
       <div class="te-new">
         <h2>Start from La Forge</h2>
@@ -101,7 +104,7 @@ const ThemeEditorView = (() => {
           ${CustomThemes.STARTS.map(id => `<a class="te-start" href="#/theme-editor/${id}" aria-label="Start from La Forge ${id === 'nice' ? 'light' : 'dark'}">${ThemesView.card(Theme.getTheme(id), true)}</a>`).join('')}
         </div>
         <div class="te-or">
-          ${open ? `<a class="te-pill" href="#/theme-editor/${_attr(open.id)}">Continue ${_esc(open.name)}</a>` : ''}
+          ${open.map(d => `<a class="te-pill" href="#/theme-editor/${_attr(d.id)}">Continue ${_esc(d.name)}</a>`).join('')}
           <button type="button" class="te-pill" id="te-open">Add from a file</button>
         </div>
       </div>`;
@@ -213,7 +216,7 @@ const ThemeEditorView = (() => {
           </div>
           <div>
           <div class="te-share" id="te-share"></div>
-          ${_canSaveFiles() ? '<button type="button" class="te-pill te-file" id="te-file">Save to a file</button>' : ''}
+          <button type="button" class="te-pill te-file" id="te-file">Save to a file</button>
           <button type="button" class="te-pill te-file" id="te-open">Add from a file</button>
           <div class="te-end">
             <button type="button" class="te-link" id="te-undo">${_now.saved ? 'Undo changes' : 'Start over'}</button>
@@ -237,7 +240,13 @@ const ThemeEditorView = (() => {
     _drawShare();
     ThemesView.tilt(el.querySelector('#te-stage'));
     _bind(h1, slot);
-    if (_back) { const b = document.getElementById(_back); _back = ''; if (b) b.focus({ preventScroll: true }); }
+    if (_back) { const id = _back; _back = ''; _focusOn(id); }
+  }
+
+  // The keyboard on that button, or on the page once it can't be pressed.
+  function _focusOn(id) {
+    const b = document.getElementById(id);
+    if (b && !b.disabled) b.focus({ preventScroll: true }); else Router.focusPage();
   }
 
   const _styles = (vars) => ThemesView.styles(vars), _varsOf = (built) => ThemesView.varsOf(_now.t, built);
@@ -685,26 +694,13 @@ const ThemeEditorView = (() => {
     pick.click();
   }
 
-  async function _open(file) {
-    const img = new Image();
-    // Read into the page: the site's policy opens no blob: pictures.
-    img.src = await new Promise((done, fail) => {
-      const r = new FileReader();
-      r.onload = () => done(r.result);
-      r.onerror = fail;
-      r.readAsDataURL(file);
-    });
-    await img.decode();
-    return img;
-  }
-
   // The card's picture: cut to the shape of its window and made small.
   const PIC_W = 640, PIC_H = 512;
   async function _addPicture(file) {
     const now = _now;
     let made = '';
     try {
-      const img = await _open(file);
+      const img = await AttachmentUtils.open(file);
       const fit = Math.max(PIC_W / img.naturalWidth, PIC_H / img.naturalHeight), w = img.naturalWidth * fit, h = img.naturalHeight * fit;
       const canvas = document.createElement('canvas');
       canvas.width = PIC_W;
@@ -727,7 +723,7 @@ const ThemeEditorView = (() => {
     const now = _now;
     let made = '';
     try {
-      const img = await _open(file), long = Math.max(img.naturalWidth, img.naturalHeight);
+      const img = await AttachmentUtils.open(file), long = Math.max(img.naturalWidth, img.naturalHeight);
       for (const size of [128, 96, 72, 56]) {
         const canvas = document.createElement('canvas'), w = img.naturalWidth / long * size, h = img.naturalHeight / long * size;
         canvas.width = canvas.height = size;
@@ -748,28 +744,11 @@ const ThemeEditorView = (() => {
     _changed();
   }
 
-  // The phone apps have no downloads; on iPhone and iPad a file goes out
-  // by the share sheet, which can keep it in Files.
-  const _inApp = () => typeof NativeApp !== 'undefined' && NativeApp.isApp();
-  function _canSaveFiles() {
-    if (!_inApp()) return true;
-    try { return !!navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'theme.json', { type: 'application/json' })] }); } catch { return false; }
-  }
   async function _saveFile() {
     const { t } = _now;
     const name = t.name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'My theme';
-    const file = new File([CustomThemes.toFile(t)], `${/theme$/i.test(name) ? name : name + ' theme'}.json`, { type: 'application/json' });
-    if (_inApp()) {
-      try { await navigator.share({ files: [file] }); } catch { /* closed without keeping it */ }
-      return;
-    }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(file);
-    a.download = file.name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    try { await Utils.saveFile(`${/theme$/i.test(name) ? name : name + ' theme'}.json`, new Blob([CustomThemes.toFile(t)], { type: 'application/json' })); }
+    catch { Notify.toast('Could not save the file', 'Try again.'); }
   }
   const _chooseFile = () => _choose('.json,application/json', _addFile);
 
@@ -803,7 +782,11 @@ const ThemeEditorView = (() => {
       : (row.no ? `<p>#${row.no} in the library</p>` : '')
         + (row.state === 'waiting' ? `<p>${row.no ? 'Your changes are' : 'Shared, and'} waiting to be accepted</p>` : row.state === 'declined' ? `<p>${row.no ? 'Your changes were not accepted' : 'Not accepted'}${row.note ? `: ${_esc(row.note)}` : ''}</p>` : '')
         + (changed ? btn(row.no ? 'Share the changes' : 'Share it again') : '') + out(row.no ? 'Take it out of the library' : row.state === 'waiting' ? 'Take it back' : 'Forget it');
-    if (box.dataset.was !== html) { box.dataset.was = html; box.innerHTML = html; }
+    if (box.dataset.was === html) return;
+    const held = box.contains(document.activeElement);
+    box.dataset.was = html;
+    box.innerHTML = html;
+    if (held) box.querySelector('button')?.focus({ preventScroll: true });
   }
 
   const BY = Utils.KEYS.themeBy;
@@ -821,6 +804,7 @@ const ThemeEditorView = (() => {
     if (!ThemeLibrary.signedIn()) { if (typeof AuthModal !== 'undefined') AuthModal.open('Sign in to share themes'); return; }
     const wrong = CustomThemes.problem(now.t);
     if (wrong) { Notify.toast('Not shared yet', wrong); return; }
+    if (now.saved && !_same(now.t, now.saved) && _asksFirst(_onSend)) return;
     const back = document.activeElement, box = document.createElement('dialog');
     box.className = 'font-picker te-send';
     box.setAttribute('aria-labelledby', 'te-send-h');
@@ -909,15 +893,25 @@ const ThemeEditorView = (() => {
     return true;
   }
 
+  /* Saved in another window since it was opened here: asked about first, for
+     what was saved there would be gone. A yes goes on with `then`. */
+  function _asksFirst(then) {
+    const now = _now, kept = now.saved && CustomThemes.get(now.id);
+    if (!kept || _same(kept, now.saved) || _same(kept, now.t)) return false;
+    Confirm.ask({ title: `Replace ${kept.name}?`, message: 'It was changed in another window. What was saved there will be gone.', confirm: 'Replace', danger: true })
+      .then((yes) => { if (yes && _now === now) { now.saved = kept; then(); } });
+    return true;
+  }
+
   function _onSave() {
     const { id } = _now, fresh = !_now.saved;
-    if (!_save()) return;
+    if (_asksFirst(_onSave) || !_save()) return;
     // The one in use goes on again as it is now, which draws this page again.
-    if (Theme.current() === id) { _back = 'te-save'; Theme.set(id); } else if (fresh) { _back = 'te-save'; _drawEditor(); } else _paint();
+    if (Theme.current() === id) { _back = 'te-save'; Theme.set(id); } else if (fresh) { _back = 'te-save'; _drawEditor(); } else { _paint(); _focusOn('te-save'); }
   }
 
   function _onUse() {
-    if ((!_now.saved || !_same(_now.t, _now.saved)) && !_save()) return;
+    if ((!_now.saved || !_same(_now.t, _now.saved)) && (_asksFirst(_onUse) || !_save())) return;
     _back = 'te-use';
     CustomThemes.use(_now.id);
   }
@@ -928,8 +922,10 @@ const ThemeEditorView = (() => {
     if (_now !== now) return;
     clearTimeout(now.keeping);
     now.keeping = 0;
-    now.t = now.saved ? JSON.parse(JSON.stringify(now.saved)) : { ...CustomThemes.fresh(now.t.base), id: now.id };
+    now.saved = now.saved && (CustomThemes.get(now.id) || now.saved);
+    now.t = now.saved ? JSON.parse(JSON.stringify(now.saved)) : { ...CustomThemes.fresh(now.t.base, _names(now.id)), id: now.id };
     if (now.saved) _drop(now.id); else _put(now.t);
+    _back = 'te-save'; // the button pressed is gone
     _drawEditor();
   }
 
@@ -942,7 +938,10 @@ const ThemeEditorView = (() => {
       Notify.toast('Not deleted', 'La Forge could not check whether you shared it. Try again.');
       return;
     }
-    const says = [on && `It is in use: ${_baseName(now.t)} goes on in its place.`, row && (row.no ? 'It leaves the library too, and its number is not used again.' : 'It is no longer shared.'), "This can't be undone."].filter(Boolean).join(' ');
+    // Signed out there is no telling, unless nothing was ever shared from here.
+    let maybe = false;
+    try { maybe = !ThemeLibrary.signedIn() && !!localStorage.getItem(BY); } catch { /* as if not */ }
+    const says = [on && `It is in use: ${_baseName(now.t)} goes on in its place.`, row && (row.no ? 'It leaves the library too, and its number is not used again.' : 'It is no longer shared.'), maybe && 'If you shared it, it stays in the library until you sign in and take it out.', "This can't be undone."].filter(Boolean).join(' ');
     if (!await Confirm.ask({ title: `Delete ${now.saved.name}?`, message: says, confirm: 'Delete', danger: true })) return;
     if (row) {
       try { await ThemeLibrary.unshare(now.id); } catch (err) { Notify.toast('Not deleted', err.message); return; }
@@ -1034,7 +1033,7 @@ const ThemeEditorView = (() => {
 
     const name = h1 && h1.querySelector('.te-name');
     name?.addEventListener('input', () => { _now.t.name = name.value; _changed(); });
-    name?.addEventListener('keydown', (e) => { if (e.key === 'Enter') name.blur(); });
+    name?.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !Utils.composing(e)) name.blur(); });
     // Left empty, it has the name it had.
     name?.addEventListener('blur', () => {
       if (!_now || !_now.t) return;
@@ -1062,7 +1061,7 @@ const ThemeEditorView = (() => {
     });
     wrap.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && e.target.dataset.hex) e.target.blur();
-      if (e.key === 'Enter' && e.target.id === 'te-describe' && !e.shiftKey && !e.isComposing) { e.preventDefault(); _make(false); }
+      if (e.key === 'Enter' && e.target.id === 'te-describe' && !e.shiftKey && !Utils.composing(e)) { e.preventDefault(); _make(false); }
     });
     wrap.addEventListener('click', (e) => {
       const b = e.target.closest('button');
@@ -1070,7 +1069,7 @@ const ThemeEditorView = (() => {
       if (b.dataset.side) {
         if (b.dataset.side === _side) return;
         _side = b.dataset.side;
-        _press('[data-side]', x => x === b);
+        _press('button[data-side]', x => x === b);
         _showFile();
       } else if (b.dataset.file) {
         _file = b.dataset.file;
@@ -1094,7 +1093,8 @@ const ThemeEditorView = (() => {
         _act();
       } else if (b.id === 'te-make') _make(false);
       else if (b.id === 'te-new-one') _make(true);
-      else if (b.id === 'te-stop') _stopMaking();
+      // The second click of a double on Draw it lands on Stop, in its place.
+      else if (b.id === 'te-stop') { if (!Utils.secondPress(e)) _stopMaking(); }
       else if (b.id === 'te-before') _goBack();
       else if (b.dataset.reactor) {
         _now.t.reactor = b.dataset.reactor;
@@ -1120,7 +1120,8 @@ const ThemeEditorView = (() => {
       else if (b.dataset.font) _pickFont(b.dataset.font);
       else if (b.id === 'te-voice') _voices();
       else if (b.id === 'te-undo') _onUndo();
-      else if (b.id === 'te-delete') _onDelete();
+      // It moves into the place of Undo changes, which goes once pressed.
+      else if (b.id === 'te-delete') { if (!Utils.secondPress(e)) _onDelete(); }
       else if (b.id === 'te-more-btn' || b.id === 'te-card-more-btn') {
         const open = b.getAttribute('aria-expanded') !== 'true';
         if (b.id === 'te-more-btn') _more = open; else _moreCard = open;

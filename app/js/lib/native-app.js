@@ -75,6 +75,43 @@ const NativeApp = (() => {
     return true;
   }
 
+  function _base64(blob) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result).split(',')[1] || '');
+      r.onerror = () => reject(r.error);
+      r.readAsDataURL(blob);
+    });
+  }
+
+  /**
+   * Gives the user a file to keep, where a web view has no downloads: on
+   * iPhone and iPad the share sheet (Save to Files, Save Image), on Android
+   * its own Save as (SaveFilePlugin in mobile/android). Resolves false when
+   * the person closes it without saving; throws when it can't be saved.
+   */
+  async function save(name, blob) {
+    const cap = _cap();
+    if (!cap) throw new Error('Not in the app.');
+    if (platform() === 'android') {
+      const type = String(blob.type || '').split(';')[0] || 'application/octet-stream';
+      try {
+        await cap.nativePromise('SaveFile', 'save', { name, type, data: await _base64(blob) });
+        return true;
+      } catch (err) {
+        if (err && err.code === 'CANCELED') return false;
+        throw err;
+      }
+    }
+    try {
+      await navigator.share({ files: [new File([blob], name, { type: blob.type })] });
+      return true;
+    } catch (err) {
+      if (err && err.name === 'AbortError') return false;
+      throw err;
+    }
+  }
+
   /* A colour as [r, g, b] (0-255), from #rgb, #rrggbb or rgb()/rgba(); null
      otherwise, and for a transparent one, which has no colour to read. */
   function _rgb(c) {
@@ -121,5 +158,48 @@ const NativeApp = (() => {
     Promise.resolve(bars.setStyle({ style: _isDark(_pageColour()) ? 'DARK' : 'LIGHT' })).catch(() => {});
   }
 
-  return { isApp, platform, signIn, matchBars, RETURN_URL, _readReturn, _isDark };
+  /* Closes what lies on top of the page, as Escape does from a keyboard:
+     whatever is open answers the key, and says so by taking it. A menu that
+     only listens to itself is asked where the key did not start inside it. */
+  function _closeTop() {
+    const press = (at) => {
+      const key = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true });
+      at.dispatchEvent(key);
+      return key.defaultPrevented;
+    };
+    if (press(document.activeElement || document.body)) return true;
+    // The browser's own window closes on a real key only: it is asked as
+    // the browser asks it, and one that says no stays.
+    const box = [...document.querySelectorAll('dialog[open]')].pop();
+    if (box) {
+      if (box.dispatchEvent(new Event('cancel', { cancelable: true }))) box.close();
+      return true;
+    }
+    const open = [...document.querySelectorAll('[role="menu"], [role="listbox"], [role="dialog"], [aria-modal="true"]')].filter(n => n.getClientRects().length);
+    if (open.length && press(open[open.length - 1])) return true;
+    // The panel beside a chat covers it on a phone, and closes by its button.
+    const side = document.querySelector('.nc-side');
+    const shut = side && getComputedStyle(side).position === 'absolute' && side.querySelector('[data-act="side-close"], [data-act="artifact-close"]');
+    if (shut) shut.click();
+    return !!shut;
+  }
+
+  /**
+   * Android's Back, its button or a swipe in from the side. The web view by
+   * itself takes it as "one page back" whatever is open over the page. Here
+   * it first closes the window, menu or panel on top. With none open it goes
+   * a page back, and from the first page it leaves the app, which waits
+   * where it was.
+   */
+  function followBack() {
+    const app = platform() === 'android' && _cap().Plugins && _cap().Plugins.App;
+    if (!app || typeof app.addListener !== 'function') return;
+    app.addListener('backButton', (e) => {
+      if (_closeTop()) return;
+      if (e && e.canGoBack) history.back();
+      else if (typeof app.minimizeApp === 'function') Promise.resolve(app.minimizeApp()).catch(() => {});
+    });
+  }
+
+  return { isApp, platform, signIn, save, matchBars, followBack, RETURN_URL, _readReturn, _isDark };
 })();

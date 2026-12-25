@@ -114,6 +114,25 @@ describe('what may be in one', () => {
     expect(t).toEqual({ id: 'my-abc', name: ('A name ' + 'x'.repeat(60)).slice(0, 40), base: 'nice', desc: 'ok', colors: { text: '#aabbcc' }, fonts: { b: "'Lora', serif" }, radius: 24, extra: { '--bg2': '#101010' } });
   });
 
+  it("has no font that draws something other than letters", () => {
+    expect(CustomThemes.clean(harbor({ fonts: { h: "'Webdings', sans-serif", b: "'Libre Barcode 39 Text', serif" } })).fonts).toEqual({});
+    expect(CustomThemes.clean(harbor({ fonts: { h: "'Flow Block', cursive", b: "'Georgia', serif" } })).fonts).toEqual({ b: "'Georgia', serif" });
+  });
+
+  it("keeps the old editor's colors only as far as they can be told to be readable", () => {
+    const t = CustomThemes.clean(harbor({ colors: {}, extra: { '--bg': 'white', '--surface': 'hsl(0, 0%, 100%)', '--accent': 'rgba(255, 0, 170, 0.8)', '--btn-radius': '4px', '--glow': '0 0 4px white' } }));
+    expect(t.extra).toEqual({ '--accent': 'rgba(255, 0, 170, 0.8)', '--btn-radius': '4px', '--glow': '0 0 4px white' });
+    expect(CustomThemes.problem(harbor({ colors: {}, extra: { '--bg': '#ffffff' } }))).toBe('Text is hard to read on the background.');
+    // The panels had two values of their own.
+    expect(CustomThemes.unreadable(CustomThemes.clean(harbor({ colors: {}, extra: { '--panel-bg': '#ffffff' } })))).toBe(true);
+  });
+
+  it("takes a color that was picked over the old editor's, and no see-through page", () => {
+    const kept = (more) => CustomThemes.clean(harbor({ colors: {}, ...more })).extra;
+    expect(kept({ colors: { bg: '#0a0a0a', text: '#fafafa' }, extra: { '--bg': '#ffffff', '--text': '#ffffff', '--accent': '#ff00aa' } })).toEqual({ '--accent': '#ff00aa' });
+    expect(kept({ extra: { '--bg': 'rgba(0, 0, 0, 0)', '--text': '#ffffff' } })).toEqual({ '--text': '#ffffff' });
+  });
+
   it('turns down what is not a theme, and reads past it', () => {
     for (const bad of [null, 'x', [], {}, { id: 'nice', base: 'nice' }, { id: 'my-x"><b', base: 'nice' }, { id: 'my-abc', base: 'gone' }]) expect(CustomThemes.clean(bad)).toBeNull();
     localStorage.setItem(MINE(), JSON.stringify([null, { id: 'nice', base: 'nice' }, harbor(), harbor()]));
@@ -216,6 +235,52 @@ describe('a theme as a file', () => {
   });
 });
 
+describe('a backup brought back (DataIO)', () => {
+  // The question it asks, and the page as it is after the reload.
+  async function imported(localStorageOf) {
+    const { Confirm: was } = globalThis, reload = DataIO._reload;
+    let asked = '', done = false;
+    globalThis.Confirm = { ask: async (o) => { asked = o.message; return true; } };
+    DataIO._reload = () => { done = true; };
+    try {
+      DataIO.importData(new File([JSON.stringify({ version: '1.0', exportDate: '2026-12-01T10:00:00Z', localStorage: localStorageOf })], 'x.json'));
+      for (let i = 0; i < 100 && !done; i++) await new Promise(r => setTimeout(r, 5));
+    } finally { globalThis.Confirm = was; DataIO._reload = reload; }
+    expect(done).toBe(true);
+    return asked;
+  }
+  const names = () => CustomThemes.list().map(t => t.name);
+  const drafts = () => JSON.parse(localStorage.getItem(Utils.KEYS.themeDrafts) || '[]').map(t => t.name);
+
+  it('adds its themes to the ones here: none made since is lost, and one changed since stays changed', async () => {
+    const file = { [MINE()]: JSON.stringify([harbor(), harbor({ id: 'my-gone', name: 'Deleted since' })]), [Utils.KEYS.theme]: 'my-gone' };
+    CustomThemes.save(harbor({ name: 'Harbor, changed since' }));
+    CustomThemes.save(harbor({ id: 'my-new', name: 'Made since' }));
+    const asked = await imported(file);
+    expect(names()).toEqual(['Harbor, changed since', 'Made since', 'Deleted since']);
+    // Not counted as a setting, and said for what it is.
+    expect(asked).toBe(`From ${new Date('2026-12-01T10:00:00Z').toLocaleDateString()}: 1 setting will be restored. The file's themes are added to yours. The page reloads after.`);
+    // Again: all of it is here now, so nothing is said to be added.
+    expect(await imported(file)).not.toContain('themes');
+    expect(names()).toHaveLength(3);
+  });
+
+  it('writes over nothing that is not saved yet, and brings no old copy of a theme kept here', async () => {
+    CustomThemes.save(harbor());
+    localStorage.setItem(Utils.KEYS.themeDrafts, JSON.stringify([harbor({ id: 'my-now', name: 'Half made now' })]));
+    await imported({ [Utils.KEYS.theme]: 'nice', [Utils.KEYS.themeDrafts]: JSON.stringify([harbor({ name: 'Harbor, an old try' }), harbor({ id: 'my-then', name: 'Half made then' })]) });
+    expect(drafts()).toEqual(['Half made then', 'Half made now']);
+  });
+
+  it('says how many there is no room for', async () => {
+    localStorage.setItem(MINE(), JSON.stringify(Array.from({ length: 49 }, (_, i) => harbor({ id: 'my-here-' + i, name: 'Here ' + i }))));
+    const asked = await imported({ [MINE()]: JSON.stringify([1, 2].map(i => harbor({ id: 'my-file-' + i, name: 'File ' + i }))) });
+    expect(asked).toContain("the file's themes are added to yours. 1 is left out: there is room for 50.");
+    expect(names()).toHaveLength(50);
+    expect(names().at(-1)).toBe('File 1');
+  });
+});
+
 describe('a theme that is hard to read', () => {
   const blind = () => harbor({ colors: { bg: '#0c1a1d', panel: '#0c1a1d', menu: '#0c1a1d', text: '#0f1d20' } });
 
@@ -245,6 +310,47 @@ describe('a theme that is hard to read', () => {
     CustomThemes.use('my-harbor');
     Theme.init();
     expect(Theme.current()).toBe('nice-dark');
+  });
+
+  it('gives the keyboard back when it is answered: to where it was, or to the page that opened since', () => {
+    CustomThemes.save(blind());
+    const from = document.body.appendChild(document.createElement('button'));
+    const page = vi.spyOn(Router, 'focusPage').mockImplementation(() => {});
+    const answer = (say, start = () => from.focus()) => {
+      Theme.set('nice-dark');
+      start();
+      CustomThemes.use('my-harbor');
+      expect(document.activeElement).toBe(document.querySelector('[data-keep="no"]'));
+      say(document.querySelector('.theme-keep'));
+      expect(document.querySelector('.theme-keep')).toBeNull();
+    };
+    try {
+      answer((q) => q.querySelector('[data-keep="yes"]').click());
+      expect(document.activeElement).toBe(from);
+      answer((q) => q.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+      expect(document.activeElement).toBe(from);
+      expect(page).not.toHaveBeenCalled();
+      answer((q) => { from.remove(); q.querySelector('[data-keep="yes"]').click(); });
+      expect(page).toHaveBeenCalledTimes(1);
+      // The card it was picked on went when the page was drawn in the new theme.
+      answer((q) => q.querySelector('[data-keep="yes"]').click(), () => document.activeElement.blur());
+      expect(page).toHaveBeenCalledTimes(2);
+      // Someone who went on typing elsewhere is left there.
+      const box = document.body.appendChild(document.createElement('input'));
+      document.body.appendChild(from);
+      answer((q) => { box.focus(); q.querySelector('[data-keep="yes"]').click(); });
+      expect(document.activeElement).toBe(box);
+      box.remove();
+    } finally { page.mockRestore(); from.remove(); }
+  });
+
+  // Toggle Theme, in search, comes to it like to any other.
+  it('asks when it is the next theme', () => {
+    CustomThemes.save(blind());
+    Theme.set(Theme.THEMES.at(-1).id);
+    NavCommands.COMMANDS.find(c => c.id === 'cycle-theme').run();
+    expect(Theme.current()).toBe('my-harbor');
+    expect(document.querySelector('.theme-keep')).toBeTruthy();
   });
 
   it('asks nothing of one that can be read', () => {

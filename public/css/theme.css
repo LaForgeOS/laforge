@@ -6,7 +6,6 @@
 
 /* ─────────────────────────────────────────────────────────────────
    MODULE: TYPOGRAPHY TOKENS (shared across all themes)
-   SSOT — see CLAUDE.md → Typography System for full rules.
    Minor-third ratio (1.2×). Use tokens, never raw font-size.
 ───────────────────────────────────────────────────────────────── */
 :root {
@@ -37,8 +36,7 @@
 
   /* Card-scoped typography — visual artifacts, not prose.
      Use these tokens ONLY inside blueprint-card / blueprint-tile /
-     agent-card / spaceship-card selectors. Floor is 8px.
-     See CLAUDE.md → Typography System → Card exemption. */
+     agent-card / spaceship-card selectors. Floor is 8px. */
   --card-text-name:    1.1rem;    /* primary card title */
   --card-text-name-sm: 0.875rem;  /* secondary card title */
   --card-text-stat:    0.875rem;  /* stat value */
@@ -195,7 +193,7 @@ html:not([data-theme]),
   color: var(--text);
   background: var(--tint);
 }
-:is([data-theme="nice"],[data-theme="nice-dark"]) .side-link svg { opacity: 0.5; }
+:is([data-theme="nice"],[data-theme="nice-dark"]) .side-link svg { opacity: 0.75; }
 :is([data-theme="nice"],[data-theme="nice-dark"]) .side-link.active svg { opacity: 1; }
 :is([data-theme="nice"],[data-theme="nice-dark"]) .side-footer {
   background: transparent;
@@ -226,7 +224,7 @@ html:not([data-theme]),
   box-shadow: 0 4px 16px rgba(0,0,0,0.08);
 }
 
-/* Buttons — soft command. Sentence case + tokens per CLAUDE.md.
+/* Buttons — soft command. Sentence case + tokens.
    Action buttons aren't overlines, so they drop the uppercase + caps
    tracking the eyebrow labels use. */
 :is([data-theme="nice"],[data-theme="nice-dark"]) .btn {
@@ -335,8 +333,6 @@ html:not([data-theme]),
   font-family: var(--font-b); font-size: var(--text-sm);
   transition: border-color .15s, box-shadow .15s;
 }
-:is([data-theme="nice"],[data-theme="nice-dark"]) input::placeholder,
-:is([data-theme="nice"],[data-theme="nice-dark"]) textarea::placeholder { color: var(--text-muted); }
 :is([data-theme="nice"],[data-theme="nice-dark"]) input[type="text"]:focus,
 :is([data-theme="nice"],[data-theme="nice-dark"]) input[type="number"]:focus,
 :is([data-theme="nice"],[data-theme="nice-dark"]) input[type="email"]:focus,
@@ -545,7 +541,7 @@ html:not([data-theme]),
 [data-theme="hal-9000"] .side-link.active {
   color:#f5f5f5; background:rgba(239,68,68,0.08); border-left:2px solid #ef4444;
 }
-[data-theme="hal-9000"] .side-link svg { opacity:0.35; }
+[data-theme="hal-9000"] .side-link svg { opacity:0.75; }
 [data-theme="hal-9000"] .side-link.active svg { opacity:0.9; color:#ef4444; }
 [data-theme="hal-9000"] .side-footer { background:transparent; }
 
@@ -656,8 +652,6 @@ html:not([data-theme]),
 [data-theme="hal-9000"] input[type="password"]:focus,
 [data-theme="hal-9000"] textarea:focus,
 [data-theme="hal-9000"] .search-input:focus { border-color:#ef4444; outline:none; box-shadow:0 0 0 1px rgba(239,68,68,0.3); }
-[data-theme="hal-9000"] input::placeholder,
-[data-theme="hal-9000"] textarea::placeholder { color:#555; }
 [data-theme="hal-9000"] select:not(.nice-ai-model-select):not(.nice-ai-mode-select) {
   border-radius:4px; border:1px solid #2a2a2a; color:#f5f5f5;
   background:#0a0a0a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a8a90' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E") no-repeat right 10px center;
@@ -1162,10 +1156,12 @@ html:not([data-theme]),
 
 /* ═══ NAVIGATOR / TRON ═══════════════════════════════════════════════ */
 
+/* What moves here moves by transform: the browser then slides what it has
+   already painted, where a new left, bottom or background-position has it lay
+   out or paint the page again on every frame. */
 /* Tron Grid Floor — forward travel animation (toward viewer) */
 @keyframes tron-grid-scroll {
-  0% { background-position: 0 0; }
-  100% { background-position: 0 25px; }
+  to { transform: translateY(25px); }
 }
 @keyframes tron-grid-forward {
   0%   { transform: perspective(300px) rotateX(60deg) scale(1); }
@@ -1199,6 +1195,18 @@ html:not([data-theme]),
 }
 [data-theme="grid"] #tron-grid {
   display: block;
+  overflow: hidden;
+  transform: perspective(250px) rotateX(60deg);
+  transform-origin: center 65%;
+  mask-image: linear-gradient(to top, rgba(0,0,0,0.7) 0%, rgba(0,0,0,0.4) 30%, rgba(0,0,0,0.1) 50%, transparent 62%);
+  -webkit-mask-image: linear-gradient(to top, rgba(0,0,0,0.7) 0%, rgba(0,0,0,0.4) 30%, rgba(0,0,0,0.1) 50%, transparent 62%);
+}
+
+/* The lines, from one square above the floor, which they slide down. */
+[data-theme="grid"] #tron-grid::before {
+  content: '';
+  position: absolute;
+  inset: -25px 0 0;
   background:
     linear-gradient(rgba(24,160,251,0.25) 1px, transparent 1px),
     linear-gradient(90deg, rgba(24,160,251,0.18) 1px, transparent 1px),
@@ -1206,10 +1214,6 @@ html:not([data-theme]),
     linear-gradient(90deg, rgba(24,160,251,0.06) 1px, transparent 1px);
   background-size: 25px 25px, 25px 25px, 5px 5px, 5px 5px;
   animation: tron-grid-scroll 1.8s linear infinite;
-  transform: perspective(250px) rotateX(60deg);
-  transform-origin: center 65%;
-  mask-image: linear-gradient(to top, rgba(0,0,0,0.7) 0%, rgba(0,0,0,0.4) 30%, rgba(0,0,0,0.1) 50%, transparent 62%);
-  -webkit-mask-image: linear-gradient(to top, rgba(0,0,0,0.7) 0%, rgba(0,0,0,0.4) 30%, rgba(0,0,0,0.1) 50%, transparent 62%);
 }
 
 /* ── TRON Cityscape — horizon silhouette with towers & light beams ── */
@@ -1305,13 +1309,13 @@ html:not([data-theme]),
 /* ── Light Cycles — travel along perspective grid lines ── */
 /* Cyan: from bottom-left toward vanishing point (center-top) */
 @keyframes tron-cycle-inward {
-  0%   { bottom: -5%; left: 25%; transform: scale(1); opacity: 1; }
-  100% { bottom: 105%; left: 48%; transform: scale(0.2); opacity: 0; }
+  0%   { transform: translate(25vw, 2vh) scale(1); opacity: 1; }
+  100% { transform: translate(48vw, -42vh) scale(0.2); opacity: 0; }
 }
 /* Orange: from vanishing point (center-top) out toward bottom-right */
 @keyframes tron-cycle-outward {
-  0%   { bottom: 105%; left: 52%; transform: scale(0.2); opacity: 0; }
-  100% { bottom: -5%; left: 75%; transform: scale(1); opacity: 1; }
+  0%   { transform: translate(52vw, -42vh) scale(0.2); opacity: 0; }
+  100% { transform: translate(75vw, 2vh) scale(1); opacity: 1; }
 }
 
 #tron-cycles {
@@ -1329,6 +1333,8 @@ html:not([data-theme]),
 /* Light cycle dot base */
 [data-theme="grid"] .tron-dot {
   position: absolute;
+  left: 0; bottom: 0;
+  opacity: 0; /* till its turn comes */
   width: 3px; height: 3px;
   border-radius: 50%;
   pointer-events: none;
@@ -1337,7 +1343,9 @@ html:not([data-theme]),
 [data-theme="grid"] #tron-cycles::before {
   content: '';
   position: absolute;
+  left: 0; bottom: 0;
   width: 4px; height: 4px;
+  opacity: 0;
   background: #18a0fb;
   border-radius: 50%;
   box-shadow:
@@ -1349,7 +1357,9 @@ html:not([data-theme]),
 [data-theme="grid"] #tron-cycles::after {
   content: '';
   position: absolute;
+  left: 0; bottom: 0;
   width: 4px; height: 4px;
+  opacity: 0;
   background: #ff9500;
   border-radius: 50%;
   box-shadow:
@@ -1361,28 +1371,28 @@ html:not([data-theme]),
 
 /* ── Extra scattered cycles (injected via #tron-cycles children) ── */
 @keyframes tron-cycle-in2 {
-  0%   { bottom: -5%; left: 15%; transform: scale(1); opacity: 0.8; }
-  100% { bottom: 105%; left: 47%; transform: scale(0.15); opacity: 0; }
+  0%   { transform: translate(15vw, 2vh) scale(1); opacity: 0.8; }
+  100% { transform: translate(47vw, -42vh) scale(0.15); opacity: 0; }
 }
 @keyframes tron-cycle-in3 {
-  0%   { bottom: -5%; left: 35%; transform: scale(0.8); opacity: 0.7; }
-  100% { bottom: 105%; left: 49%; transform: scale(0.1); opacity: 0; }
+  0%   { transform: translate(35vw, 2vh) scale(0.8); opacity: 0.7; }
+  100% { transform: translate(49vw, -42vh) scale(0.1); opacity: 0; }
 }
 @keyframes tron-cycle-out2 {
-  0%   { bottom: 105%; left: 53%; transform: scale(0.15); opacity: 0; }
-  100% { bottom: -5%; left: 85%; transform: scale(1); opacity: 0.8; }
+  0%   { transform: translate(53vw, -42vh) scale(0.15); opacity: 0; }
+  100% { transform: translate(85vw, 2vh) scale(1); opacity: 0.8; }
 }
 @keyframes tron-cycle-out3 {
-  0%   { bottom: 105%; left: 51%; transform: scale(0.1); opacity: 0; }
-  100% { bottom: -5%; left: 65%; transform: scale(0.8); opacity: 0.7; }
+  0%   { transform: translate(51vw, -42vh) scale(0.1); opacity: 0; }
+  100% { transform: translate(65vw, 2vh) scale(0.8); opacity: 0.7; }
 }
 @keyframes tron-cycle-in4 {
-  0%   { bottom: -5%; left: 8%; transform: scale(0.9); opacity: 0.6; }
-  100% { bottom: 105%; left: 46%; transform: scale(0.1); opacity: 0; }
+  0%   { transform: translate(8vw, 2vh) scale(0.9); opacity: 0.6; }
+  100% { transform: translate(46vw, -42vh) scale(0.1); opacity: 0; }
 }
 @keyframes tron-cycle-out4 {
-  0%   { bottom: 105%; left: 54%; transform: scale(0.1); opacity: 0; }
-  100% { bottom: -5%; left: 92%; transform: scale(0.9); opacity: 0.6; }
+  0%   { transform: translate(54vw, -42vh) scale(0.1); opacity: 0; }
+  100% { transform: translate(92vw, 2vh) scale(0.9); opacity: 0.6; }
 }
 [data-theme="grid"] .tron-c1 {
   background: #18a0fb;
@@ -1633,8 +1643,8 @@ html:not([data-theme]),
   font-family: var(--font-h);
   font-size: .7rem;
 }
-[data-theme="grid"] input::placeholder,
-[data-theme="grid"] textarea::placeholder { color: rgba(24,160,251,0.4); }
+/* Its letters are drawn too small to see the dots a password is typed as. */
+[data-theme="grid"] input[type="password"] { font-family: var(--font-b); }
 [data-theme="grid"] input[type="text"]:focus,
 [data-theme="grid"] input[type="number"]:focus,
 [data-theme="grid"] input[type="email"]:focus,
@@ -1751,21 +1761,21 @@ html:not([data-theme]),
 
 /* ── 2. Lightcycles — horizontal AND vertical, traveling on grid lines ── */
 @keyframes tron-cycle-right {
-  0%   { left:-8%; opacity:0; }
+  0%   { transform:translateX(-8vw); opacity:0; }
   5%   { opacity:1; }
   95%  { opacity:1; }
-  100% { left:108%; opacity:0; }
+  100% { transform:translateX(108vw); opacity:0; }
 }
 @keyframes tron-cycle-left {
-  0%   { right:-8%; opacity:0; }
+  0%   { transform:translateX(8vw); opacity:0; }
   5%   { opacity:1; }
   95%  { opacity:1; }
-  100% { right:108%; opacity:0; }
+  100% { transform:translateX(-108vw); opacity:0; }
 }
 
 /* Horizontal cycle 1 — travels right, upper grid */
 [data-theme="grid"] body::before {
-  content:''; position:fixed; bottom:38%; left:-8%;
+  content:''; position:fixed; bottom:38%; left:0; transform:translateX(-8vw);
   width:3px; height:1px;
   background:#18a0fb;
   box-shadow:
@@ -1780,7 +1790,7 @@ html:not([data-theme]),
 }
 /* Horizontal cycle 2 — travels left, mid grid */
 [data-theme="grid"] body::after {
-  content:''; position:fixed; bottom:30%; right:-8%;
+  content:''; position:fixed; bottom:30%; right:0; transform:translateX(8vw);
   width:3px; height:1px;
   background:rgba(24,160,251,0.9);
   box-shadow:
@@ -1794,7 +1804,7 @@ html:not([data-theme]),
 }
 /* Horizontal cycle 3 — travels right, lower grid */
 [data-theme="grid"] .app-view-content::before {
-  content:''; position:fixed; bottom:22%; left:-8%;
+  content:''; position:fixed; bottom:22%; left:0; transform:translateX(-8vw);
   width:2px; height:1px;
   background:rgba(0,229,255,0.8);
   box-shadow:
@@ -1808,7 +1818,7 @@ html:not([data-theme]),
 }
 /* Horizontal cycle 4 — travels left, near bottom */
 [data-theme="grid"] .app-view-content::after {
-  content:''; position:fixed; bottom:15%; right:-8%;
+  content:''; position:fixed; bottom:15%; right:0; transform:translateX(8vw);
   width:2px; height:1px;
   background:rgba(0,229,255,0.7);
   box-shadow:
@@ -1822,7 +1832,7 @@ html:not([data-theme]),
 }
 /* Horizontal cycle 5 — fast, travels right, top of grid */
 [data-theme="grid"] .app-main::after {
-  content:''; position:fixed; bottom:44%; left:-6%;
+  content:''; position:fixed; bottom:44%; left:0; transform:translateX(-8vw);
   width:2px; height:1px;
   background:rgba(0,229,255,0.6);
   box-shadow:
@@ -2048,8 +2058,6 @@ html:not([data-theme]),
   border-radius: 0; background: rgba(0,8,0,0.6); border: 1px solid rgba(0,255,65,0.2);
   color: #00ff41; font-family: 'Fira Code', monospace;
 }
-[data-theme="matrix"] input::placeholder,
-[data-theme="matrix"] textarea::placeholder { color: rgba(0,255,65,0.4); }
 [data-theme="matrix"] input[type="text"]:focus,
 [data-theme="matrix"] input[type="number"]:focus,
 [data-theme="matrix"] input[type="email"]:focus,
@@ -2059,7 +2067,7 @@ html:not([data-theme]),
   border-color: #00ff41; box-shadow: 0 0 8px rgba(0,255,65,0.2); outline: none;
 }
 [data-theme="matrix"] select:not(.nice-ai-model-select):not(.nice-ai-mode-select) {
-  border-radius: 0; background: rgba(0,8,0,0.6); border: 1px solid rgba(0,255,65,0.2);
+  border-radius: 0; background-color: rgba(0,8,0,0.6); border: 1px solid rgba(0,255,65,0.2);
   color: #00ff41; font-family: 'Fira Code', monospace;
 }
 [data-theme="matrix"] .nice-ai-input-area {
@@ -2109,9 +2117,9 @@ html:not([data-theme]),
 [data-theme="matrix"] .bp-rarity-btn.active { background: rgba(0,255,65,0.1); color: #00ff41; border-color: #00ff41; }
 [data-theme="matrix"] .bp-view-btn { border-radius: 0; }
 [data-theme="matrix"] .bp-view-btn.active { background: rgba(0,255,65,0.1); border-color: #00ff41; }
-/* CRT vignette overlay */
+/* CRT vignette, behind the page: over it, words near the edges fade out */
 [data-theme="matrix"] .app-main::before {
-  content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 9999;
+  content: ''; position: fixed; inset: 0; pointer-events: none; z-index: -1;
   background: radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,0.4) 100%);
 }
 /* Phosphor heading glow */
@@ -2329,7 +2337,8 @@ html:not([data-theme]),
 [data-theme="lcars"] .side-popover-item span,
 [data-theme="lcars"] .side-popover-item kbd,
 [data-theme="lcars"] .side-popover-item .side-menu-end,
-[data-theme="lcars"] .side-popover-item .side-menu-end * { color:inherit; }
+[data-theme="lcars"] .side-popover-item .side-menu-end *,
+[data-theme="lcars"] .side-popover-item:is(:hover, :focus-visible) .nc-conn-tools { color:inherit; }
 [data-theme="lcars"] .side-menu-id { color:#cc99cc; padding-left:18px; }
 [data-theme="lcars"] .side-menu-sep { background:#666688; }
 [data-theme="lcars"] .side-modes { background:rgba(255,153,102,.16); }
@@ -2341,9 +2350,6 @@ html:not([data-theme]),
 [data-theme="lcars"] .side-account .hdr-username { color:#000; }
 [data-theme="lcars"] .side-account svg { stroke:#000; }
 [data-theme="lcars"] .side-popover-item .side-menu-end { display:block; }
-
-/* Sidebar favorites */
-[data-theme="lcars"] .sidebar-favorites { padding-top:4px; }
 
 /* Top bar across content area */
 [data-theme="lcars"] .app-topbar {
@@ -2594,8 +2600,6 @@ html:not([data-theme]),
   color:#ff9966;
 }
 [data-theme="lcars"] textarea:not(.nice-ai-input) { border-radius:18px; }
-[data-theme="lcars"] input::placeholder,
-[data-theme="lcars"] textarea:not(.nice-ai-input)::placeholder { color:rgba(255,153,102,0.45); }
 [data-theme="lcars"] select:not(.nice-ai-model-select):not(.nice-ai-mode-select) {
   border-radius:24px; border:2px solid #666688; color:#ff9966;
   appearance:none; -webkit-appearance:none;
@@ -2857,8 +2861,6 @@ html:not([data-theme]),
   color: #b2ebf2;
   font-family: 'Inter', sans-serif;
 }
-[data-theme="jarvis"] textarea:not(.nice-ai-input)::placeholder,
-[data-theme="jarvis"] input::placeholder { color: rgba(0,229,255,0.35); }
 [data-theme="jarvis"] input[type="text"]:focus,
 [data-theme="jarvis"] input[type="number"]:focus,
 [data-theme="jarvis"] input[type="email"]:focus,
@@ -3811,7 +3813,7 @@ html.nice-call-mode .hud-alert-container { visibility:hidden; }
     transparent, transparent 2px,
     rgba(255,45,111,0.015) 2px, rgba(255,45,111,0.015) 4px
   );
-  animation:cp-scanline-drift 8s linear infinite;
+  animation:cp-scanline-drift 8s steps(200) infinite;
 }
 @keyframes cp-scanline-drift {
   0%   { background-position:0 0; }
@@ -3836,9 +3838,9 @@ html.nice-call-mode .hud-alert-container { visibility:hidden; }
   animation:cp-neon-pulse 1.5s ease-in-out infinite;
 }
 
-/* ── 3. CRT Screen Curvature — barrel distortion vignette ── */
+/* ── 3. CRT Screen Curvature — barrel distortion vignette, behind the page ── */
 [data-theme="cyberpunk"] .app-main::before {
-  content:''; position:fixed; inset:0; pointer-events:none; z-index:9998;
+  content:''; position:fixed; inset:0; pointer-events:none; z-index:-1;
   background:radial-gradient(ellipse at center, transparent 55%, rgba(5,5,10,0.6) 100%);
 }
 
@@ -3870,7 +3872,7 @@ html.nice-call-mode .hud-alert-container { visibility:hidden; }
 
 /* ── 6. Monospace Everything ── */
 [data-theme="cyberpunk"] *:not(:where(.tcg, .tcg > *, .tcg-face > *, .tcg-head *, .tcg-text *, .tcg-foot *)) { font-family:'Fira Code', 'Orbitron', monospace; }
-[data-theme="cyberpunk"] h1, [data-theme="cyberpunk"] h2, [data-theme="cyberpunk"] h3 { font-family:'Orbitron', sans-serif; }
+[data-theme="cyberpunk"] :is(h1, h2, h3), [data-theme="cyberpunk"] :is(h1, h2, h3) span { font-family:'Orbitron', sans-serif; }
 
 /* ── 7. Neon Underline on Active Sidebar Links ── */
 [data-theme="cyberpunk"] .side-link {
@@ -3935,8 +3937,6 @@ html.nice-call-mode .hud-alert-container { visibility:hidden; }
   border-color:#ff2d6f;
   box-shadow:0 0 8px rgba(255,45,111,0.2), inset 0 0 12px rgba(0,255,245,0.03);
 }
-[data-theme="cyberpunk"] input::placeholder,
-[data-theme="cyberpunk"] textarea::placeholder { color:#4a4a6e; }
 
 /* ── 10. Corner Notches — angular cyberpunk clipping ── */
 [data-theme="cyberpunk"] .blueprint-card,
@@ -4096,7 +4096,7 @@ html.nice-call-mode .hud-alert-container { visibility:hidden; }
   border-image:repeating-linear-gradient(
     -45deg, #ff2d6f 0 4px, transparent 4px 8px
   ) 3;
-  animation:cp-hazard-scroll 1s linear infinite;
+  animation:cp-hazard-scroll 1s steps(20) infinite;
 }
 /* Hazard bar under sidebar header.
    Positioned absolutely so it doesn't become a flex child of .side-header
@@ -4107,7 +4107,7 @@ html.nice-call-mode .hud-alert-container { visibility:hidden; }
 [data-theme="cyberpunk"] .side-header::after {
   content:''; position:absolute; left:0; right:0; bottom:-3px; height:3px;
   background:repeating-linear-gradient(-45deg, #ff2d6f 0 4px, rgba(255,45,111,0.15) 4px 8px);
-  animation:cp-hazard-scroll 1.5s linear infinite;
+  animation:cp-hazard-scroll 1.5s steps(20) infinite;
 }
 
 /* ── 15. Circuit-Line Sidebar + Wet Reflection ── */
@@ -4205,7 +4205,7 @@ html.nice-call-mode .hud-alert-container { visibility:hidden; }
 /* ── 22. Select Dropdowns — angular ── */
 [data-theme="cyberpunk"] select:not(.nice-ai-model-select):not(.nice-ai-mode-select),
 [data-theme="cyberpunk"] .filter-select {
-  border-radius:0; border:1px solid #2a2a4a; background:#0a0a0f; color:#e0e0ff;
+  border-radius:0; border:1px solid #2a2a4a; background-color:#0a0a0f; color:#e0e0ff;
   font-family:'Fira Code', monospace; appearance:none; -webkit-appearance:none;
   clip-path:polygon(0 3px, 3px 0, calc(100% - 3px) 0, 100% 3px, 100% calc(100% - 3px), calc(100% - 3px) 100%, 3px 100%, 0 calc(100% - 3px));
 }
@@ -5797,7 +5797,7 @@ select.contact-input { appearance:none;cursor:pointer; }
 .comms-tab-pane  { display:none; }
 .comms-tab-pane.active { display:block; }
 /* Profile */
-.profile-avatar  { width:64px; height:64px; border-radius:50%; background:var(--accent); color:var(--bg); display:flex; align-items:center; justify-content:center; font-size:1.8rem; font-family:var(--font-h); margin-bottom:24px; font-weight:700; }
+.profile-avatar  { width:64px; height:64px; border-radius:50%; background:var(--accent); color:var(--on-accent); display:flex; align-items:center; justify-content:center; font-size:1.8rem; font-family:var(--font-h); margin-bottom:24px; font-weight:700; }
 .profile-field   { display:flex; justify-content:space-between; align-items:center; padding:14px 0; border-bottom:1px solid var(--border); font-size:var(--text-base); }
 .profile-field:last-child { border-bottom:none; }
 /* Settings */

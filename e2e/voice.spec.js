@@ -14,6 +14,8 @@ import { SIZES, onlyAt } from './devices.js';
  *     or spills sideways,
  *   - a turn that goes wrong says why, and keeps saying it while it listens,
  *   - on a phone, the centerpiece goes with the page when the menu slides it,
+ *   - on a phone on its side, the controls are still on screen,
+ *   - a click or a tap on Voice frames nothing, a key frames the stage,
  *   - nothing on the page throws.
  */
 
@@ -26,7 +28,7 @@ async function openVoice(page) {
     window.SpeechRecognition = window.webkitSpeechRecognition = class { constructor() { window.__srs.push(this); } start() { this.on = true; } stop() { this.on = false; if (this.onend) this.onend(); } abort() { this.on = false; } };
   });
   await page.goto('./#/');
-  await page.waitForFunction(() => typeof VoiceView !== 'undefined' && typeof Theme !== 'undefined' && !!document.querySelector('#app-view'), null, { timeout: 30000 });
+  await page.waitForFunction(() => typeof Router !== 'undefined' && typeof Theme !== 'undefined' && !!document.querySelector('#app-view'), null, { timeout: 30000 });
   await page.evaluate(() => {
     State.set('user', { id: 'voice-e2e', email: 'voice@e2e.test' });
     LocalVoice.supported = () => true; LocalVoice.loaded = () => true; LocalVoice.load = async () => {}; LocalVoice.voices = () => [];
@@ -138,3 +140,50 @@ for (const [size, device] of Object.entries(SIZES)) {
     });
   });
 }
+
+test('a click or a tap on Voice frames nothing, a key frames the stage', async ({ page }) => {
+  await openVoice(page);
+  const stage = () => page.evaluate(() => { const s = document.getElementById('voice-stage'); return { focused: document.activeElement === s, framed: s.matches(':focus-visible') }; });
+  // The sidebar starts closed on a phone, and closes at every size once something in it is picked.
+  const link = page.locator('#side-ships .side-voice');
+  const sidebar = async () => {
+    if (!await page.evaluate(() => document.getElementById('app-sidebar').classList.contains('open'))) await page.locator('#mobile-sidebar-toggle, #app-float-toggle').filter({ visible: true }).click();
+    await expect(link).toBeVisible();
+  };
+  await sidebar();
+  await link.click();
+  await expect(page.locator('.voice-view')).toBeVisible();
+  await expect.poll(stage).toEqual({ focused: true, framed: false });
+  await go(page, '#/');
+  await sidebar();
+  await link.press('Enter');
+  await expect(page.locator('.voice-view')).toBeVisible();
+  await expect.poll(stage).toEqual({ focused: true, framed: true });
+});
+
+test.describe('voice screen, a phone on its side', () => {
+  test.use(SIZES.phone);
+  test('keeps its words and controls on screen, whole', async ({ page }) => {
+    onlyAt('phone');
+    await openVoice(page);
+    for (const viewport of [{ width: 923, height: 411 }, { width: 844, height: 390 }, { width: 667, height: 320 }]) {
+      await page.setViewportSize(viewport);
+      for (const theme of ['nice-dark', '16bit', 'jarvis']) {
+        await go(page, '#/', theme);
+        await go(page, '#/voice');
+        await expect(page.locator('.voice-view')).toHaveAttribute('data-state', 'listening');
+        await entered(page);
+        await say(page, 'where does the launch site stand');
+        await expect(page.locator('.voice-view')).toHaveAttribute('data-state', 'thinking');
+        await page.evaluate((t) => window.__answer({ text: t }), LONG);
+        await expect(page.locator('.voice-view')).toHaveAttribute('data-state', 'speaking');
+        const l = await look(page);
+        const where = `${theme} ${viewport.width}x${viewport.height} ${JSON.stringify(l)}`;
+        expect(l.centred && l.inside && l.fits && l.still, where).toBe(true);
+        expect(l.stage[3], where).toBeGreaterThanOrEqual(40);
+        for (const part of ['.voice-words', '.voice-controls', '.voice-close']) await expect(page.locator(part), where).toBeInViewport({ ratio: 1 });
+        await page.evaluate(() => CoreVoice.stop());
+      }
+    }
+  });
+});

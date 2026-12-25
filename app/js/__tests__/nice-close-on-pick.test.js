@@ -13,7 +13,7 @@ const m = src.match(/\n  function _initCloseOnPick\(sidebar\) \{\n[\s\S]*?\n  \}
 const KEY = 'nice-sidebar-collapsed';
 
 let sidebar;
-function start(phone) {
+function start(phone, store = localStorage) {
   document.body.innerHTML = `<nav id="s" class="open">
     <a href="#/" data-home-link id="home">NICE</a><a href="#/code" id="code">Code</a><button id="search">Search</button>
     <a href="#/voice" class="side-voice" id="voice"></a>
@@ -24,7 +24,7 @@ function start(phone) {
     <a href="#/settings" class="side-popover-item" id="settings">Settings</a><a href="#/profile" class="side-menu-id" id="me">Ben</a>
   </nav>`;
   sidebar = document.getElementById('s');
-  new Function('_isMobile', 'Utils', 'localStorage', `${m[0]} return _initCloseOnPick;`)(() => phone, { KEYS: { sidebarCollapsed: KEY } }, localStorage)(sidebar);
+  new Function('_isMobile', 'Utils', 'localStorage', `${m[0]} return _initCloseOnPick;`)(() => phone, { KEYS: { sidebarCollapsed: KEY } }, store)(sidebar);
 }
 const click = (id, init = {}) => document.getElementById(id).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...init }));
 const open = () => sidebar.classList.contains('open');
@@ -61,6 +61,16 @@ describe('picking something in the sidebar', () => {
       expect(open()).toBe(true);
     });
   }
+
+  it('closes it all the same on a device with no room left', () => {
+    let wrong = 0;
+    const count = (e) => { wrong++; e.preventDefault(); };
+    window.addEventListener('error', count);
+    start(false, { setItem() { throw new Error('QuotaExceededError'); } });
+    click('chat');
+    window.removeEventListener('error', count);
+    expect([open(), wrong]).toEqual([false, 0]);
+  });
 
   it('closes for NICE on a phone, and stays docked beside it elsewhere', () => {
     start(true); click('home'); expect(open()).toBe(false);

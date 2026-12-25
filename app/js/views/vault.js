@@ -20,6 +20,8 @@ const VaultView = (() => {
 
   const SPEED_BARS = { fastest: '●●●●○', fast: '●●●○○', medium: '●●○○○', slow: '●○○○○' };
   const QUALITY_BARS = { best: '●●●●●', excellent: '●●●●○', good: '●●●○○', basic: '●●○○○' };
+  // The dots, and for a screen reader how many of them are full.
+  const _bars = (dots) => dots ? `<span aria-hidden="true">${dots}</span><span class="sr-only">${dots.replace(/○/g, '').length} of ${dots.length}</span>` : '';
 
   /* ── Pool helpers ─────────────────────────────────────────────── */
 
@@ -42,8 +44,9 @@ const VaultView = (() => {
 
   function render(el) {
     // A new visit (not a redraw) opens no key field.
-    if (el !== _el || !el.querySelector('.vault-wrap')) _pasteFor = null;
+    const visit = el !== _el || !el.querySelector('.vault-wrap');
     _el = el;
+    if (visit) { _pasteFor = null; State.onScoped?.('enabled_models', _paintSwitches); }
     // Paid models run on the token balance: anyone signed in can switch
     // them on, and each message draws its price (nice-ai checks).
     const signedIn = !!(typeof State !== 'undefined' && State.get('user'));
@@ -81,7 +84,7 @@ const VaultView = (() => {
               <h4 class="vault-subsection-title" aria-level="2">Uses credit</h4>
               <p class="vault-subsection-note">${signedIn
                 ? 'Each reply costs the text tokens it really uses, at the rate on its card, from your credit. <a href="#/billing">Add credit on the Credit page</a>.'
-                : 'Each reply costs the text tokens it really uses, at the rate on its card, from your credit. Sign in to add credit and switch these on.'} A long conversation or large files send more tokens, and thinking counts like the reply. Under each reply, the chat shows the tokens it used.</p>
+                : 'Each reply costs the text tokens it really uses, at the rate on its card, from your credit. Sign in to add credit and switch these on.'} A long conversation or large files send more tokens, and thinking counts like the reply. The arrow over a reply, or Details on a phone, shows the tokens it used.</p>
               <div class="${_view === 'list' ? 'intg-list-container' : 'mcp-catalog-grid'} vault-model-grid">
                 ${_paidModels().map(m => _renderModelCard(m, enabled, signedIn, _view)).join('')}
               </div>
@@ -402,7 +405,7 @@ const VaultView = (() => {
     const docs = ModelCatalog.docsUrl ? ModelCatalog.docsUrl(model.id) : null;
     const open = ModelCatalog.isOpen && ModelCatalog.isOpen(model.id);
     const toggle = `<label class="vault-toggle">
-            <input type="checkbox" ${isOn ? 'checked' : ''} ${(isFree || !available) ? 'disabled' : ''} data-model="${model.id}" aria-label="${Utils.escAttr(model.name)}">
+            <input type="checkbox" ${isOn && available ? 'checked' : ''} ${(isFree || !available) ? 'disabled' : ''} data-model="${model.id}" aria-label="${Utils.escAttr(model.name)}">
             <span class="vault-toggle-slider"></span>
           </label>`;
     if (view === 'list') {
@@ -441,8 +444,8 @@ const VaultView = (() => {
         </div>
         ${pay}
         <div class="vault-model-bars">
-          <span class="vault-model-bar"><span class="vault-model-bar-label">Speed</span> <span class="vault-model-speed">${SPEED_BARS[model.speed] || ''}</span></span>
-          <span class="vault-model-bar"><span class="vault-model-bar-label">Quality</span> <span class="vault-model-quality">${QUALITY_BARS[model.quality] || ''}</span></span>
+          <span class="vault-model-bar"><span class="vault-model-bar-label">Speed</span> <span class="vault-model-speed">${_bars(SPEED_BARS[model.speed])}</span></span>
+          <span class="vault-model-bar"><span class="vault-model-bar-label">Quality</span> <span class="vault-model-quality">${_bars(QUALITY_BARS[model.quality])}</span></span>
         </div>
         <div class="mcp-catalog-footer">
           <span class="mcp-catalog-transport vault-model-cost">${_esc(weightLabel)}</span>
@@ -500,6 +503,7 @@ const VaultView = (() => {
       if (_view === b.dataset.view) return;
       _view = b.dataset.view;
       render(el);
+      head.querySelector(`.intg-view-toggle [data-view="${_view}"]`)?.focus();
     }));
     el.querySelectorAll('.vault-pay').forEach(group => group.addEventListener('click', (e) => {
       const b = e.target.closest('[data-pay]');
@@ -550,22 +554,9 @@ const VaultView = (() => {
         const model = MODEL_CATALOG.find(m => m.id === modelId);
         if (!model || TokenConfig.isFreeModel(modelId)) return;
 
-        const enabled = State.get('enabled_models') || _defaultEnabled();
-        enabled[modelId] = cb.checked;
-        State.set('enabled_models', enabled);
+        const enabled = { ...(State.get('enabled_models') || _defaultEnabled()), [modelId]: cb.checked };
+        State.set('enabled_models', enabled); // _paintSwitches draws it
         try { localStorage.setItem(Utils.KEYS.enabledModels, JSON.stringify(enabled)); } catch {}
-
-        const card = cb.closest('.vault-model-card');
-        if (card) card.classList.toggle('active', cb.checked);
-        _paintCounts(el, head);
-
-        if (typeof Notify !== 'undefined') {
-          Notify.send({
-            title: cb.checked ? 'Model on' : 'Model off',
-            message: `${model.name} is now ${cb.checked ? 'on' : 'off'} in the chat and Code.`,
-            type: 'system',
-          });
-        }
       });
     });
 
@@ -734,6 +725,17 @@ const VaultView = (() => {
       // Switched elsewhere: the switches here follow, without a redraw.
       else if (e.detail.kind === 'switched') _el.querySelectorAll('input[data-own-model]').forEach(cb => { cb.checked = OwnKeys.isOn(cb.dataset.ownModel); });
     });
+  }
+  // Turned on or off, here or in another tab: the switches, their cards and
+  // the count follow, without a redraw.
+  function _paintSwitches(on) {
+    if (!on || !_el || !_showing(_el)) return;
+    _el.querySelectorAll('.vault-toggle input[data-model]').forEach(cb => {
+      if (cb.disabled) return; // free, so always on, or locked
+      cb.checked = !!on[cb.dataset.model];
+      cb.closest('.vault-model-card')?.classList.toggle('active', cb.checked);
+    });
+    _paintCounts(_el, typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null);
   }
   if (typeof State !== 'undefined' && State.on) State.on('user', _onPlan);
 

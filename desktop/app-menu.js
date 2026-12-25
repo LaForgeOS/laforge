@@ -10,15 +10,21 @@
  */
 
 const LINKS = {
-  issues: 'https://github.com/LaForgeOS/laforge/issues/new',
   privacy: 'https://laforgeos.com/privacy',
   terms: 'https://laforgeos.com/terms',
 };
 
+/* A problem is reported by email: anyone can send one, and GitHub's form
+   asks for an account there. The subject says which La Forge, and on what. */
+function reportLink({ platform, version, system }) {
+  const on = { darwin: 'macOS', win32: 'Windows' }[platform] || platform;
+  return 'mailto:hello@laforgeos.com?subject=' + encodeURIComponent(`La Forge ${version} on ${on} ${system}`);
+}
+
 /**
  * @param {object} o
  * @param {string} o.platform  process.platform
- * @param {object} o.act       { newChat, code, settings, shortcuts, docs, open(url), checkUpdates, about, reload }
+ * @param {object} o.act       { newChat, code, settings, shortcuts, docs, open(url), report, checkUpdates, about, reload }
  * @param {boolean} [o.packaged]  the released app, not a run from source
  */
 function menuTemplate({ platform, act, packaged = false }) {
@@ -48,7 +54,7 @@ function menuTemplate({ platform, act, packaged = false }) {
       { label: 'La Forge Documentation', click: act.docs },
       { label: 'Keyboard Shortcuts', accelerator: 'CmdOrCtrl+/', click: act.shortcuts },
       { type: 'separator' },
-      { label: 'Report a Problem…', click: () => act.open(LINKS.issues) },
+      { label: 'Report a Problem…', click: act.report },
       { label: 'Privacy Policy', click: () => act.open(LINKS.privacy) },
       { label: 'Terms of Service', click: () => act.open(LINKS.terms) },
       // On the Mac these two sit in the app menu, where Mac apps keep them.
@@ -170,4 +176,4 @@ function autoUpdateMessage(state, current, { newest = null } = {}) {
   }
 }
 
-module.exports = { menuTemplate, contextMenuTemplate, updateMessage, autoUpdateMessage, LINKS };
+module.exports = { menuTemplate, contextMenuTemplate, updateMessage, autoUpdateMessage, reportLink, LINKS };

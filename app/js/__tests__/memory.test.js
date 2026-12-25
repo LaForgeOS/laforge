@@ -172,6 +172,8 @@ describe('Settings → Memory', () => {
   it('adds and forgets notes, and turns memory off', async () => {
     const { el } = await mountView(SettingsView, { state: { user: { id: 'u1', email: 'u@e.test' } } });
     expect(el.querySelector('#memory-list').textContent).toBe('Nothing yet.');
+    // Not every chat has them, as it said: not a temporary one, nor one that runs by itself.
+    expect(el.querySelector('#settings-memory .settings-row-desc').textContent).toMatch(/^Your chats know these notes about you, except temporary and scheduled ones\. /);
     const input = el.querySelector('#memory-text');
     input.value = 'Prices in pounds';
     el.querySelector('#memory-add').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
@@ -189,6 +191,18 @@ describe('Settings → Memory', () => {
     sw.dispatchEvent(new Event('change'));
     expect(MemoryStore.enabled()).toBe(false);
   });
+
+  it('forgets one note by a double press, not the next, which moves into its place', async () => {
+    ['One', 'Two', 'Three'].forEach(text => MemoryStore.add(text, 'user'));
+    const { el } = await mountView(SettingsView, { state: { user: { id: 'u1', email: 'u@e.test' } } });
+    document.body.appendChild(el);
+    // Pressed on and on, it goes through them.
+    for (const [detail, left] of [[1, 2], [2, 2], [3, 1]]) {
+      el.querySelector('[data-memory-remove]').dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+      expect(MemoryStore.list()).toHaveLength(left);
+    }
+    el.remove();
+  });
 });
 
 describe('NICE and memory', () => {
@@ -199,6 +213,9 @@ describe('NICE and memory', () => {
     expect(Conductor.describe('remember', { text: 'Writes in UK English.' })).toEqual({ kind: 'memory', title: 'Remembered: "Writes in UK English."' });
     expect(Conductor.describe('forget', { memory_id: r.id })).toEqual({ kind: 'memory', title: 'Forgot: "Writes in UK English."' });
     expect(Conductor.forget({ memory_id: '[' + r.id + ']' })).toEqual({ forgot: 'Writes in UK English.' });
+    // Said once it is gone: its words are in what the tool answered.
+    expect(Conductor.describe('forget', { memory_id: r.id }, JSON.stringify({ forgot: 'Writes in UK English.' }, null, 2))).toEqual({ kind: 'memory', title: 'Forgot: "Writes in UK English."' });
+    expect(Conductor.describe('forget', { memory_id: r.id }, 'Error: x').title).toBe('Forgot a note');
     expect(Conductor.forget({ memory_id: r.id })).toEqual({ error: 'No note has that id.' });
     MemoryStore.setEnabled(false);
     expect(Conductor.remember({ text: 'Anything' })).toEqual({ error: 'The user has turned memory off in Settings.' });

@@ -22,6 +22,19 @@ beforeEach(() => {
 });
 
 describe('ChatStore', () => {
+  it('has the desktop app put each change on disk, so a crash takes no answer', () => {
+    const flush = vi.fn(async () => true);
+    window.NiceDesktop = { isDesktop: true, code: { flush } };
+    try {
+      const c = ChatStore.createChat();
+      const n = flush.mock.calls.length;
+      ChatStore.addMessage(c.id, { role: 'user', text: 'Hi' });
+      expect(flush).toHaveBeenCalledTimes(n + 1);
+    } finally { delete window.NiceDesktop; }
+    // In a browser there is nobody to ask.
+    expect(() => ChatStore.createChat()).not.toThrow();
+  });
+
   it('keeps each account in its own record', () => {
     ChatStore.createProject('Mine');
     expect(JSON.parse(localStorage.getItem('nice-chats-u1')).projects).toHaveLength(1);
@@ -83,6 +96,19 @@ describe('ChatStore', () => {
     expect(ChatStore.deleteProject(p.id)).toBe(false);
   });
 
+  it('takes along what was typed in a deleted chat or project and not sent', () => {
+    const p = ChatStore.createProject('Launch');
+    const [a, b, c] = [p.id, null, null].map(projectId => ChatStore.createChat({ projectId }));
+    // Code changed in a reply is kept by its message.
+    const code = [a, b, c].map(x => `code:${ChatStore.addMessage(x.id, { role: 'assistant', text: 'Here' }).id}:0:1`);
+    const places = ['home:', 'project:' + p.id, ...[a, b, c].map(x => 'chat:' + x.id), ...code];
+    const key = Utils.KEYS.chatUnsent('u1');
+    localStorage.setItem(key, JSON.stringify(Object.fromEntries(places.map(at => [at, { text: 'Not sent', at: 1 }]))));
+    ChatStore.deleteProject(p.id);
+    ChatStore.deleteChat(b.id);
+    expect(Object.keys(JSON.parse(localStorage.getItem(key)))).toEqual(['home:', 'chat:' + c.id, code[2]]);
+  });
+
   it('titles a chat from its first prompt, trimmed and capped', () => {
     const c = ChatStore.createChat();
     ChatStore.addMessage(c.id, { role: 'user', text: '  Plan   the\nlaunch  ' + 'x'.repeat(100) });
@@ -90,6 +116,19 @@ describe('ChatStore', () => {
     const title = ChatStore.chat(c.id).title;
     expect(title.startsWith('Plan the launch')).toBe(true);
     expect(title).toHaveLength(ChatStore.TITLE_MAX);
+  });
+
+  it('ends a title it had to shorten at a word, with "…"', () => {
+    const titled = (text) => { const c = ChatStore.createChat(); ChatStore.addMessage(c.id, { role: 'user', text }); return c.id; };
+    const of = (id) => ChatStore.chat(id).title;
+    expect(of(titled('Give me a three row table of the planets with their diameters and moons'))).toBe('Give me a three row table of the planets with their…');
+    // One that fits is left whole, and one long word is cut where it must be.
+    const full = titled('Give me a three row table of the planets, their sizes, moons');
+    expect(of(full)).toBe('Give me a three row table of the planets, their sizes, moons');
+    expect(of(full)).toHaveLength(ChatStore.TITLE_MAX);
+    expect(of(titled('z'.repeat(80)))).toBe('z'.repeat(59) + '…');
+    // A copy still says it is one.
+    expect(ChatStore.forkChat(full).title).toBe('Give me a three row table of the planets, their… (fork)');
   });
 
   it('renames only to a real name', () => {

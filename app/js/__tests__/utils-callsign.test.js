@@ -10,6 +10,7 @@ beforeAll(() => {
   // `sanitizeCallsign` itself is pure and never touches the DOM.
   globalThis.document = {
     createElement: () => ({ textContent: '', innerHTML: '' }),
+    addEventListener: () => {},
   };
   const code = readFileSync(resolve(__dirname_local, '..', 'lib/utils.js'), 'utf-8')
     .replace(/^const (\w+)\s*=/gm, 'globalThis.$1 =');

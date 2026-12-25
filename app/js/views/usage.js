@@ -8,20 +8,24 @@
 
 const UsageView = (() => {
   const title = 'Usage';
-  // Counts draws and reads, so one that comes back late (another account,
-  // another page, a newer read) paints nothing.
-  let _seq = 0;
+  // Counts draws, so a read that comes back late (another account, another
+  // page) paints nothing; and reads, so an older one never paints over a newer.
+  let _draws = 0, _reads = 0, _painted = 0;
 
   function render(el) {
-    _draw(el);
+    // Each listener is called as it starts too, with what is there already:
+    // the page is drawn, and the month read, once for all of that.
+    let on = false;
     // The account loads after a page opened by its address, and can change.
-    State.onScoped('user', () => _draw(el));
+    State.onScoped('user', () => { if (on) _draw(el); });
     // A reply elsewhere moved the total: read again, the table staying up.
-    State.onScoped('credit_usage', () => { if (State.get('user')) _load(el); });
+    State.onScoped('credit_usage', () => { if (on && State.get('user')) _load(el); });
+    on = true;
+    _draw(el);
   }
 
   function _draw(el) {
-    _seq++;
+    _draws++;
     const user = State.get('user');
     if (!user && !Utils.hasAuthSession()) {
       el.innerHTML = `
@@ -44,20 +48,26 @@ const UsageView = (() => {
     if (user) _load(el);
   }
 
-  async function _load(el) {
-    const seq = ++_seq;
-    const box = () => el.querySelector('#usage-models');
+  async function _load(el, again) {
+    const draw = _draws, read = ++_reads;
+    const box = () => (draw === _draws ? el.querySelector('#usage-models') : null);
     try {
       if (!SB.client) throw new Error('No connection');
       const spend = await WalletView.loadSpend();
-      if (seq === _seq && box()) box().innerHTML = WalletView.usageHTML(spend);
+      if (!box() || read < _painted) return;
+      _painted = read;
+      box().innerHTML = WalletView.usageHTML(spend);
     } catch {
       // A failed reread leaves the table that is already up.
-      if (seq === _seq && box() && !box().querySelector('.wallet-usage-list')) box().innerHTML = '<p class="wallet-empty">Could not load your usage.</p>';
+      if (read !== _reads || !box() || box().querySelector('.wallet-usage-list')) return;
+      box().innerHTML = '<p class="wallet-empty" role="alert">Could not load your usage.</p><p class="wallet-note"><button type="button" class="btn btn-sm">Try again</button></p>';
+      const btn = box().querySelector('button');
+      btn.addEventListener('click', () => { box().innerHTML = '<p class="wallet-empty">Loading usage…</p>'; _load(el, true); });
+      if (again) btn.focus();
     }
   }
 
-  function destroy() { _seq++; }
+  function destroy() { _draws++; }
 
   return { title, render, destroy };
 })();

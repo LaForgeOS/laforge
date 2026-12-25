@@ -61,6 +61,8 @@ const VoiceView = (() => {
     'voice-credit': 'Not enough credit for the voice. The reply is on screen.',
     'voice-signed-out': 'The voice could not be played. The reply is on screen.',
     'voice-unavailable': 'The voice could not be played. The reply is on screen.',
+    'voice-language': 'This device has no voice for that language. The reply is on screen.',
+    'voice-cut': 'The voice stopped early. The reply is in the chat.',
     'voice-blocked': 'The browser is holding the sound back. Tap the screen once, then say it again. The reply is on screen.',
   };
 
@@ -101,7 +103,7 @@ const VoiceView = (() => {
           <h1 class="sr-only">${_esc(name)}</h1>
           <a class="voice-close" href="#/nice" aria-label="End the conversation" title="End">${Utils.icon('x', 'icon-sm')}</a>
         </header>
-        <button type="button" class="voice-stage" id="voice-stage" aria-label="Interrupt ${_attr(name)}" tabindex="-1">
+        <button type="button" class="voice-stage" id="voice-stage" aria-label="Interrupt ${_attr(name)}">
           ${own ? '' : `<span class="voice-orb" aria-hidden="true">${typeof DefaultCore !== 'undefined' ? DefaultCore.html() : ''}</span>`}
         </button>
         <div class="voice-words">
@@ -118,6 +120,7 @@ const VoiceView = (() => {
         <div class="voice-picker" id="voice-picker" role="dialog" aria-label="Choose ${_attr(name)}'s voice" hidden></div>
       </div>`;
 
+    _mark('off');
     if (own) {
       CoreReactor.paint();
       CoreReactor.setVisible(true);
@@ -158,12 +161,14 @@ const VoiceView = (() => {
     el.querySelector('#voice-mute')?.addEventListener('click', _toggleMute);
     el.querySelector('#voice-start')?.addEventListener('click', () => {
       if (!_signedIn()) { _begin(); return; }
+      State.off('user', offer);
       // Asked for now: the page redrawn (a change of theme) goes on by itself.
       if (Router.hashQuery && Router.hashQuery().start) history.replaceState(history.state, '', '#/voice');
       _showStart(false);
       _ready().then((ok) => { if (ok && _run === run) _begin(); });
     });
-    el.querySelector('#voice-pick')?.addEventListener('click', () => _togglePicker());
+    // On a phone it takes Start's place: the second tap of a double isn't for it.
+    el.querySelector('#voice-pick')?.addEventListener('click', (e) => { if (!Utils.secondPress(e)) _togglePicker(); });
     el.querySelector('#voice-picker')?.addEventListener('click', _onPick);
     _onKey = (e) => {
       if (!_el || e.defaultPrevented) return;
@@ -180,13 +185,36 @@ const VoiceView = (() => {
       }
     };
     document.addEventListener('keydown', _onKey);
+    // Space interrupts from the start: the focus is on the stage, not left
+    // on the button in the menu that opened this screen. A page just opened
+    // by its address had no such button, and browsers frame what it focuses.
+    // The stage is the whole screen, so it is framed only for a key. The browser
+    // is told so both ways: Firefox goes by the last click. A theme that is hard
+    // to read is asked about meanwhile: that keeps the keyboard.
+    if (navigator.userActivation?.hasBeenActive !== false && !document.querySelector('.theme-keep')) el.querySelector('#voice-stage').focus({ preventScroll: true, focusVisible: Utils.byKey() });
 
     if (!can) { _say('Voice needs a browser with speech recognition, such as Chrome, Edge or Safari, or the La Forge desktop app.'); return; }
-    if (!_signedIn()) { _say(ERRORS['signed-out']); _showStart(true); return; }
-    // Opened by picking a theme (#/voice?start=tap): the core runs, and the
-    // microphone stays off until Start.
-    if (Router.hashQuery && Router.hashQuery().start === 'tap') { _say(''); _showStart(true); el.querySelector('.voice-view').dataset.state = 'ready'; return; }
+    // Nobody has asked to talk yet: a theme was picked (#/voice?start=tap), or
+    // the page was opened by its address, before the account is known. The
+    // address says so for the page drawn again (a change of theme).
+    if (!_signedIn() || (Router.hashQuery && Router.hashQuery().start === 'tap')) {
+      history.replaceState(history.state, '', '#/voice?start=tap');
+      State.onScoped('user', offer);
+      if (State.get('user') === undefined) offer();
+      return;
+    }
     _ready().then((ok) => { if (ok && _run === run) _begin(); });
+
+    // The core runs, and the microphone stays off until Start. The words
+    // follow the account: this may be drawn before it is known, and one that
+    // can't be checked offline stays in after all.
+    function offer(user) {
+      if (_run !== run) return;
+      if (user === undefined && Utils.hasAuthSession()) { _say('Loading…'); return; }
+      _say(user ? '' : ERRORS['signed-out']);
+      _showStart(true);
+      _mark(user ? 'ready' : 'off');
+    }
   }
 
   // A model made to run on the device is fetched the first time it is
@@ -286,17 +314,21 @@ const VoiceView = (() => {
         // The user speaks again: what went wrong last turn has been read.
         if (text && _problem) { _problem = false; _say(STATUS.listening); }
       },
-      onSaid: (text) => { _text('#voice-said', VoiceEngine.speakable(text)); },
+      onSaid: (text) => { _text('#voice-said', VoiceEngine.speakable(text, undefined, 'in the chat')); },
       onLevel: (v) => { if (_el) _el.querySelector('.voice-view')?.style.setProperty('--voice-level', v.toFixed(3)); },
       onError: _onError,
     });
     if (!ok) _showStart(true);
   }
 
+  // On the page's root too, for the theme's core, which is drawn outside this view.
+  function _mark(state) {
+    _el.querySelector('.voice-view').dataset.state = document.documentElement.dataset.voice = state;
+  }
+
   function _onState(state) {
-    const root = _el && _el.querySelector('.voice-view');
-    if (!root) return;
-    root.dataset.state = state;
+    if (!_el || !_el.querySelector('.voice-view')) return;
+    _mark(state);
     // A new turn clears the last one's words as the user starts speaking.
     if (state === 'listening') _text('#voice-heard', '');
     if (state === 'thinking') _text('#voice-said', '');
@@ -319,11 +351,13 @@ const VoiceView = (() => {
 
   let _fatal = false;   // an error that ended the conversation: its words stay up
   let _problem = false; // one the conversation carries on after: up until the user speaks
-  function _onError(code) {
+  function _onError(code, detail) {
     if (code === 'stopped') return; // the user spoke over it: nothing to say
     _fatal = code === 'mic-blocked' || code === 'mic-missing' || code === 'speech-unreachable';
     _problem = !_fatal;
-    _say(code === 'mic-blocked' ? _micBlocked() : (ERRORS[code] || ERRORS['no-reply']), true);
+    _say(code === 'mic-blocked' ? _micBlocked()
+      : code === 'no-reply' ? Utils.plainError(detail, ERRORS[code])
+      : (ERRORS[code] || ERRORS['no-reply']), true);
   }
 
   /* ── Choosing the voice ──
@@ -490,6 +524,7 @@ const VoiceView = (() => {
     if (typeof CoreReactor !== 'undefined') CoreReactor.setVisible(false);
     const root = document.documentElement;
     root.classList.remove('voice-on');
+    delete root.dataset.voice;
     root.style.removeProperty('--reactor-x');
     root.style.removeProperty('--reactor-y');
     root.style.removeProperty('--voice-core');

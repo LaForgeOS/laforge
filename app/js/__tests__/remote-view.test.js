@@ -7,11 +7,16 @@
  *   - a question too long to show whole can only be denied from the phone,
  *   - a phone told the computer isn't answering keeps trying, so it comes
  *     back by itself when La Forge is opened there,
+ *   - it finds out by itself when the computer goes quiet, or when its own
+ *     connection is lost, and says which of the two it is,
  *   - a message stays the user's until the computer has it: turned down,
  *     unsent or unanswered, it is put back in the box,
  *   - a pairing link is judged once the session is known, and one that
  *     failed can be scanned again,
- *   - Cancel on the computer's code calls the pairing off at RemoteHost.
+ *   - Cancel on the computer's code calls the pairing off at RemoteHost,
+ *   - what Code does on the computer is on screen only while this device is
+ *     signed in to that computer's account,
+ *   - a plan can be answered from the phone, as on the computer.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
@@ -32,7 +37,7 @@ function fakeSB() {
         const ch = {
           handler: null,
           on(_t, _f, fn) { ch.handler = fn; return ch; },
-          subscribe(cb) { members.add(ch); setImmediate(() => cb('SUBSCRIBED')); return ch; },
+          subscribe(cb) { members.add(ch); ch.say = cb; setImmediate(() => cb('SUBSCRIBED')); return ch; },
           async send({ payload }) { for (const m of members) if (m !== ch && m.handler) await m.handler({ payload }); return 'ok'; },
         };
         return ch;
@@ -208,6 +213,14 @@ describe('RemoteView on the phone: answering a question', () => {
   });
 });
 
+describe('RemoteView on the phone: the conversation', () => {
+  it('names the files sent with a message, which can be files alone', async () => {
+    await attachComputer(() => ({ t: 'snap', s: { folder: 'proj', model: 'M', busy: false, working: '', out: '', ask: null, thread: [{ role: 'user', text: '', files: ['plan.md', '<b>.txt'] }] } }));
+    await openPhone();
+    expect([...el.querySelectorAll('.code-msg-user .nc-file-name')].map(n => n.textContent)).toEqual(['plan.md', '<b>.txt']);
+  });
+});
+
 describe('RemoteView on the phone: a computer that was away', () => {
   it('comes back by itself once La Forge is open on the computer', async () => {
     await openPhone();
@@ -258,6 +271,17 @@ describe('RemoteView on the phone: a computer that was away', () => {
     expect(computer.heard.length).toBe(before);
   });
 
+  it('asks again when La Forge is opened again on the computer, so what it shows is not from before', async () => {
+    await attachComputer(() => ({ t: 'snap', s: { ...SNAP, busy: true } }));
+    await openPhone();
+    expect(el.textContent).toContain('Stop');
+    computer.reply = () => ({ t: 'snap', s: SNAP });
+    const n = computer.heard.length;
+    await computer.say({ t: 'here' });
+    expect(computer.heard.slice(n)).toEqual([{ t: 'hello', device: expect.any(String), user: 'u1' }]);
+    expect(el.textContent).not.toContain('Stop');
+  });
+
   it('does not try while the page is hidden', async () => {
     await openPhone();
     vi.advanceTimersByTime(6100);
@@ -267,6 +291,86 @@ describe('RemoteView on the phone: a computer that was away', () => {
     await settle();
     expect(computer.heard).toEqual([]);
     vis.mockRestore();
+  });
+});
+
+describe('RemoteView on the phone: a connection that ends without a word', () => {
+  const pass = async (ms) => { for (let t = 0; t < ms; t += 1000) { vi.advanceTimersByTime(1000); await settle(); } };
+  const busy = { ...SNAP, busy: true, working: 'Working…' };
+  afterEach(() => vi.restoreAllMocks());
+
+  it('says the computer is gone within half a minute, and no longer that it is working', async () => {
+    await attachComputer(() => ({ t: 'snap', s: busy }));
+    await openPhone();
+    expect(statusText()).toBe('site · Sonnet');
+    expect(el.textContent).toContain('Working…');
+    // The Mac goes to sleep: no goodbye.
+    computer.link.close();
+    await pass(32000);
+    expect(statusText()).toBe("Your Mac isn't answering. Open La Forge there and keep it running.");
+    expect(q('.remote-status .status-dot').className).toContain('dot-r');
+    // Told to a screen reader, and once.
+    const said = q('.remote-status-text'), words = said.firstChild;
+    expect(said.getAttribute('role')).toBe('status');
+    await pass(3000);
+    expect(said.firstChild).toBe(words);
+    expect(el.textContent).not.toContain('Working…');
+    expect(q('#remote-thread').textContent).toContain('hi');
+  });
+
+  it('leaves the box open to someone typing in it, and sends nothing until the computer is back', async () => {
+    await attachComputer();
+    await openPhone();
+    const input = q('#remote-input');
+    input.focus(); input.value = 'Half a sentence';
+    computer.link.close();
+    await pass(32000);
+    expect(statusText()).toBe("Your Mac isn't answering. Open La Forge there and keep it running.");
+    expect(input.disabled).toBe(false);
+    expect(document.activeElement).toBe(input);
+    q('#remote-prompt').dispatchEvent(new Event('submit', { cancelable: true }));
+    expect(input.value).toBe('Half a sentence');
+    input.blur();
+    await pass(6000);
+    expect(input.disabled).toBe(true);
+  });
+
+  it('stays connected to a computer that has nothing to say, and asks it only while it is quiet and the page is in front', async () => {
+    await attachComputer();
+    await openPhone();
+    const asked = () => computer.heard.filter(b => b.t === 'get').length;
+    await pass(60000);
+    expect(statusText()).toBe('site · Sonnet');
+    expect(asked()).toBe(2);
+    // While Code works there the computer speaks by itself.
+    for (let i = 0; i < 12; i++) { await computer.say({ t: 'snap', s: busy }); await pass(5000); }
+    expect(asked()).toBe(2);
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await pass(60000);
+    expect(asked()).toBe(2);
+    expect(statusText()).toBe('site · Sonnet');
+  });
+
+  it('says when it is this device that lost the connection, and comes back with it', async () => {
+    await attachComputer();
+    let phone = null;
+    const channel = SB.client.channel;
+    SB.client.channel = (...a) => (phone = channel(...a));
+    await openPhone();
+    const send = phone.send;
+    phone.send = async () => 'error';
+    phone.say('CHANNEL_ERROR');
+    expect(statusText()).toBe('Lost the connection. Trying again…');
+    expect(q('#remote-input').disabled).toBe(true);
+    const line = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await pass(5000);
+    expect(statusText()).toBe('This device is offline.');
+    line.mockReturnValue(true);
+    phone.send = send;
+    phone.say('SUBSCRIBED');
+    await settle();
+    expect(statusText()).toBe('site · Sonnet');
+    expect(q('#remote-input').disabled).toBe(false);
   });
 });
 
@@ -354,6 +458,172 @@ describe('RemoteView on the phone: a message that did not go', () => {
   });
 });
 
+describe('RemoteView on the phone: whose work it shows', () => {
+  const secret = { ...SNAP, thread: [{ role: 'user', text: 'secret work' }] };
+  const thread = () => q('#remote-thread').textContent;
+  const SIGN_IN = 'Sign in to La Forge on this device first, with the same account as your computer.';
+  const OTHER = 'This device and your computer are signed in to different La Forge accounts.';
+  const hellos = (c) => c.heard.filter(b => b.t === 'hello').map(b => b.user);
+
+  it('asks a signed-out device to sign in, says nothing to the computer, and connects once it is signed in', async () => {
+    State.set('user', null);
+    const c = await attachComputer(() => ({ t: 'snap', s: secret }));
+    await openPhone();
+    expect(statusText()).toBe(SIGN_IN);
+    expect(c.heard).toEqual([]);
+    State.set('user', { id: 'u1' });
+    await settle();
+    expect(hellos(c)).toEqual(['u1']);
+    expect(thread()).toContain('secret work');
+  });
+
+  it('clears the screen when the device is signed out, and shows nothing sent after that', async () => {
+    const c = await attachComputer(() => ({ t: 'snap', s: secret }));
+    await openPhone();
+    expect(thread()).toContain('secret work');
+    State.set('user', { id: 'u1', is_admin: true });   // the same person
+    expect(thread()).toContain('secret work');
+    State.set('user', null);
+    expect(thread()).not.toContain('secret work');
+    expect(statusText()).toBe(SIGN_IN);
+    await c.say({ t: 'snap', s: secret });
+    expect(thread()).not.toContain('secret work');
+    expect(q('#remote-input').disabled).toBe(true);
+  });
+
+  it('asks nothing of a computer that was paired by another account', async () => {
+    const c = await attachComputer(() => ({ t: 'snap', s: secret }));
+    Remote.savePair({ ...hostPair, user: 'u1' });
+    State.set('user', { id: 'u2' });
+    RemoteView.render(el);
+    await settle();
+    expect(statusText()).toBe(OTHER);
+    expect(c.heard).toEqual([]);
+    // Unpairing is still offered.
+    expect(q('[data-act="forget"]')).not.toBeNull();
+  });
+
+  it('clears the screen when the computer turns it away, keeps asking, and comes back by itself', async () => {
+    let ok = true;
+    const c = await attachComputer((b) => (ok ? { t: 'snap', s: secret } : { t: 'refused', why: OTHER }));
+    await openPhone();
+    ok = false;
+    type('one more thing');
+    await settle();
+    expect(statusText()).toBe(OTHER);
+    expect(thread()).not.toContain('secret work');
+    expect(q('#remote-input').value).toBe('one more thing');   // it did not go
+    const before = hellos(c).length;
+    vi.advanceTimersByTime(5000);
+    await settle();
+    expect(hellos(c).length).toBe(before + 1);
+    expect(statusText()).toBe(OTHER);
+    ok = true;
+    vi.advanceTimersByTime(5000);
+    await settle();
+    expect(statusText()).toBe('site · Sonnet');
+    expect(thread()).toContain('secret work');
+    // The reason is past: it is no error in the thread.
+    expect(thread()).not.toContain(OTHER);
+  });
+
+  it('waits for a session that is still being restored', async () => {
+    State._reset();
+    const c = await attachComputer();
+    await openPhone();
+    expect(statusText()).toBe('Reaching your Mac…');
+    expect(c.heard).toEqual([]);
+    State.set('user', { id: 'u1' });
+    await settle();
+    expect(hellos(c)).toEqual(['u1']);
+    expect(statusText()).toBe('site · Sonnet');
+  });
+
+  it('keeps with a pairing which account it was made for', () => {
+    const { link } = Remote.newPairing({ name: 'your Mac', userId: 'u1' });
+    localStorage.clear();
+    expect(RemoteView.acceptLink(link)).toBe('');
+    expect(Remote.pairs()[0]).toMatchObject({ role: 'host', user: 'u1' });
+  });
+});
+
+// The whole thread was drawn again with every word from the computer, in a
+// live region: a screen reader read all of it out each time.
+describe('RemoteView on the phone: read out by a screen reader', () => {
+  const said = (text) => ({ role: 'assistant', text });
+  const step = { role: 'tool', title: 'Read a.js', detail: 'x', status: 'ok' };
+  const msgs = () => [...el.querySelectorAll('#remote-thread > *')];
+  const live = (n) => n.closest('[aria-live]').getAttribute('aria-live');
+
+  it('adds what is new to the thread, and leaves the rest as it is', async () => {
+    const thread = [{ role: 'user', text: 'one' }, step, said('two')];
+    const c = await attachComputer(() => ({ t: 'snap', s: { ...SNAP, thread } }));
+    await openPhone();
+    const old = msgs();
+    expect(old[0].textContent).toBe('You said: one');
+    expect(old.map(live)).toEqual(['off', 'off', 'off']);
+    old[1].open = true;
+    thread.push(said('three'));
+    await c.say({ t: 'snap', s: { ...SNAP, thread, busy: true, out: 'line 1' } });
+    expect(old.map(n => n.isConnected)).toEqual([true, true, true]);
+    expect(live(msgs()[3])).toBe('polite');
+    // A running command's output comes a line at a time: it is not read out.
+    expect(live(q('.code-working-out'))).toBe('off');
+    // The computer sends the last messages only: the first one leaves.
+    const three = msgs()[3];
+    thread.shift();
+    thread.push(said('four'));
+    await c.say({ t: 'snap', s: { ...SNAP, thread, busy: true, out: 'line 1\nline 2' } });
+    expect(msgs().slice(0, 4).map(n => n.textContent.trim())).toEqual(['Read a.jsx', 'two', 'three', 'four']);
+    expect([...old, three].map(n => n.isConnected)).toEqual([false, true, true, true]);
+    expect(old[1].open).toBe(true);
+    expect(q('.code-working-out').textContent).toBe('line 1\nline 2');
+    await c.say({ t: 'snap', s: { ...SNAP, thread } });
+    expect(msgs()).toHaveLength(4);
+  });
+
+  it('reads a question that waits when the page is opened, once', async () => {
+    const ask = { id: 'r-1', kind: 'run', cost: false, question: 'Allow Code to run this command?', detail: '$ npm test' };
+    await attachComputer((b) => (b.t === 'answer' ? null : { t: 'snap', s: { ...SNAP, busy: true, ask } }));
+    await openPhone();
+    const card = q('.code-ask');
+    expect(live(card)).toBe('polite');
+    card.querySelector('[data-answer="once"]').click();
+    await settle();
+    expect(q('.code-ask')).toBe(card);
+    expect(card.querySelector('[data-answer="once"]').disabled).toBe(true);
+  });
+});
+
+describe('RemoteView on the phone: a plan', () => {
+  const planned = { ...SNAP, plan: { id: 'p-1' } };
+  const btn = (to) => q(`.code-plan [data-plan="${to}"]`);
+
+  it('offers what the computer offers, and sends one answer that names the plan', async () => {
+    const c = await attachComputer((b) => (b.t === 'plan' ? null : { t: 'snap', s: planned }));
+    await openPhone();
+    expect([...el.querySelectorAll('.code-plan [data-plan]')].map(b => b.textContent)).toEqual(['Yes, accept edits', 'Yes, ask first', 'Keep planning']);
+    btn('ask').click();
+    btn('edits') && btn('edits').click();
+    await settle();
+    expect(c.heard.filter(b => b.t === 'plan')).toEqual([{ t: 'plan', to: 'ask', plan: 'p-1', user: 'u1' }]);
+    expect(btn('ask').disabled).toBe(true);
+    // Carried out: the card goes with the next word from the computer.
+    await c.say({ t: 'snap', s: { ...SNAP, busy: true } });
+    expect(q('.code-plan')).toBeNull();
+  });
+
+  it('says why a go-ahead could not go out, and gives the buttons back', async () => {
+    const c = await attachComputer((b) => (b.t === 'plan' ? [{ t: 'sent', why: 'Open a folder in Code on your computer first.' }, { t: 'snap', s: planned }] : { t: 'snap', s: planned }));
+    await openPhone();
+    btn('edits').click();
+    await settle();
+    expect(q('#remote-thread').textContent).toContain('Open a folder in Code on your computer first.');
+    expect(btn('edits').disabled).toBe(false);
+    expect(c.heard.filter(b => b.t === 'plan')).toHaveLength(1);
+  });
+});
+
 describe('RemoteView.listen: pairing links', () => {
   let app, link, launch;
   beforeEach(() => {
@@ -430,6 +700,80 @@ describe('RemoteView.listen: pairing links', () => {
     expect(toasts()).toEqual(["Couldn't pair"]);
   });
 
+  it('takes the link that started the app once, however often Android hands it back', async () => {
+    State.set('user', { id: 'u1' });
+    launch = Promise.resolve({ url: link });
+    RemoteView.listen();
+    await settle();
+    expect(toasts()).toEqual(['Paired']);
+    // Days later, the code long run out and the computer unpaired: the app
+    // is started again, and is given the same link.
+    Remote.removePair(hosts()[0].id);
+    vi.advanceTimersByTime(86400000);
+    RemoteView.listen();
+    app.open({ url: link });   // it comes as an open event as well
+    await settle();
+    expect(toasts()).toEqual(['Paired']);
+    expect(hosts()).toEqual([]);
+    // One scanned while the app runs is a new try, and is told how it went.
+    vi.advanceTimersByTime(3000);
+    app.open({ url: link });
+    expect(toasts()).toEqual(['Paired', "Couldn't pair"]);
+    // And so is another code that starts it.
+    launch = Promise.resolve({ url: Remote.newPairing({ name: 'your Mac', userId: 'u1' }).link });
+    RemoteView.listen();
+    await settle();
+    expect(toasts()).toEqual(['Paired', "Couldn't pair", 'Paired']);
+  });
+
+  it('tries a code that failed again at the next start, and says nothing more once it has run out', async () => {
+    State.set('user', { id: 'someone-else' });
+    launch = Promise.resolve({ url: link });
+    RemoteView.listen();
+    await settle();
+    expect(Notify.send.mock.calls[0][0].message).toContain('a different La Forge account');
+    // They sign in with the right account, and scan it with the app closed.
+    State.set('user', { id: 'u1' });
+    vi.advanceTimersByTime(20000);
+    RemoteView.listen();
+    await settle();
+    expect(toasts()).toEqual(["Couldn't pair", 'Paired']);
+    // One that never paired is not told again and again that it is too old.
+    State.set('user', { id: 'someone-else' });
+    const other = Remote.newPairing({ name: 'your PC', userId: 'u1' }).link;
+    launch = Promise.resolve({ url: other });
+    RemoteView.listen();
+    await settle();
+    vi.advanceTimersByTime(86400000);
+    RemoteView.listen();
+    app.open({ url: other });
+    await settle();
+    expect(toasts()).toEqual(["Couldn't pair", 'Paired', "Couldn't pair"]);
+  });
+
+  it('takes it again after a start with nobody signed in', async () => {
+    State.set('user', null);
+    launch = Promise.resolve({ url: link });
+    RemoteView.listen();
+    await settle();
+    expect(toasts()).toEqual(["Couldn't pair"]);
+    State.set('user', { id: 'u1' });
+    vi.advanceTimersByTime(3000);
+    RemoteView.listen();   // the page loads again, signed in
+    await settle();
+    expect(toasts()).toEqual(["Couldn't pair", 'Paired']);
+  });
+
+  it('refuses a link that names no account, which the app never makes', () => {
+    State.set('user', { id: 'u1' });
+    const made = Remote.newPairing({ name: "Someone else's computer", userId: '' }).link;
+    localStorage.clear();
+    expect(RemoteView.acceptLink(made)).toContain('a different La Forge account');
+    expect(hosts()).toEqual([]);
+    expect(RemoteView.acceptLink(link)).toBe('');
+    expect(hosts().map(p => p.name)).toEqual(['your Mac']);
+  });
+
   it('holds only the newest link while it waits', async () => {
     const other = Remote.newPairing({ name: 'your PC', userId: 'u1' }).link;
     localStorage.clear();
@@ -443,7 +787,59 @@ describe('RemoteView.listen: pairing links', () => {
   });
 });
 
+describe('RemoteView with no computer paired', () => {
+  afterEach(() => { delete globalThis.NativeApp; });
+  const text = () => {
+    const el = document.createElement('div');
+    RemoteView.render(el);
+    return el.textContent.replace(/\s+/g, ' ');
+  };
+
+  it('gives the steps in the phone app', () => {
+    globalThis.NativeApp = { isApp: () => true };
+    expect(text()).toContain('Open the Camera on this device');
+  });
+
+  it("says in a phone's browser that Remote is in the app, with no steps that can't work", () => {
+    expect(text()).toContain('Remote is in the La Forge app');
+    expect(text()).not.toContain('Camera');
+  });
+
+  it('speaks to an Android phone as well as an iPhone', () => {
+    expect(text()).not.toMatch(/iPhone|iPad/);
+    globalThis.NativeApp = { isApp: () => true };
+    expect(text()).toContain('Click Pair a phone or tablet.');
+  });
+});
+
 describe('RemoteView on the computer', () => {
+  it('lists the devices of whoever is signed in, and none to nobody', () => {
+    window.NiceDesktop = { isDesktop: true, platform: 'darwin' };
+    const real = globalThis.RemoteHost;
+    globalThis.RemoteHost = { CHANGED: real.CHANGED, sweep: vi.fn(), forget: vi.fn() };
+    Remote.savePair({ ...asComputer, id: 'a', name: 'My iPhone', user: 'u1' });
+    Remote.savePair({ ...asComputer, id: 'b', name: 'Their iPad', user: 'u2' });
+    Remote.savePair({ ...asComputer, id: 'c', name: 'From before' });
+    const names = () => [...el.querySelectorAll('.remote-row-name')].map(n => n.textContent);
+    try {
+      RemoteView.render(el);
+      expect(names()).toEqual(['My iPhone', 'From before']);
+      State.set('user', { id: 'u2' });
+      RemoteView.render(el);
+      expect(names()).toEqual(['Their iPad', 'From before']);
+      // A double press removes one: the next has its place by the second.
+      const press = (detail) => q('[data-forget]').dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+      document.body.appendChild(el);
+      press(1); press(2);
+      expect(RemoteHost.forget.mock.calls).toEqual([['b']]);
+      State.set('user', null);
+      RemoteView.render(el);
+      expect(names()).toEqual([]);
+      expect(el.textContent).toContain('Sign in to La Forge to pair a phone or see the paired ones.');
+      expect(q('.remote-h')).toBeNull();
+    } finally { globalThis.RemoteHost = real; }
+  });
+
   it('calls a pairing off at RemoteHost when Cancel is clicked', async () => {
     window.NiceDesktop = { isDesktop: true, platform: 'darwin' };
     globalThis.qrcode = () => ({ addData() {}, make() {}, getModuleCount: () => 1, isDark: () => false });
@@ -471,8 +867,10 @@ describe('RemoteView on the computer', () => {
     globalThis.RemoteHost = { CHANGED: real.CHANGED, pair: vi.fn(async () => made), cancel: vi.fn((id) => Remote.removePair(id)), sweep: vi.fn(() => Remote.sweep()), forget: vi.fn() };
     try {
       RemoteView.render(el);
+      expect(q('#remote-pair').textContent).toBe('Pair a phone or tablet');
       q('#remote-pair').click();
       await settle();
+      expect(el.textContent).not.toMatch(/iPhone|iPad/);
       const said = q('#remote-left').textContent;
       expect(said).toMatch(/^This code works for \d+:\d\d more\./);
       expect(said).not.toMatch(/only once/);

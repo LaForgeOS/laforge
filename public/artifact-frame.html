@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; media-src data: blob: https:; connect-src https:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>Preview</title>
@@ -12,15 +13,106 @@
   La Forge's preview frame (NiceChatView's artifacts): the page a reply
   wrote, run here, never in La Forge's own page. The chat opens this in a
   frame sandboxed to scripts with no origin, so nothing here can reach La
-  Forge's storage or session; its own policy (_headers) lets the page's
-  scripts and styles run, which La Forge's policy would stop. The page
+  Forge's storage or session; its own policy (the tag above, and the same
+  one in _headers) lets the page's scripts and styles run, which La Forge's
+  policy would stop, and holds for the page written into it too. The page
   arrives once, from the window that framed this one.
+
+  Safari, and a phone's web view, run this frame on La Forge's own thread: a
+  loop in the page that never ended would hold all of La Forge, the panel's
+  Close with it. So each loop in the page's scripts calls __turn as it goes
+  round, which stops what has run for 5 seconds without a pause.
 -->
 <script>
+  var limit = 5000, began = 0, turns = 0, told = false;
+  var clock = Date.now, later = window.setTimeout.bind(window);
+  window.__turn = function () {
+    if (++turns % 256) return true;
+    if (!began) { began = clock(); later(function () { began = 0; }, 0); return true; }
+    if (clock() - began < limit) return true;
+    // One that starts again by itself is stopped before it is felt.
+    limit = 200;
+    if (!told) { told = true; window.parent.postMessage({ type: 'nice-artifact-stopped' }, '*'); }
+    throw new Error('Stopped: a loop ran for more than 5 seconds.');
+  };
+  // Waiting for an answer is not running.
+  ['alert', 'confirm', 'prompt'].forEach(function (name) {
+    var ask = window[name];
+    if (ask) window[name] = function () { var said = ask.apply(window, arguments); began = 0; return said; };
+  });
+
+  var TOKEN = /\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|\+\+|--|[\w$\u0080-\uffff]+|[\s\S]/y;
+  var REGEX = /\/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^\/\\\[\n])+\/[\w$]*/y;
+  var NOTHING = /\s*;/y;
+  var BEFORE_A_VALUE = /^(return|typeof|case|in|of|delete|void|throw|new|else|do|instanceof|yield|await)$/;
+
+  // A script with "while (a)" made "while (__turn(), a)", "for (a; b; c)"
+  // "for (a; __turn(), b; c)" and "for (a of b) {" "for (a of b) { __turn();".
+  // Strings, comments, templates and regular expressions are stepped over.
+  function watched(code) {
+    var out = '', from = 0, i = 0, open = [], loop = '', prev = '(', t, c, m;
+    function put(text) { out += code.slice(from, i) + text; from = i; }
+    // Through the words of a template, to its end or to a ${ in it.
+    function template() {
+      for (; i < code.length; i++) {
+        if (code[i] === '\\') i++;
+        else if (code[i] === '`') { i++; prev = 'x'; return; }
+        else if (code[i] === '$' && code[i + 1] === '{') { i += 2; open.push('`'); prev = '('; return; }
+      }
+    }
+    while (i < code.length) {
+      TOKEN.lastIndex = REGEX.lastIndex = i;
+      t = TOKEN.exec(code)[0];
+      c = t[0];
+      if (/^(\s|\/[/*])/.test(t)) { i += t.length; continue; }
+      // After a value a / divides it.
+      if (c === '/' && !/[x)\].]/.test(prev) && (m = REGEX.exec(code))) { i += m[0].length; prev = 'x'; loop = ''; continue; }
+      i += t.length;
+      if (c === '`') { loop = ''; template(); continue; }
+      if (/[\w$"'\u0080-\uffff]/.test(c)) {
+        if (t === 'await' && loop === 'for') continue;
+        loop = prev !== '.' && (t === 'while' || t === 'for') ? t : '';
+        prev = prev !== '.' && (loop || BEFORE_A_VALUE.test(t)) ? '(' : 'x';
+        continue;
+      }
+      if (t.length > 1) { prev = 'x'; loop = ''; continue; } // ++ and --
+      if (c === '(') { open.push(loop === 'for' ? loop : c); if (loop === 'while') put('__turn(), '); }
+      else if (c === '{') { open.push(c); if (loop === 'body') put(' __turn();'); }
+      else if (c === '[') open.push(c);
+      else if (c === ';' && open[open.length - 1] === 'for') {
+        open[open.length - 1] = '(';
+        NOTHING.lastIndex = i;
+        put(NOTHING.test(code) ? ' __turn()' : ' __turn(), ');
+      }
+      loop = '';
+      prev = c;
+      if (c === ')' || c === ']' || c === '}') {
+        m = open.pop();
+        if (m === '`') template();
+        else if (m === 'for') loop = 'body';
+      }
+    }
+    out += code.slice(from);
+    return out !== code && (reads(out) || reads(asFunction(out))) ? out : code;
+  }
+  // Whether it is still a script: one misread is left as it was written.
+  function reads(code) { try { new Function(code); return true; } catch (e) { return false; } }
+  // A module's imports and exports can't stand in a function.
+  function asFunction(code) {
+    return 'return async function () {' + code.replace(/^[ \t]*import\b[^;'"]*(['"])[^'"\n]*\1[ \t]*;?/gm, '').replace(/^[ \t]*export[ \t]+(default[ \t]+)?/gm, '') + '\n}';
+  }
+  function watchedPage(html) {
+    return html.replace(/(<script\b([^>]*)>)([\s\S]*?)(?=<\/script)/gi, function (all, tag, attrs, code) {
+      var type = (attrs.match(/\btype\s*=\s*["']?([^"'\s>]*)/i) || [])[1];
+      return type && !/^(module|(text|application)\/(java|ecma)script)$/i.test(type) ? all : tag + watched(code);
+    });
+  }
+
   window.addEventListener('message', function (e) {
     if (e.source !== window.parent || !e.data || e.data.type !== 'nice-artifact' || typeof e.data.html !== 'string') return;
+    var page = watchedPage(e.data.html);
     document.open();
-    document.write(e.data.html);
+    document.write(page);
     document.close();
   });
   window.parent.postMessage({ type: 'nice-artifact-ready' }, '*');

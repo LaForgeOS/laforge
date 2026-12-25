@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi, onTestFinished } from 'vitest';
 
 // AuditLog is loaded globally by setup.js
 
@@ -88,5 +88,41 @@ describe('AuditLog', () => {
     expect(entries[0]).toHaveProperty('id');
     expect(entries[0]).toHaveProperty('timestamp');
     expect(new Date(entries[0].timestamp).getTime()).toBeGreaterThan(0);
+  });
+
+  it('keeps the pages opened on the device, and sends a sign-in to the account', () => {
+    const sent = [];
+    vi.stubGlobal('SB', { isReady: () => true, db: () => ({ create: async (row) => { sent.push(row); } }) });
+    State.set('user', { id: 'u1' });
+    onTestFinished(() => { vi.unstubAllGlobals(); State.set('user', null); });
+    AuditLog.log('navigation', { path: '/usage', description: 'Navigated to Usage' });
+    AuditLog.log('auth', { description: 'Signed in' });
+    expect(AuditLog.count()).toBe(2);
+    expect(sent.map(r => [r.user_id, r.type, r.description])).toEqual([['u1', 'auth', 'Signed in']]);
+  });
+
+  it('goes without a line when the storage is full, and never throws', () => {
+    AuditLog.log('navigation', { path: '/' });
+    const real = localStorage.setItem;
+    localStorage.setItem = () => { const e = new Error('full'); e.name = 'QuotaExceededError'; throw e; };
+    try { expect(() => AuditLog.log('navigation', { path: '/billing' })).not.toThrow(); } finally { localStorage.setItem = real; }
+    expect(AuditLog.getEntries()).toHaveLength(1);
+  });
+
+  // "null" parses, and has nowhere to add a line: every page is written
+  // down before it is drawn, so the app was an empty page for good.
+  it('starts again when what was kept is not a list', () => {
+    for (const bad of ['null', '{}', '5', '"x"', '{cut off']) {
+      localStorage.setItem(Utils.KEYS.auditLog, bad);
+      expect(AuditLog.getEntries()).toEqual([]);
+      expect(() => AuditLog.log('navigation', { path: '/' })).not.toThrow();
+      expect(AuditLog.count()).toBe(1);
+    }
+  });
+
+  it('leaves out what is no entry', () => {
+    AuditLog.log('navigation', { path: '/usage' });
+    localStorage.setItem(Utils.KEYS.auditLog, JSON.stringify([null, { action: 'navigation' }, ...JSON.parse(localStorage.getItem(Utils.KEYS.auditLog))]));
+    expect(AuditLog.getEntries({ action: 'navigation', search: 'usage' })).toHaveLength(1);
   });
 });

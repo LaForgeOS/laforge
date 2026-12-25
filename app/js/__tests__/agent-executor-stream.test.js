@@ -26,6 +26,7 @@ function sse(events, { status = 200, json = null } = {}) {
 }
 const ev = (name, data) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
 const delta = (text) => ev('content_block_delta', { type: 'content_block_delta', delta: { type: 'text_delta', text } });
+const END = ev('message_stop', { type: 'message_stop' });
 
 let savedSB, savedFetch, requests;
 beforeEach(() => {
@@ -80,7 +81,7 @@ describe('AgentExecutor streaming', () => {
 
   it('reads the normalized stream other providers send', async () => {
     seen = [];
-    globalThis.fetch = vi.fn(async () => sse([delta('A'), delta('B'), ev('usage', { type: 'usage', usage: { input_tokens: 3, output_tokens: 2 } })]));
+    globalThis.fetch = vi.fn(async () => sse([delta('A'), delta('B'), ev('usage', { type: 'usage', usage: { input_tokens: 3, output_tokens: 2 } }), END]));
     const turn = await chat('grok-4-3').send('Hi');
     expect(turn.text).toBe('AB');
   });
@@ -126,9 +127,59 @@ describe('AgentExecutor streaming', () => {
     expect(turn.text).toMatch(/cut off/);
   });
 
+  it('hands back what a reply that broke down before its first word was charged', async () => {
+    seen = [];
+    globalThis.fetch = vi.fn(async () => sse([
+      ev('meta', { hold: 'h-0' }),
+      ev('error', { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }),
+      ev('cost', { type: 'cost', cost: COST }),
+    ]));
+    const turn = await chat().send('Hi');
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    expect(turn.error).toBeTruthy();
+    expect(turn.calls).toEqual([{ model: 'claude-4-7-opus', downgraded: false, cost: COST }]);
+  });
+
+  // The provider broke off: the words and the cost come, and no word that
+  // this was all. Half a sentence passed for the whole answer.
+  it('calls a reply that just ends cut off too, and says what it cost', async () => {
+    seen = [];
+    globalThis.fetch = vi.fn(async () => sse([delta('Half a rep'), ev('cost', { type: 'cost', cost: COST })]));
+    const turn = await chat().send('Hi');
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    expect(turn.error).toBeTruthy();
+    expect(turn.text).toMatch(/cut off/);
+    expect(turn.calls).toEqual([{ model: 'claude-4-7-opus', downgraded: false, cost: COST }]);
+  });
+
+  // Claude answers a request it declines with no words and this reason. The
+  // chat said "empty reply" and offered to pay for the same thing again.
+  it('says that a model declined, whole or streamed, and what that cost', async () => {
+    seen = [];
+    const calls = [{ model: 'claude-4-7-opus', downgraded: false, cost: COST }];
+    globalThis.fetch = vi.fn(async () => sse([
+      ev('message_delta', { type: 'message_delta', delta: { stop_reason: 'refusal' }, usage: { output_tokens: 1 } }), END, ev('cost', { type: 'cost', cost: COST }),
+    ]));
+    const said = 'Error: The model declined to answer this. Try other words or another model.';
+    expect(await chat().send('Hi')).toMatchObject({ error: true, text: said, calls });
+    SB.functions.invoke = vi.fn(async () => ({ data: { content: [], stop_reason: 'refusal', cost: COST }, error: null }));
+    const whole = (llm_engine = 'claude-4-7-opus') => AgentExecutor.converse({ id: null, name: 'NICE', config: { llm_engine, system_prompt: 'x' } }, { tools: [], maxSteps: 1 }).send('Hi');
+    expect(await whole()).toMatchObject({ error: true, text: said, calls });
+    // Half-way through, what it had written is not the whole answer.
+    globalThis.fetch = vi.fn(async () => sse([
+      delta('Once upon a'), ev('message_delta', { type: 'message_delta', delta: { stop_reason: 'refusal' } }), END, ev('cost', { type: 'cost', cost: COST }),
+    ]));
+    expect(await chat().send('Hi')).toMatchObject({ error: true, text: said, calls });
+    SB.functions.invoke = vi.fn(async () => ({ data: { content: [{ type: 'text', text: 'Once upon a' }], stop_reason: 'refusal', cost: COST }, error: null }));
+    expect(await whole()).toMatchObject({ error: true, text: said, calls });
+    // GPT says no in words of its own: they are the answer.
+    SB.functions.invoke = vi.fn(async () => ({ data: { content: [{ type: 'text', text: "I can't help with that." }], stop_reason: 'refusal' }, error: null }));
+    expect(await whole('gpt-5-mini')).toMatchObject({ done: true, text: "I can't help with that." });
+  });
+
   it('reads a stream sent with CRLF line ends', async () => {
     seen = [];
-    globalThis.fetch = vi.fn(async () => sse([delta('ok').replace(/\n/g, '\r\n')]));
+    globalThis.fetch = vi.fn(async () => sse([(delta('ok') + END).replace(/\n/g, '\r\n')]));
     const turn = await chat('grok-4-3').send('Hi');
     expect(turn.text).toBe('ok');
   });
@@ -146,6 +197,58 @@ describe('AgentExecutor streaming', () => {
     );
     await c.send('Hi');
     expect(cancelled).toBe(true);
+  });
+});
+
+// nice-ai sends a comment line every 15 seconds while a model thinks, so a
+// line with nothing on it is dead. The chat said "Thinking…" for good.
+describe('AgentExecutor streaming, gone quiet', () => {
+  const held = (first) => {
+    const line = { cancelled: false };
+    const body = new ReadableStream({
+      start(c) { line.say = (t) => c.enqueue(enc.encode(t)); line.end = () => c.close(); line.say(first); },
+      cancel() { line.cancelled = true; },
+    });
+    globalThis.fetch = vi.fn(async () => new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }));
+    return line;
+  };
+  let turn;
+  const ask = () => { turn = null; chat().send('Hi').then((t) => { turn = t; }); };
+  beforeEach(() => { seen = []; vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] }); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('ends after a minute of nothing, with what had come', async () => {
+    const line = held(delta('Half a rep'));
+    ask();
+    await vi.advanceTimersByTimeAsync(50000);
+    expect(turn).toBeNull();
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(line.cancelled).toBe(true);
+    expect(turn.error).toBeTruthy();
+    expect(turn.text).toMatch(/cut off/);
+    expect(seen).toEqual(['Half a rep']);
+  });
+
+  it('waits on a model that thinks for minutes while the line is alive', async () => {
+    const line = held(ev('meta', { effort: { level: 'max' } }));
+    ask();
+    for (let i = 0; i < 20; i++) { await vi.advanceTimersByTimeAsync(20000); line.say(': keepalive\n\n'); }
+    expect(turn).toBeNull();
+    line.say(delta('42') + END);
+    line.end();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(turn.text).toBe('42');
+  });
+
+  it('gives up on a call that nobody answers, and does not ask twice', async () => {
+    globalThis.fetch = vi.fn((url, { signal }) => new Promise((_, fail) => { if (signal) signal.addEventListener('abort', () => fail(signal.reason)); }));
+    ask();
+    await vi.advanceTimersByTimeAsync(155000);
+    expect(turn).toBeNull();
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(turn.error).toBeTruthy();
+    expect(turn.text).toMatch(/Failed to fetch/);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -227,6 +330,29 @@ describe('AgentExecutor streaming, stopped: the cost of what it wrote', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it('reads the charge of a reply whose connection broke, too', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] });
+    try {
+      const book = ledger([[{ amount_micros: -1600, tokens_in: 12, tokens_out: 40, tokens_cached: 0, tokens_thinking: 0, searches: 0 }]]);
+      Object.assign(globalThis.SB.client, { from: book.from });
+      let n = 0;
+      const body = new ReadableStream({
+        pull(c) { if (n++) c.error(new TypeError('network error')); else c.enqueue(enc.encode(ev('meta', { hold: 'h-4' }) + delta('Part'))); },
+      });
+      globalThis.fetch = vi.fn(async () => new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }));
+      const p = AgentExecutor.converse(
+        { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
+        { tools: [], maxSteps: 1, onDelta: () => {} },
+      ).send('Hi');
+      await vi.advanceTimersByTimeAsync(6000);
+      const turn = await p;
+      expect(turn.error).toBeTruthy();
+      expect(turn.text).toMatch(/cut off/);
+      expect(turn.calls[0].cost).toEqual(COST);
+      expect(book.calls[0].filters).toEqual({ type: 'charge', hold_id: 'h-4' });
+    } finally { vi.useRealTimers(); }
+  });
+
   it('reads nothing for a stopped reply moved to the free model', async () => {
     const book = ledger([[]]);
     Object.assign(globalThis.SB.client, { from: book.from });
@@ -302,7 +428,7 @@ describe('AgentExecutor streaming, meta in pieces', () => {
 describe('AgentExecutor streaming, meta for the caller', () => {
   it("hands nice-ai's meta to onMeta before the text", async () => {
     const seen = [];
-    globalThis.fetch = vi.fn(async () => sse([ev('meta', { effort: { level: 'low' } }), delta('Hi')]));
+    globalThis.fetch = vi.fn(async () => sse([ev('meta', { effort: { level: 'low' } }), delta('Hi'), END]));
     await AgentExecutor.converse(
       { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
       { tools: [], maxSteps: 1, onMeta: (m) => seen.push(['meta', m]), onDelta: (t) => seen.push(['text', t]) },
@@ -320,7 +446,7 @@ describe('AgentExecutor billing by real tokens', () => {
 
   it('sends no cap and reads the cost from a stream\'s last event', async () => {
     let sent;
-    globalThis.fetch = vi.fn(async (url, init) => { sent = JSON.parse(init.body); return sse([delta('ok'), ev('cost', { type: 'cost', cost: COST })]); });
+    globalThis.fetch = vi.fn(async (url, init) => { sent = JSON.parse(init.body); return sse([delta('ok'), END, ev('cost', { type: 'cost', cost: COST })]); });
     const turn = await AgentExecutor.converse(opus(), { tools: [], maxSteps: 1, onDelta: () => {} }).send('Hi');
     expect(sent.max_charge).toBeUndefined();
     expect(turn.calls[0].cost).toEqual(COST);
@@ -340,7 +466,7 @@ describe('AgentExecutor billing by real tokens', () => {
 
   it('does not ask under 5¢', async () => {
     const onCostAsk = vi.fn(async () => true);
-    globalThis.fetch = vi.fn(async () => sse([delta('ok')]));
+    globalThis.fetch = vi.fn(async () => sse([delta('ok'), END]));
     const turn = await AgentExecutor.converse(opus(), { tools: [], maxSteps: 1, onDelta: () => {}, onCostAsk }).send('Hi');
     expect(onCostAsk).not.toHaveBeenCalled();
     expect(turn.text).toBe('ok');
@@ -348,7 +474,7 @@ describe('AgentExecutor billing by real tokens', () => {
 
   it('asks before a step estimated over 5¢, in micros, and Continue sends it', async () => {
     const onCostAsk = vi.fn(async () => true);
-    globalThis.fetch = vi.fn(async () => sse([delta('ok')]));
+    globalThis.fetch = vi.fn(async () => sse([delta('ok'), END]));
     const turn = await AgentExecutor.converse(opus(), { tools: [], maxSteps: 1, onDelta: () => {}, onCostAsk }).send(LONG);
     expect(onCostAsk).toHaveBeenCalledTimes(1);
     const asked = onCostAsk.mock.calls[0][0];
@@ -370,7 +496,7 @@ describe('AgentExecutor billing by real tokens', () => {
   });
 
   it('with no one to ask, a long step goes out (the chat shows its estimate itself)', async () => {
-    globalThis.fetch = vi.fn(async () => sse([delta('ok')]));
+    globalThis.fetch = vi.fn(async () => sse([delta('ok'), END]));
     const turn = await AgentExecutor.converse(opus(), { tools: [], maxSteps: 1, onDelta: () => {} }).send(LONG);
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
     expect(turn.text).toBe('ok');
@@ -379,7 +505,7 @@ describe('AgentExecutor billing by real tokens', () => {
   it('never asks about a free model', async () => {
     const onCostAsk = vi.fn(async () => true);
     let sent;
-    globalThis.fetch = vi.fn(async (url, init) => { sent = JSON.parse(init.body); return sse([delta('ok')]); });
+    globalThis.fetch = vi.fn(async (url, init) => { sent = JSON.parse(init.body); return sse([delta('ok'), END]); });
     await AgentExecutor.converse(
       { id: null, name: 'NICE', config: { llm_engine: 'gemini-2-5-flash', system_prompt: 'x' } },
       { tools: [], maxSteps: 1, onDelta: () => {}, onCostAsk },

@@ -56,6 +56,44 @@ describe('VaultView render', () => {
   });
 });
 
+describe('VaultView signed out', () => {
+  it('draws the switches of the models it has locked as off', async () => {
+    const all = Object.fromEntries(ModelCatalog.MODEL_CATALOG.map((m) => [m.id, true]));
+    const { el } = await mountView(VaultView, { state: { user: null, enabled_models: all } });
+    const on = [...el.querySelectorAll('.vault-toggle input')].filter((cb) => cb.checked).map((cb) => cb.dataset.model);
+    expect(on.sort()).toEqual(ModelCatalog.MODEL_CATALOG.filter((m) => TokenConfig.isFreeModel(m.id)).map((m) => m.id).sort());
+  });
+});
+
+it('VaultView says speed and quality in words where it draws them in dots', async () => {
+  const { el } = await mount();
+  const bars = [...el.querySelectorAll('.vault-model-bar')];
+  expect(bars.length).toBeGreaterThan(10);
+  // What is heard: all but the dots, which are read as "black circle" or not at all.
+  const heard = bars.map((b) => { const c = b.cloneNode(true); c.querySelectorAll('[aria-hidden="true"]').forEach(n => n.remove()); return c.textContent.replace(/\s+/g, ' ').trim(); });
+  expect(heard.filter(h => !/^(Speed|Quality) [1-5] of 5$/.test(h))).toEqual([]);
+  bars.forEach((b, i) => expect(b.querySelector('[aria-hidden="true"]').textContent.match(/●/g) || []).toHaveLength(Number(heard[i].match(/\d/)[0])));
+});
+
+describe('VaultView in a list or a grid', () => {
+  it('keeps the keyboard on the view that was picked', async () => {
+    const head = document.createElement('div');
+    document.body.appendChild(head);
+    const had = Router.headActions;
+    Router.headActions = () => head;
+    try {
+      await mount();
+      const list = () => head.querySelector('[data-view="list"]'), grid = () => head.querySelector('[data-view="grid"]');
+      list().focus();
+      list().click();
+      expect(document.activeElement).toBe(list());
+      expect([list(), grid()].map(b => b.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+      grid().click();
+      expect(document.activeElement).toBe(grid());
+    } finally { Router.headActions = had; }
+  });
+});
+
 describe('VaultView model toggle', () => {
   // The per-model grid renders inside the Advanced section (collapsed/`hidden`
   // by default); listeners bind at render time regardless of visibility, and
@@ -69,7 +107,8 @@ describe('VaultView model toggle', () => {
 
     expect(mocks.State.get('enabled_models')[id]).toBe(true);
     expect(JSON.parse(localStorage.getItem(Utils.KEYS.enabledModels))[id]).toBe(true);
-    expect(mocks.Notify.send).toHaveBeenCalledWith(expect.objectContaining({ title: 'Model on' }));
+    // The switch and the count say it: no notice over the cards.
+    expect(mocks.Notify.send).not.toHaveBeenCalled();
   });
 
   it('disables a paid model', async () => {
@@ -80,7 +119,26 @@ describe('VaultView model toggle', () => {
     fireChange(cb, false);
 
     expect(mocks.State.get('enabled_models')[id]).toBe(false);
-    expect(mocks.Notify.send).toHaveBeenCalledWith(expect.objectContaining({ title: 'Model off' }));
+  });
+
+  it('keeps a model turned on in another tab when this one turns on a second', async () => {
+    const [a, b] = ModelCatalog.MODEL_CATALOG.filter((m) => !TokenConfig.isFreeModel(m.id)).map((m) => m.id);
+    const real = globalThis.LLMConfig;
+    loadModule('lib/llm-config.js');
+    try {
+      const { el } = await mount();
+      const elsewhere = JSON.stringify({ [a]: true, [b]: false });
+      localStorage.setItem(Utils.KEYS.enabledModels, elsewhere);
+      window.dispatchEvent(new StorageEvent('storage', { key: Utils.KEYS.enabledModels, newValue: elsewhere }));
+      // The switch here follows, and so does its card.
+      expect(toggleFor(el, a).checked).toBe(true);
+      expect(toggleFor(el, a).closest('.vault-model-card').classList.contains('active')).toBe(true);
+      fireChange(toggleFor(el, b), true);
+      expect(JSON.parse(localStorage.getItem(Utils.KEYS.enabledModels))).toEqual({ [a]: true, [b]: true });
+      // A list that can't be read changes nothing here.
+      for (const newValue of ['{', 'null', null]) window.dispatchEvent(new StorageEvent('storage', { key: Utils.KEYS.enabledModels, newValue }));
+      expect(mocks.State.get('enabled_models')).toEqual({ [a]: true, [b]: true });
+    } finally { globalThis.LLMConfig = real; }
   });
 
   it('marks the model card active in sync with the toggle', async () => {
@@ -267,6 +325,11 @@ describe('VaultView header row', () => {
     expect(titles).toEqual(['Free', 'Uses credit']);
     expect(el.textContent).not.toMatch(/Included in Pro|add-on/i);
     expect(el.textContent).toContain('Add credit on the Credit page');
+  });
+
+  it('says where a reply has its tokens, which are not under it', async () => {
+    const { el } = await mount();
+    expect(el.querySelector('.vault-subsection-note').textContent).toMatch(/thinking counts like the reply\. The arrow over a reply, or Details on a phone, shows the tokens it used\.$/);
   });
 
   it('lists the paid models cheapest first, by what a short message costs', async () => {

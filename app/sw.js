@@ -1,7 +1,8 @@
 /* ═══════════════════════════════════════════════════════════════════
    NICE — Service Worker (auto-versioned by CI)
    Keeps the page and everything it loads, so the app opens offline.
-   Network-first for JS/CSS (always fresh), cache-first for static.
+   A release's own JS/CSS come from the copy kept, the page from the
+   network first, so a new release is seen.
    Includes offline fallback page, periodic sync, Badge API support.
    Bump CACHE_VERSION to force a full cache refresh on deploy.
 ═══════════════════════════════════════════════════════════════════ */
@@ -10,6 +11,11 @@
 const CACHE_VERSION = 48;
 const CACHE_NAME = `nice-v${CACHE_VERSION}`;
 const DATA_CACHE = `nice-v${CACHE_VERSION}-data`;
+// A deploy is stamped with the time it was built (build-site.js), and so is
+// the ?v= on every script and stylesheet of its page. The number above is
+// what the repository's own files run under, and their ?v= does not change
+// as they are edited.
+const DEPLOYED = CACHE_VERSION > 1e12;
 
 // Always kept, whatever the page lists.
 const PRECACHE_ASSETS = [
@@ -76,9 +82,11 @@ self.addEventListener('install', e => {
     // it again when it asks for it.
     const shell = await cache.match('/app/');
     const assets = shell ? shellAssets(await shell.text()) : [];
-    await Promise.all(assets.map(u => cache.add(u).catch(() => {})));
+    await Promise.all(assets.map(u => fetch(u).then(resp => keep(u, resp)).catch(() => {})));
   })());
 });
+
+let forgotten = 0; // times an account went out since this worker started
 
 // The client posts this when the user accepts the update prompt — activate
 // the waiting worker now, which fires controllerchange and triggers one reload.
@@ -88,8 +96,9 @@ self.addEventListener('install', e => {
 self.addEventListener('message', e => {
   if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
   // The account is out (signed out, or deleted): what was kept of its API
-  // answers goes. The app itself stays kept.
-  if (e.data && e.data.type === 'FORGET_ACCOUNT_DATA') e.waitUntil(caches.delete(DATA_CACHE));
+  // answers goes, and one still on its way is not kept. The app itself
+  // stays kept.
+  if (e.data && e.data.type === 'FORGET_ACCOUNT_DATA') { forgotten++; e.waitUntil(caches.delete(DATA_CACHE)); }
   if (e.data && e.data.type === 'ALONE?' && e.ports && e.ports[0]) {
     const port = e.ports[0];
     // A waiting worker controls no window yet, so it counts every app
@@ -101,20 +110,41 @@ self.addEventListener('message', e => {
   }
 });
 
-// Activate — purge ALL old caches
+// Activate — purge this app's older caches, and only those: the voice and
+// speech models a person downloaded are in caches of their own. The files of
+// the release before stay, for a window that still runs it.
 self.addEventListener('activate', e => {
   e.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE_NAME && k !== DATA_CACHE).map(k => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    caches.keys().then(keys => {
+      const old = keys.filter(k => /^nice-v\d+(-data)?$/.test(k) && k !== CACHE_NAME && k !== DATA_CACHE);
+      const before = old.filter(k => !k.endsWith('-data')).sort((a, b) => a.slice(6) - b.slice(6)).pop();
+      return Promise.all(old.filter(k => k !== before).map(k => caches.delete(k)));
+    }).then(() => self.clients.claim())
   );
 });
+
+// Where a copy is looked for: `own` in this release's cache alone, `kept`
+// in the one of the release before too. A page is only ever this release's.
+const own = (request, opts) => caches.open(CACHE_NAME).then(cache => cache.match(request, opts));
+const kept = (request, opts) => own(request, opts).then(hit => hit || caches.match(request, opts));
 
 // A copy kept here for a request: the exact address first; failing that
 // the same file under another ?v= (the page and this cache can be one
 // deploy apart, and a link back into the app can carry a query).
-function cachedCopy(request) {
-  return caches.match(request).then(hit => hit || caches.match(request, { ignoreSearch: true }));
+function cachedCopy(request, from) {
+  return from(request).then(hit => hit || from(request, { ignoreSearch: true }));
+}
+
+// Keeps a copy of an answer. Not of the page a network that wants a sign-in,
+// or a company's filter, gives for every address as a 200: that is shown,
+// but kept it would open in place of the app offline.
+async function keep(request, resp, name = CACHE_NAME, key = request) {
+  if (!resp || resp.status !== 200) return;
+  const copy = resp.clone();
+  const ours = request.mode === 'navigate'
+    ? (await resp.clone().text()).includes('id="app-view"')
+    : !(resp.headers.get('content-type') || '').includes('text/html');
+  if (ours) await (await caches.open(name)).put(key, copy);
 }
 
 // Network first, but not for ever. On a connection that has stalled, a copy
@@ -124,16 +154,13 @@ function cachedCopy(request) {
 // the new file. When the network fails outright, `offline` says what to
 // serve instead.
 const WAIT = 4000;
-function networkFirst(e, offline) {
+function networkFirst(e, from, offline) {
   const net = fetch(e.request, { cache: 'reload' }).then(resp => {
-    if (resp && resp.status === 200) {
-      const clone = resp.clone();
-      e.waitUntil(caches.open(CACHE_NAME).then(cache => cache.put(e.request, clone)));
-    }
+    e.waitUntil(keep(e.request, resp));
     return resp;
   });
   const stalled = new Promise(resolve => setTimeout(resolve, WAIT))
-    .then(() => caches.match(e.request))
+    .then(() => from(e.request))
     .then(hit => hit || net);
   return Promise.race([net, stalled]).catch(offline);
 }
@@ -157,13 +184,23 @@ function whose(request) {
     return null;
   }
 }
-// Where an API answer is kept: its address, and whose it is.
-const dataKey = (url, who) => url + (url.includes('?') ? '&' : '?') + 'sw-kept-for=' + encodeURIComponent(who);
+// Never answered from a kept copy, and never kept:
+//  - synced chats and their files (ChatSync, FileSync). They are on the
+//    device already, and an old answer read as news from another device put
+//    old chats back over newer ones;
+//  - connections, whose rows hold the keys to the user's other accounts.
+const NOT_KEPT = /^\/(?:rest\/v1\/(?:chat_sync_items|mcp_connections)|storage\/v1)(?:\/|$)/;
+// Where an API answer is kept: its address, and whose it is. Without the
+// time in "since 30 days ago", which is another address a moment later: kept
+// with it, each look left one more copy that was never found again.
+const dataKey = (url, who) => url.replace(/\b(gte?|lte?)\.\d{4}-\d\d-\d\dT[^&]*/g, '$1.then')
+  + (url.includes('?') ? '&' : '?') + 'sw-kept-for=' + encodeURIComponent(who);
 
 // Fetch strategy:
 // - Supabase API: network-first; when the network fails, the copy kept for
 //   the same account (never another's, and nothing when it cannot be told whose)
-// - JS/CSS files: network-first (fresh code, kept copy when offline or stalled)
+// - JS/CSS files of a deploy: the kept copy, which is the right one for the
+//   page that asks for that ?v=; otherwise network-first
 // - Navigation requests: network-first, then the kept app, then the offline page
 // - Everything else: stale-while-revalidate
 self.addEventListener('fetch', e => {
@@ -172,17 +209,17 @@ self.addEventListener('fetch', e => {
 
   // Supabase API calls: network-first, with the same account's kept copy
   // when the network fails. A request whose account cannot be told is left
-  // to the network alone.
+  // to the network alone. So is what must be fresh or not kept at all
+  // (NOT_KEPT).
   if (url.hostname.includes('supabase')) {
+    if (NOT_KEPT.test(url.pathname)) return;
     const who = whose(e.request);
     if (!who) return;
     const key = dataKey(e.request.url, who);
+    const asked = forgotten;
     e.respondWith(
       fetch(e.request).then(resp => {
-        if (resp && resp.status === 200) {
-          const clone = resp.clone();
-          e.waitUntil(caches.open(DATA_CACHE).then(cache => cache.put(key, clone)).catch(() => {}));
-        }
+        if (asked === forgotten) e.waitUntil(keep(e.request, resp, DATA_CACHE, key).catch(() => {}));
         return resp;
       }).catch(() => caches.open(DATA_CACHE).then(cache => cache.match(key)))
     );
@@ -213,48 +250,26 @@ self.addEventListener('fetch', e => {
     // The app is one page: any address inside it opens from the kept copy
     // when the network is gone or the server is failing, whatever query the
     // address carries. The offline page is for when nothing is kept yet.
-    const kept = () => cachedCopy(e.request).then(hit => hit || caches.match('/app/'));
+    const page = () => cachedCopy(e.request, own).then(hit => hit || own('/app/'));
     e.respondWith(
-      networkFirst(e, () => kept().then(hit => hit || caches.match('/app/offline.html')))
-        .then(resp => (resp && resp.status >= 500 ? kept().then(hit => hit || resp) : resp))
+      networkFirst(e, page, () => page().then(hit => hit || own('/app/offline.html')))
+        .then(resp => (resp && resp.status >= 500 ? page().then(hit => hit || resp) : resp))
     );
   } else if (isCodeAsset) {
-    e.respondWith(networkFirst(e, () => cachedCopy(e.request)));
+    // The site answers every ?v= with the newest release's file: a window
+    // still running an older one would be handed a file that is not its own.
+    const mine = DEPLOYED && url.searchParams.has('v') ? kept(e.request) : Promise.resolve();
+    e.respondWith(mine.then(hit => hit || networkFirst(e, kept, () => cachedCopy(e.request, kept))));
   } else {
     // Stale-while-revalidate for HTML, images, fonts
     e.respondWith(
-      caches.match(e.request).then(cached => {
+      kept(e.request).then(cached => {
         const fetched = fetch(e.request).then(resp => {
-          if (resp && resp.status === 200) {
-            const clone = resp.clone();
-            caches.open(CACHE_NAME).then(cache => cache.put(e.request, clone));
-          }
+          keep(e.request, resp);
           return resp;
         }).catch(() => cached);
 
         return cached || fetched;
-      })
-    );
-  }
-});
-
-// Background sync — notify clients when back online
-self.addEventListener('sync', e => {
-  if (e.tag === 'nice-sync-queue') {
-    e.waitUntil(
-      self.clients.matchAll().then(clients => {
-        clients.forEach(client => client.postMessage({ type: 'SYNC_READY' }));
-      })
-    );
-  }
-});
-
-// Periodic background sync (12h interval)
-self.addEventListener('periodicsync', e => {
-  if (e.tag === 'nice-sync') {
-    e.waitUntil(
-      self.clients.matchAll().then(clients => {
-        clients.forEach(client => client.postMessage({ type: 'PERIODIC_SYNC' }));
       })
     );
   }

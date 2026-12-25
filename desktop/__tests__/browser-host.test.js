@@ -644,6 +644,24 @@ describe('createBrowser', () => {
     expect(b.console()).toEqual([]);
   });
 
+  it('hands a right-click in the page to the app for its menu, but not one of a pick', async () => {
+    const onMenu = vi.fn();
+    b = createBrowser({ win: f.win, WebContentsView: f.WebContentsView, session: f.session, notify: f.notify, zoom: () => 1, onMenu });
+    await b.open('example.com');
+    b.place({ x: 0, y: 0, width: 100, height: 100 });
+    const c = f.views[0].webContents;
+    const params = { selectionText: 'some words' };
+    c.emit('context-menu', {}, params);
+    expect(onMenu).toHaveBeenCalledWith(c, params);
+    c.answer = (code) => (code.includes('pagePick') ? new Promise(() => {}) : true);
+    const picking = b.pick();
+    await Promise.resolve();
+    c.emit('context-menu', {}, params);
+    expect(onMenu).toHaveBeenCalledTimes(1);
+    await b.cancelPick();
+    await picking;
+  });
+
   it('closes its page when destroyed', async () => {
     await b.open('example.com');
     const v = f.views[0];
@@ -868,7 +886,7 @@ describe('pagePick', () => {
       const on = (el, type) => any.mock.calls[any.mock.calls.findIndex((c, i) => c[0] === type && any.mock.contexts[i] === el)][1];
       const button = (name) => root.querySelector('button[aria-label="' + name + '"]');
       const bar = button('Close').parentNode, canvas = root.querySelector('canvas');
-      const got = { settled, button, bar: on(bar, 'click'), down: on(canvas, 'pointerdown'), up: on(canvas, 'pointerup') };
+      const got = { settled, button, root, bar: on(bar, 'click'), down: on(canvas, 'pointerdown'), up: on(canvas, 'pointerup') };
       shadow.mockRestore(); any.mockRestore();
       got.press = (name, detail) => got.bar(real({ detail, composedPath: () => [button(name), bar] }));
       // A line drawn, so there is something to add to the chat.
@@ -900,6 +918,21 @@ describe('pagePick', () => {
       await vi.advanceTimersByTimeAsync(200);
       expect(p.settled.value).toEqual({ marks: true, pressed: true });
       expect(add.mock.calls.filter(c => c[2] === true).map(c => c[0]).sort()).toEqual(TAIL);
+    });
+
+    it('gives the keyboard back to Color and Line width when a choice is made with a key', () => {
+      const p = inside();
+      const pick = (name, detail) => {
+        p.press(name, detail);
+        const choice = [...p.root.querySelectorAll('[role="menuitemradio"]')].at(-1);
+        choice.focus();
+        p.bar(real({ detail, composedPath: () => [choice, p.button(name).parentNode] }));
+        return p.root.activeElement?.getAttribute('aria-label') ?? null;
+      };
+      expect(pick('Color', 0)).toBe('Color');
+      expect(pick('Line width', 0)).toBe('Line width');
+      p.button('Draw').focus();
+      expect(pick('Color', 1)).not.toBe('Color'); // the mouse needs no place kept
     });
 
     it('counts the half second from the press, not from the click that follows it', async () => {
@@ -1956,6 +1989,54 @@ describe('a download', () => {
     expect(downloads(undefined).cancel).toHaveBeenCalled();
     expect(b.state().error).toBeNull();
     expect(f.notify).not.toHaveBeenCalled();
+  });
+});
+
+describe('a link that is no web page', () => {
+  const NOTE = 'This browser opens web pages only. Open the link in your own browser to use it.';
+  let f, b, c;
+  beforeEach(async () => {
+    B._resetSession();
+    f = fakes();
+    b = createBrowser({ win: f.win, WebContentsView: f.WebContentsView, session: f.session, notify: f.notify, zoom: () => 1 });
+    await b.open('example.com');
+    b.place({ x: 0, y: 0, width: 100, height: 100 });
+    c = f.views[0].webContents;
+  });
+  const press = (e) => { c.inputs.push(e); if (e.type === 'mouseDown') c.emit('input-event', {}, { type: 'mouseDown' }); };
+
+  it('is refused in words the user and the agent get, until the next press', async () => {
+    // Electron tells of a link by the first; one it lets through there, by the second.
+    for (const [event, url] of [['will-frame-navigate', 'mailto:a@example.com'], ['will-frame-navigate', 'tel:+15550100'], ['will-frame-navigate', 'other-app://open'], ['will-navigate', 'data:text/plain,x']]) {
+      f.notify.mockClear();
+      const e = { preventDefault: vi.fn(), url, isMainFrame: true };
+      c.sendInputEvent = (x) => { press(x); if (x.type === 'mouseUp') c.emit(event, e, url); };
+      expect(await b.click('1'), url).toMatchObject({ url: 'https://example.com/', error: NOTE });
+      expect(e.preventDefault).toHaveBeenCalled();
+      expect(f.notify).toHaveBeenLastCalledWith(expect.objectContaining({ url: 'https://example.com/', error: NOTE }));
+      c.emit('input-event', {}, { type: 'mouseDown' });
+      expect(b.state().error).toBeNull();
+    }
+  });
+
+  it('is refused so in a window of its own too, but an empty window is no link', () => {
+    expect(c.openHandler({ url: 'about:blank' })).toEqual({ action: 'deny' });
+    expect(c.openHandler({ url: '' })).toEqual({ action: 'deny' });
+    expect(b.state().error).toBeNull();
+    expect(c.openHandler({ url: 'mailto:a@example.com' })).toEqual({ action: 'deny' });
+    expect(b.state().error).toBe(NOTE);
+  });
+
+  it('is named when an address that was opened leads to one', async () => {
+    c.loadURL = function (u) { setTimeout(() => c.emit('will-redirect', { preventDefault() {}, url: 'other-app://open' }), 20); return Promise.reject(new Error('ERR_ABORTED (-3) loading \'' + u + '\'')); };
+    expect(await b.open('example.com/go')).toMatchObject({ url: 'https://example.com/', error: NOTE });
+  });
+
+  it('inside a frame of the page is refused without a word', () => {
+    const e = { preventDefault: vi.fn(), url: 'other-app://open', isMainFrame: false };
+    c.emit('will-frame-navigate', e);
+    expect(e.preventDefault).toHaveBeenCalled();
+    expect(b.state().error).toBeNull();
   });
 });
 

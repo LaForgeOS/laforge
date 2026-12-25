@@ -10,12 +10,15 @@ La Forge is an open-source workspace for working with AI models: **NICE**, a cha
 
 - `app/`: the web app, served at laforgeos.com/app. Plain JavaScript modules loaded in order by `app/index.html`, no build step.
 - `desktop/`: the Electron desktop app, which adds Code (a coding agent for a folder on your computer), the shared browser, and models on your own API keys and servers.
+- `mobile/`: the iPhone, iPad and Android apps, the web app in a Capacitor shell.
 - `site/`: the laforgeos.com front page.
 - `e2e/` and `app/js/__tests__/`: the Playwright and Vitest suites.
 
-The app talks to La Forge's hosted backend (sign-in, the model proxy, connections and billing). Those functions are not in this repository yet; they move here later, after a review of their history.
+The app talks to La Forge's hosted backend (sign-in, the model proxy, connections and billing), which stays private.
 
 ## Running it
+
+You need Node 24. For the browser tests, run `npx playwright install` once. For computer control in the desktop app on a Mac, install Xcode's command line tools first (`xcode-select --install`).
 
 ```bash
 npm ci
@@ -26,6 +29,8 @@ npm run test:e2e -- --project=iphone   # one of them: chromium, webkit, iphone, 
 npm run test:e2e:dist   # the same, against the built site in dist/
 npm run build:site   # what laforgeos.com serves, in dist/
 ```
+
+The web app signs in to La Forge's live service: chatting there needs an account, and paid models use its credit. With no account, use the desktop app, with your own API key or a model server on your computer.
 
 The desktop app:
 
@@ -41,15 +46,16 @@ To sign and notarize the Mac build, set `MAC_SIGN_IDENTITY` (a Developer ID Appl
 
 The built app keeps its data where `npm start` does (`~/Library/Application Support/nice-spaceship-desktop` on a Mac, `%APPDATA%\nice-spaceship-desktop` on Windows), so sign-in and saved API keys carry over, and only one of the two runs at a time. A build without a Developer ID asks for Keychain access the first time it reads a saved key; each new such build asks again.
 
-The iPhone and iPad app (Capacitor, with Xcode):
+The phone apps need Node 24. The iPhone and iPad app is built with Xcode, the Android app with Android Studio, Java 21 and the Android SDK 37:
 
 ```bash
 cd mobile
 npm ci
 npm run ios          # copies the web app into the iOS project and opens it in Xcode
+npm run android      # the same for the Android project, in Android Studio
 ```
 
-It bundles the same `app/`, `public/` and `assets/` as the desktop app and serves them from `capacitor://localhost`. Google and GitHub sign-in open Apple's sign-in sheet and come back to `com.laforgeos.app://auth`, which must be in Supabase Auth's redirect URLs. Code stays in the desktop app: in the phone app, Code is Remote (`app/js/lib/remote.js`, `app/js/views/remote.js`). The desktop app's Remote page shows a QR code holding a `com.laforgeos.app://pair` link with a fresh 256-bit key; the phone keeps the key, and the two exchange AES-GCM-sealed messages over a Supabase Realtime broadcast channel named after a hash of the key. The desktop acts only for a phone signed in to the same account, and only through Code's own approvals.
+They bundle the same `app/`, `public/` and `assets/` as the desktop app and serve them from `capacitor://localhost` on iPhone and `https://localhost` on Android. Google and GitHub sign-in open Apple's sign-in sheet, or a browser tab on Android, and come back to `com.laforgeos.app://auth`, which must be in Supabase Auth's redirect URLs. Code stays in the desktop app: in the phone app, Code is Remote (`app/js/lib/remote.js`, `app/js/views/remote.js`). The desktop app's Remote page shows a QR code holding a `com.laforgeos.app://pair` link with a fresh 256-bit key; the phone keeps the key, and the two exchange AES-GCM-sealed messages over a Supabase Realtime broadcast channel named after a hash of the key. The desktop acts only for a phone signed in to the same account, and only through Code's own approvals.
 
 ## History
 

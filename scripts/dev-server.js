@@ -24,13 +24,15 @@ const MIME = {
   '.webmanifest': 'application/manifest+json',
 };
 
-const RELOAD_SCRIPT = `<script>(function(){var ws=new WebSocket('ws://'+location.hostname+':${PORT + 1}');ws.onmessage=function(e){if(e.data==='reload')location.reload();};})()</script>`;
+const RELOAD_SCRIPT = `<script>(function(){var ws=new WebSocket('ws://'+location.host);ws.onmessage=function(e){if(e.data==='reload')location.reload();};})()</script>`;
 
 // HTTP server
 const server = http.createServer((req, res) => {
   let urlPath;
   try { urlPath = decodeURIComponent(req.url.split('?')[0]); }
   catch { res.writeHead(400); res.end('Bad request'); return; }
+  // The app is at /app/, and so is whoever leaves that out.
+  if (urlPath === '/' || urlPath === '/app') { res.writeHead(302, { Location: '/app/' }); res.end(); return; }
   if (urlPath.endsWith('/')) urlPath += 'index.html';
 
   // Never serve a file outside the project (../ or an encoded %2e%2e%2f).
@@ -68,15 +70,19 @@ const server = http.createServer((req, res) => {
   });
 });
 
+server.on('error', (e) => {
+  console.error(e.code === 'EADDRINUSE' ? `[dev-server] Port ${PORT} is taken. Stop what uses it, or set PORT to another.` : e);
+  process.exit(1);
+});
 server.listen(PORT, HOST, () => {
-  console.log(`[dev-server] http://${HOST}:${PORT}`);
+  console.log(`[dev-server] http://${HOST}:${PORT}/app/`);
   console.log(`[dev-server] Watching: ${WATCH_DIRS.join(', ')}`);
 });
 
-// WebSocket server for reload notifications
+// WebSocket server for reload notifications, on the same port
 let wss;
 try {
-  wss = new WebSocketServer({ port: PORT + 1, host: HOST });
+  wss = new WebSocketServer({ server });
 } catch {
   // ws module not installed — use polling fallback message
   console.log('[dev-server] WebSocket (ws) module not found. Install with: npm i -D ws');

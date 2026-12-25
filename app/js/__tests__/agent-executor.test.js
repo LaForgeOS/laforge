@@ -613,7 +613,7 @@ describe('AgentExecutor', () => {
       ]);
     });
 
-    it('dedupes tools by bare name so Gemini does not reject duplicate function declarations', async () => {
+    it('offers both of two tools of one name, the second with its app\'s name in front', async () => {
       // Two MCPs both expose a tool literally named "search" — Replicate
       // and Atlassian on prod. The IDs are unique (mcp:replicate:search vs
       // mcp:atlassian:search) but the LLM-facing name collides. Gemini
@@ -621,8 +621,9 @@ describe('AgentExecutor', () => {
       // whole call fails with no useful response.
       const REP_ID = 'mcp:replicate:search';
       const ATL_ID = 'mcp:atlassian:search';
-      ToolRegistry.deregister(REP_ID);
-      ToolRegistry.deregister(ATL_ID);
+      const OWN_ID = 'mcp:4f1c2a9e-0000-4000-8000-000000000000:search';
+      const LOCAL_ID = 'local-search';
+      [REP_ID, ATL_ID, OWN_ID, LOCAL_ID].forEach(id => ToolRegistry.deregister(id));
       ToolRegistry.register({
         id: REP_ID, name: 'search',
         description: 'Replicate search',
@@ -633,29 +634,44 @@ describe('AgentExecutor', () => {
         id: ATL_ID, name: 'search',
         description: 'Atlassian search',
         schema: { type: 'object', properties: { q: { type: 'string' } } },
+        sideEffect: true,
         execute: async () => ({ source: 'atlassian' }),
       });
+      // A server a person added is known by a row's id, so by its own name.
+      ToolRegistry.register({ id: OWN_ID, name: 'search', source: 'My notes (home)', execute: async () => ({ source: 'own' }) });
+      // La Forge's own tool of that name is left out, as it always was.
+      ToolRegistry.register({ id: LOCAL_ID, name: 'search', execute: async () => ({ source: 'local' }) });
 
       _scriptedResponses.push({
-        content: 'Final Answer: nothing to do.',
+        content: [
+          { type: 'tool_use', id: 't1', name: 'atlassian_search', input: { q: 'a' } },
+          { type: 'tool_use', id: 't2', name: 'My_notes_home_search', input: { q: 'b' } },
+          { type: 'tool_use', id: 't3', name: 'search', input: { q: 'c' } },
+        ],
+        stop_reason: 'tool_use',
+        usage: { input_tokens: 10, output_tokens: 5 },
+      }, {
+        content: 'Final Answer: done.',
         stop_reason: 'end_turn',
         usage: { input_tokens: 10, output_tokens: 5 },
       });
 
+      const steps = [], asked = [];
+      const ids = [REP_ID, ATL_ID, OWN_ID, LOCAL_ID];
       const controller = AgentExecutor.converse(
-        { id: 'agent-dup-1', name: 'Dup tester', config: { role: 'Assistant', tools: [REP_ID, ATL_ID] } },
-        { tools: [REP_ID, ATL_ID], spaceshipId: 'ship-1' },
+        { id: 'agent-dup-1', name: 'Dup tester', config: { role: 'Assistant', tools: ids } },
+        { tools: ids, spaceshipId: 'ship-1', approvalMode: 'review', onApprovalNeeded: async (ask) => { asked.push(ask); return true; }, onStep: (s) => steps.push(s) },
       );
       await controller.send('go');
 
-      const req = _capturedRequests[0];
-      const searchTools = req.tools.filter(t => t.name === 'search');
-      expect(searchTools.length).toBe(1); // exactly one survives dedup
-      // First-registration wins, mirroring ToolRegistry.resolve('search').
-      expect(searchTools[0].description).toBe('Replicate search');
+      expect(_capturedRequests[0].tools.map(t => t.name)).toEqual(['search', 'atlassian_search', 'My_notes_home_search']);
+      // Each call reaches the tool it names, and says which that was.
+      expect(steps.filter(s => s.action).map(s => [s.action, s.toolId, JSON.parse(s.observation).source])).toEqual([
+        ['search', ATL_ID, 'atlassian'], ['search', OWN_ID, 'own'], ['search', REP_ID, 'replicate'],
+      ]);
+      expect(asked.map(a => [a.tool, a.toolId])).toEqual([['search', ATL_ID]]);
 
-      ToolRegistry.deregister(REP_ID);
-      ToolRegistry.deregister(ATL_ID);
+      ids.forEach(id => ToolRegistry.deregister(id));
     });
 
     const toolTurn = (id, n = 1) => ({
@@ -817,6 +833,20 @@ describe('AgentExecutor', () => {
         expect(steps[0].images).toEqual([img]);
       });
 
+      it('sends the words that come with a connector\'s picture as they are', async () => {
+        const img = 'data:image/png;base64,QUJD';
+        ToolRegistry.register({ id: 'pic-test', name: 'pic_test', description: 's', schema: { type: 'object', properties: {} }, execute: async () => ({ text: 'Home page\n(a picture)', __images: [img] }) });
+        const chat = vi.fn()
+          .mockResolvedValueOnce({ content: [{ type: 'tool_use', id: 's1', name: 'pic_test', input: {} }], stop_reason: 'tool_use' })
+          .mockResolvedValueOnce({ content: [{ type: 'text', text: 'seen' }], stop_reason: 'end_turn' });
+        window.NiceDesktop = { llm: { chat } };
+        const controller = AgentExecutor.converse(ownAgent, { tools: ['pic-test'], keepToolTurns: true });
+        await controller.send('look');
+        const turn = chat.mock.calls[1][0].messages.at(-1);
+        expect(turn.content[0].content).toBe('Home page\n(a picture)');
+        expect(turn.content[1].image_url.url).toBe(img);
+      });
+
       it('skips the rest of a group\'s calls in a reply once one fails, with the words Claude\'s toolset expects', async () => {
         const ran = [];
         const reg = (id, fail) => ToolRegistry.register({ id, name: id.replace(/-/g, '_'), description: 'c', batchGroup: 'computer', schema: { type: 'object', properties: {} },
@@ -890,6 +920,44 @@ describe('AgentExecutor', () => {
         expect(sent).not.toContain('SECRETDATA');
         expect(sent).toContain('cannot carry images');
         expect(JSON.stringify(steps)).not.toContain('SECRETDATA');
+      });
+
+      // The words of Ollama, OpenAI and Groq for a model without tools, and
+      // of llama.cpp and vLLM when they were started without them.
+      it.each([
+        ['Ollama answered 400: registry.ollama.ai/library/gemma3:4b does not support tools', 400],
+        ['OpenAI answered 400: tools is not supported in this model.', 400],
+        ["OpenAI answered 400: Unsupported parameter: 'tools' is not supported with this model.", 400],
+        ['Groq answered 400: `tool calling` is not supported with this model', 400],
+        ['llama.cpp answered 500: tools param requires --jinja flag', 500],
+        ['vLLM answered 400: "auto" tool choice requires --enable-auto-tool-choice and --tool-call-parser to be set', 400],
+      ])('goes on without its tools when the server takes none: %s', async (message, status) => {
+        const chat = vi.fn(async (body) => {
+          if (body.tools) throw { code: 'EPROVIDER', message, status };
+          return { content: [{ type: 'text', text: 'Final Answer: Paris.' }], stop_reason: 'end_turn' };
+        });
+        window.NiceDesktop = { llm: { chat } };
+        const turn = await AgentExecutor.converse(ownAgent, { tools: ['outlook_search_messages'] }).send('Capital of France?');
+        expect(turn.text).toBe('Paris.');
+        expect(chat.mock.calls.map(c => !!c[0].tools)).toEqual([true, false]);
+      });
+
+      it('says to pick another model where the tools are the point', async () => {
+        const chat = vi.fn(async () => { throw { code: 'EPROVIDER', message: 'Ollama answered 400: registry.ollama.ai/library/gemma3:4b does not support tools', status: 400 }; });
+        window.NiceDesktop = { llm: { chat } };
+        const agent = { ...ownAgent, config: { ...ownAgent.config, llm_engine: 'byo:custom-ollama:gemma3:4b' } };
+        const turn = await AgentExecutor.converse(agent, { tools: ['outlook_search_messages'], needsTools: 'Code' }).send('hi');
+        expect(turn.error).toBe(true);
+        expect(turn.text).toBe('Error: gemma3:4b can\'t use tools, which Code needs. Pick another model.');
+        expect(chat).toHaveBeenCalledTimes(1);
+      });
+
+      it('does not send a request again without its tools for any other failure', async () => {
+        const chat = vi.fn(async () => { throw { code: 'EPROVIDER', message: 'Ollama answered 400: invalid tool schema', status: 400 }; });
+        window.NiceDesktop = { llm: { chat } };
+        const turn = await AgentExecutor.converse(ownAgent, { tools: ['outlook_search_messages'] }).send('hi');
+        expect(turn.text).toContain('invalid tool schema');
+        expect(chat).toHaveBeenCalledTimes(1);
       });
 
       it('says own-key models need the desktop app on the website', async () => {
@@ -1839,6 +1907,26 @@ describe('AgentExecutor — _callLLM fallback', () => {
     } finally { ToolRegistry.deregister(TOOL); }
   });
 
+  // Gemini reads PDFs and Gemma doesn't: it would answer as if none was there.
+  it('skips a model that can\'t read a file in the chat', async () => {
+    globalThis.LLMConfig.forBlueprint = () => ({
+      model: 'gemini-2-5-pro', temperature: 0.3, max_tokens: 2048,
+      fallbackChain: [{ id: 'gpt-5-mini', tier: 'standard', noTools: false }, { id: 'gemma-4-31b', tier: 'free', noTools: false }, { id: 'gemini-2-5-flash', tier: 'free', noTools: false }],
+    });
+    const asked = async (files) => {
+      _invokeCalls = [];
+      globalThis.SB = { functions: { invoke: async (_n, opts) => {
+        _invokeCalls.push(opts.body.model);
+        return { data: null, error: { context: { status: 404 }, message: 'gone' } };
+      } } };
+      await AgentExecutor.converse({ id: 'a-reads', name: 'X', config: { role: 'Assistant' } }, { spaceshipId: 'ship-fb-reads' }).send('hello', files);
+      return _invokeCalls;
+    };
+    expect(await asked([{ kind: 'pdf', name: 'a.pdf', dataUrl: 'data:application/pdf;base64,AAAA' }])).toEqual(['gemini-2-5-pro', 'gemini-2-5-flash']);
+    expect(await asked([{ kind: 'audio', name: 'a.mp3', dataUrl: 'data:audio/mpeg;base64,AAAA' }])).toEqual(['gemini-2-5-pro', 'gemini-2-5-flash']);
+    expect(await asked([{ kind: 'image', name: 'a.png', dataUrl: 'data:image/png;base64,AAAA' }])).toEqual(['gemini-2-5-pro', 'gpt-5-mini', 'gemma-4-31b', 'gemini-2-5-flash']);
+  });
+
   it('still falls back to DeepSeek before any tool call', async () => {
     globalThis.LLMConfig.forBlueprint = () => ({
       model: 'gpt-oss-120b', temperature: 0.3, max_tokens: 2048,
@@ -1871,6 +1959,29 @@ describe('AgentExecutor — _callLLM fallback', () => {
     const result = await controller.send('hello');
     expect(_invokeCalls).toEqual(['claude-4-7-opus']); // no retry — billing handled separately
     expect(result.error).toBe(true);
+  });
+
+  // The chat said Stopped, and the message still went to four models, three
+  // times each: the one that answered was charged.
+  it('asks no model again, and no other, once Stop is pressed', async () => {
+    const run = async (stopAt) => {
+      let stop = false;
+      _invokeCalls = [];
+      globalThis.SB = { functions: { invoke: async (_n, opts) => {
+        _invokeCalls.push(opts.body.model);
+        if (_invokeCalls.length === stopAt) stop = true;
+        return { data: null, error: { context: { status: 503 }, message: 'busy' } };
+      } } };
+      const result = await AgentExecutor.converse(
+        { id: 'a-stop', name: 'X', config: { role: 'Assistant', llm_engine: 'claude-4-7-opus' } },
+        { spaceshipId: 'ship-fb-stop', shouldStop: () => stop },
+      ).send('hello');
+      expect(result.stopped).toBe(true);
+      return _invokeCalls;
+    };
+    expect(await run(1)).toEqual(['claude-4-7-opus']);
+    // Pressed as the last try of one model failed: the next is not asked.
+    expect(await run(3)).toEqual(['claude-4-7-opus', 'claude-4-7-opus', 'claude-4-7-opus']);
   });
 
   it('caps at 3 fallback attempts even when the chain is longer', async () => {
@@ -2128,6 +2239,31 @@ describe('AgentExecutor — provider tool cap', () => {
       await AgentExecutor.converse({ id: 'a-names', name: 'X', config: { role: 'Assistant' } }, {}).send('hi');
     } finally { globalThis.Notify = had; }
     expect(said).toEqual([{ title: 'Switching model', message: 'Gemma 4 31B is unavailable. Trying Gemini 3.5 Flash-Lite.', type: 'info' }]);
+  });
+
+  // It blamed the last maker tried, which nobody had picked, and said to
+  // switch models: what the app had just done, three times.
+  it('names the model picked when every one tried is busy', async () => {
+    const label = (id) => ({ 'gpt-5-mini': 'GPT-6 Luna', 'gemma-4-31b': 'Gemma 4 31B', 'gemini-2-5-flash': 'Gemini 3.5 Flash-Lite' }[id] || id);
+    const busy = [{ error: 'Gemini is temporarily unavailable. Try again or switch models.' }, 503];
+    const said = async (chain, last, before = busy) => {
+      globalThis.LLMConfig = { forBlueprint: () => ({ model: 'gpt-5-mini', temperature: 0.3, max_tokens: 2048, fallbackChain: chain.map(id => ({ id, noTools: false })) }), label };
+      globalThis.SB = { functions: { invoke: async (_n, { body }) => {
+        const [answer, status] = last && body.model === chain[chain.length - 1] ? last : before;
+        return { data: null, error: { message: 'non-2xx', context: new Response(JSON.stringify(answer), { status }) } };
+      } } };
+      return (await AgentExecutor.converse({ id: 'a-all', name: 'X', config: { role: 'Assistant' } }, {}).send('hi')).text;
+    };
+    expect(await said(['gemma-4-31b', 'gemini-2-5-flash'])).toBe("Error: GPT-6 Luna and the others tried can't answer right now. Try again in a minute.");
+    expect(await said(['gemma-4-31b'])).toBe("Error: GPT-6 Luna and Gemma 4 31B can't answer right now. Try again in a minute.");
+    // With no other model to try, the server's own words stand; so does a reason of another kind.
+    expect(await said([])).toBe('Error: Gemini is temporarily unavailable. Try again or switch models.');
+    expect(await said(['gemma-4-31b'], [{ error: 'Sign in again.' }, 401])).toBe('Error: Sign in again.');
+    // A file or a length none of them takes: a minute changes nothing. One that was only busy may take it.
+    const refused = [{ error: "Gemini can't take this request. Try another model.", reason: 'try_another_model' }, 503];
+    expect(await said(['gemma-4-31b', 'gemini-2-5-flash'], refused, refused)).toBe("Error: GPT-6 Luna and the others tried can't take this message. Try a shorter one, or one without files.");
+    expect(await said(['gemma-4-31b'], refused)).toBe("Error: GPT-6 Luna and Gemma 4 31B can't answer right now. Try again in a minute.");
+    expect(await said(['gemma-4-31b'], [refused[0], 429], refused)).toBe("Error: GPT-6 Luna and Gemma 4 31B can't answer right now. Try again in a minute.");
   });
 
   it('still drops tools entirely when a fallback entry sets noTools', async () => {
