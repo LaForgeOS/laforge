@@ -1573,7 +1573,9 @@ describe('NiceChatView web search', () => {
     await flush();
     el.querySelector('[data-act="side"]').click();
     expect(el.querySelector('.nc-side')).not.toBeNull();
-    expect(el.querySelector('.nc-reader-empty')).not.toBeNull();
+    // It names the tool as the + menu does (it spoke of a globe).
+    expect(el.querySelector('.nc-reader-empty').textContent).toContain('Turn on Web search in the + menu');
+    expect(el.querySelector('#nc-menu #nc-browse .nc-mitem-name').textContent).toBe('Web search');
     el.querySelector('[data-act="side-close"]').click();
     expect(el.querySelector('.nc-side')).toBeNull();
   });

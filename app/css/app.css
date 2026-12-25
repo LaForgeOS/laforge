@@ -11270,6 +11270,9 @@ body.preview-active .nice-ai {
   margin:0;
 }
 
+/* No word is left alone on a last line. */
+.docs-content :is(p, li, dd) { text-wrap:pretty; }
+
 /* Tables. One wider than the page slides in its own box. */
 .docs-table { overflow-x:auto; margin:0 0 24px; }
 .docs-content table {

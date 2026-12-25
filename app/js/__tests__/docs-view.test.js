@@ -140,3 +140,48 @@ describe('DocsView, from article to article', () => {
     expect(heading()).toBe('Keyboard shortcuts');
   });
 });
+
+// It spoke of a globe under the box, of hovering a line, of a server's
+// sign-in and of missions, none of which is there; and it had no word on
+// sync, memory, export or two-step sign-in.
+describe('DocsView, what it says', () => {
+  let el;
+  beforeEach(() => { el = document.createElement('div'); document.body.replaceChildren(el); window.location.hash = '#/docs'; DocsView.render(el); });
+  const find = (words) => {
+    const box = el.querySelector('#docs-search');
+    box.value = words;
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    return [...el.querySelectorAll('.docs-search-hit')].map(b => b.dataset.section);
+  };
+
+  it('has an answer for what a new person looks up', () => {
+    for (const words of ['sync', 'memory', 'temporary', 'archive', 'attach', 'export', 'two-step', 'recovery', 'delete account', 'Calendly', 'Ctrl+K']) {
+      expect(find(words), words).not.toEqual([]);
+    }
+  });
+
+  it('speaks of nothing the app does not have', () => {
+    for (const words of ['globe', 'hover the line', 'configure authentication', 'missions', 'palette']) {
+      expect(find(words), words).toEqual([]);
+    }
+  });
+
+  it('lists every shortcut of the list in the app', () => {
+    loadModule('lib/keyboard.js');
+    Keyboard.init();
+    Keyboard.showHelp();
+    const inApp = [...document.querySelectorAll('#shortcut-help .kb-row span')].map(x => x.textContent);
+    Keyboard.hideHelp();
+    el.querySelector('[data-section="keyboard"]').click();
+    const said = [...el.querySelectorAll('#docs-content td:last-child')].map(td => td.textContent);
+    expect(said.sort()).toEqual([...inApp].sort());
+  });
+
+  it('has a page and a drawn icon for each entry of its list', () => {
+    const icons = require('fs').readFileSync(require('path').resolve(__dirname, '..', '..', 'index.html'), 'utf-8');
+    for (const s of DocsContent.SECTIONS) {
+      expect(DocsContent.BODIES[s.id], s.id).toContain('<h1>');
+      expect(icons, s.id).toContain(`id="icon-${s.icon}"`);
+    }
+  });
+});

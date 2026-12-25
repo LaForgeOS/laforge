@@ -3316,7 +3316,7 @@ const NiceChatView = (() => {
   }
 
   function _readerHTML(url) {
-    if (!url) return `<p class="nc-reader-empty">Pages a reply reads show here, and the sources under a reply open here. Turn on web search (the globe in the prompt) and ask about something on the web.</p>`;
+    if (!url) return `<p class="nc-reader-empty">Pages a reply reads show here, and the sources under a reply open here. Turn on Web search in the + menu and ask about something on the web.</p>`;
     const page = (typeof ChatBrowse !== 'undefined' ? ChatBrowse.page(url) : null) || _keptPage(url);
     // The address bar above shows where the page is from.
     const href = /^https?:\/\//i.test(url) ? url : '';
