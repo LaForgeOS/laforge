@@ -92,6 +92,19 @@ describe('ChatStore', () => {
     expect(title).toHaveLength(ChatStore.TITLE_MAX);
   });
 
+  it('ends a title it had to shorten at a word, with "…"', () => {
+    const titled = (text) => { const c = ChatStore.createChat(); ChatStore.addMessage(c.id, { role: 'user', text }); return c.id; };
+    const of = (id) => ChatStore.chat(id).title;
+    expect(of(titled('Give me a three row table of the planets with their diameters and moons'))).toBe('Give me a three row table of the planets with their…');
+    // One that fits is left whole, and one long word is cut where it must be.
+    const full = titled('Give me a three row table of the planets, their sizes, moons');
+    expect(of(full)).toBe('Give me a three row table of the planets, their sizes, moons');
+    expect(of(full)).toHaveLength(ChatStore.TITLE_MAX);
+    expect(of(titled('z'.repeat(80)))).toBe('z'.repeat(59) + '…');
+    // A copy still says it is one.
+    expect(ChatStore.forkChat(full).title).toBe('Give me a three row table of the planets, their… (fork)');
+  });
+
   it('renames only to a real name', () => {
     const p = ChatStore.createProject('');
     expect(p.name).toBe('New project');
