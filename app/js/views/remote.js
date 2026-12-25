@@ -1,8 +1,8 @@
 /* ═══════════════════════════════════════════════════════════════════
    La Forge — Remote View
-   On the computer (desktop app): pair a phone or iPad with a QR code, and
+   On the computer (desktop app): pair a phone or tablet with a QR code, and
    see or remove the paired ones. Everywhere else, and as Code in the
-   iPhone and iPad app: work Code on a paired computer, following its
+   phone and tablet app: work Code on a paired computer, following its
    thread, sending messages, answering its questions and stopping it.
    The pairing and the encrypted channel are lib/remote.js.
 ═══════════════════════════════════════════════════════════════════ */
