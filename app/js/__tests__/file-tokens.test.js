@@ -98,7 +98,7 @@ describe('What a file takes of a model\'s window', () => {
     expect(asked([part('application/pdf', pdf(100))]) - asked([part('application/pdf', pdf(1))])).toBe(more);
     // What it takes of a window: a file's count needs no margin for that.
     const msgs = [{ role: 'user', content: [part('application/pdf', pdf(100))] }];
-    expect(TokenConfig.estimateSendTokens(msgs, { model: 'claude-4-7-opus', fit: true }) - TokenConfig.estimateSendTokens([])).toBe(240000);
+    expect(TokenConfig.estimateSendTokens(msgs, { model: 'claude-4-7-opus', fit: true }) - TokenConfig.estimateSendTokens([], { model: 'claude-4-7-opus' })).toBe(240000);
     const returned = (pages) => [{ type: 'tool_result', tool_use_id: 't1', content: [part('application/pdf', pdf(pages))] }];
     expect(asked(returned(100)) - asked(returned(1))).toBe(more);
   });

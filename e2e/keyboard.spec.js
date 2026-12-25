@@ -444,7 +444,7 @@ test('on a phone the theme cards are stacked, one to a row, the width of the pag
 });
 
 /** How many pixels in and around a control change by 3 to 1 or more, the least that shows, when the keyboard comes to it. */
-async function ring(page, selector) {
+async function ring(page, selector, wait) {
   const el = page.locator(selector).first();
   await el.waitFor({ state: 'attached' });
   const clip = await el.evaluate((e) => {
@@ -456,10 +456,10 @@ async function ring(page, selector) {
   const shot = async () => (await page.screenshot({ clip, scale: 'css' })).toString('base64');
   await page.keyboard.press('Shift');
   await el.focus();
-  await page.waitForTimeout(100);
+  await page.waitForTimeout(wait);
   const on = await shot();
   await page.evaluate(() => document.activeElement.blur());
-  await page.waitForTimeout(100);
+  await page.waitForTimeout(wait);
   const off = await shot();
   return page.evaluate(async (shots) => {
     const [a, b] = await Promise.all(shots.map(async (png) => {
@@ -475,6 +475,12 @@ async function ring(page, selector) {
     for (let i = 0; i < a.length; i += 4) { const x = light(a, i), y = light(b, i); if (Math.max(x, y) / Math.min(x, y) >= 3) n++; }
     return n;
   }, [off, on]);
+}
+
+/** Whether a control shows that the keyboard is on it. Safari on a busy machine draws the ring later, so it looks again, each time for longer. */
+async function showsRing(page, selector) {
+  for (let wait = 100; wait <= 1600; wait *= 2) if (await ring(page, selector, wait) >= 40) return true;
+  return false;
 }
 
 test('every kind of control shows that the keyboard is on it', async ({ page }) => {
@@ -506,7 +512,7 @@ test('every kind of control shows that the keyboard is on it', async ({ page }) 
   ]) {
     await page.evaluate((h) => { location.hash = h; }, hash);
     await setTheme(page, theme);
-    for (const c of controls) if (await ring(page, c) < 40) hidden.push(`${theme} ${c}`);
+    for (const c of controls) if (!await showsRing(page, c)) hidden.push(`${theme} ${c}`);
   }
   expect(hidden).toEqual([]);
   // LCARS writes a row's name in black: it is read only on the row's own color.
@@ -538,7 +544,7 @@ test('a Windows contrast theme shows it on what is on, too', async ({ page }) =>
   ]) {
     await page.evaluate((h) => { location.hash = h; }, hash);
     await setTheme(page, theme);
-    for (const c of controls) if (await ring(page, c) < 40) hidden.push(`${theme} ${c}`);
+    for (const c of controls) if (!await showsRing(page, c)) hidden.push(`${theme} ${c}`);
   }
   expect(hidden).toEqual([]);
 });

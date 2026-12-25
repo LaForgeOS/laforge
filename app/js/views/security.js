@@ -21,10 +21,12 @@ const SecurityView = (() => {
   const _esc = (s) => Utils.esc(s);
   const _desktop = () => typeof OwnKeys !== 'undefined' && OwnKeys.available();
 
-  function _methods(user) {
+  function _ways(user) {
     const meta = user.app_metadata || {};
-    const ids = Array.isArray(meta.providers) ? meta.providers : (meta.provider ? [meta.provider] : []);
-    const names = ids.map(id => SIGN_IN_METHODS[id] || id);
+    return Array.isArray(meta.providers) ? meta.providers : (meta.provider ? [meta.provider] : []);
+  }
+  function _methods(user) {
+    const names = _ways(user).map(id => SIGN_IN_METHODS[id] || id);
     return names.length ? names.join(', ') : 'Email';
   }
 
@@ -45,6 +47,7 @@ const SecurityView = (() => {
     if (!user) return _row('Not signed in', 'Sign in to use La Forge\'s models and connect your apps.', '<a class="btn btn-sm btn-primary" href="#/profile">Sign in</a>');
     const last = user.last_sign_in_at ? Utils.formatDateTime(user.last_sign_in_at) : '';
     return _row(_esc(user.email || 'Your account'), 'Signed in with ' + _esc(_methods(user)) + (last ? '. Last sign-in ' + _esc(last) + '.' : '.'))
+      + (/Email/.test(_methods(user)) ? _row('Password', 'Changing it signs out your other devices.', '<button class="btn btn-sm" id="sec-password">Change</button>') : '')
       + _row('Sign out of all devices', 'End every session on your account, on every device and browser, including this one. Use it if you lose a device or forget to sign out somewhere.', '<button class="btn btn-sm btn-danger" id="sec-signout-everywhere">Sign out</button>');
   }
 
@@ -173,6 +176,8 @@ const SecurityView = (() => {
 
   function _paintSignIn() {
     const box = _fill('signin', _signInBody(State.get(State.KEYS.user)));
+    // Changing it draws these rows again: the keyboard goes back to the new button.
+    box?.querySelector('#sec-password')?.addEventListener('click', () => AuthModal.openPasswordChange(State.get(State.KEYS.user).email, () => document.getElementById('sec-password')?.focus()));
     box?.querySelector('#sec-signout-everywhere')?.addEventListener('click', async (e) => {
       const btn = e.currentTarget;
       if (!await Confirm.ask({ title: 'Sign out of all devices?', message: 'Every session on your account ends, including this one.', confirm: 'Sign out everywhere', danger: true })) return;

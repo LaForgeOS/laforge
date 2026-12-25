@@ -152,6 +152,11 @@ const ProfileView = (() => {
 
         <div class="profile-section">
           <h3 class="profile-section-title">Account</h3>
+          <form class="profile-row profile-name-form" id="profile-name-form">
+            <label class="profile-row-label" for="profile-name-input">Name</label>
+            <input type="text" class="memory-input" id="profile-name-input" maxlength="300" autocomplete="name" value="${Utils.escAttr(name)}" />
+            <button type="submit" class="btn btn-sm" disabled>Save</button>
+          </form>
           <div class="profile-row">
             <span class="profile-row-label">Credit</span>
             <span class="profile-row-val" id="profile-credit">${_credit()}</span>
@@ -198,6 +203,9 @@ const ProfileView = (() => {
     `;
 
     document.getElementById('profile-sign-out')?.addEventListener('click', _signOut);
+    const nameForm = document.getElementById('profile-name-form');
+    nameForm.addEventListener('input', () => { nameForm.lastElementChild.disabled = !_newName(nameForm, name); });
+    nameForm.addEventListener('submit', (e) => { e.preventDefault(); if (_newName(nameForm, name)) _saveName(nameForm); });
 
     // Load referral count
     _loadReferralData(user);
@@ -219,6 +227,26 @@ const ProfileView = (() => {
         if (btn) { btn.textContent = 'Copied'; setTimeout(() => { btn.innerHTML = '<svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-share"/></svg> Copy referral link'; }, 2000); }
       } catch { _say('The link could not be copied', link); }
     });
+  }
+
+  // What the box says, when that is a name and not the one they have.
+  function _newName(form, now) {
+    const name = form.querySelector('input').value.trim();
+    return name && name !== now ? name : '';
+  }
+  // Saved, the page is drawn again with it (nice.js, on the account's change).
+  async function _saveName(form) {
+    const btn = form.lastElementChild;
+    btn.disabled = true;
+    try {
+      const { error } = await SB.client.auth.updateUser({ data: { display_name: form.querySelector('input').value.trim() } });
+      if (error) throw error;
+      _say('Name saved');
+      if (document.activeElement === document.body) document.getElementById('profile-name-input')?.focus();
+    } catch (err) {
+      btn.disabled = false;
+      _say('Your name could not be saved', Utils.plainError(err));
+    }
   }
 
   async function _loadReferralData(user) {

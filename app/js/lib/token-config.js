@@ -109,9 +109,19 @@ const TokenConfig = (() => {
     return (MODELS[modelId] || LEGACY_MODELS[modelId])?.pricing || null;
   }
 
+  /* What nice-ai said a model costs now, where that is more than MODELS
+     has: the page was open, or the app not updated, when it went up. Shown
+     and sent (shown_rates) from then on. */
+  const _raised = {};
+  function raiseRate(modelId, rates) {
+    const input = Number(rates && rates.input), output = Number(rates && rates.output);
+    if (rateFor(modelId) && input > 0 && output > 0) _raised[modelId] = { input, output };
+  }
+
   /** La Forge's rates in $ per 1M tokens (the provider's × MARKUP), or null for a free model. */
   function rateFor(modelId) {
     if (isFreeModel(modelId)) return null;
+    if (_raised[modelId]) return { ..._raised[modelId] };
     const p = pricingFor(modelId);
     return p ? { input: p.input * MARKUP, output: p.output * MARKUP } : null;
   }
@@ -135,12 +145,13 @@ const TokenConfig = (() => {
   }
 
   /* ── Estimates ────────────────────────────────────────────── */
-  /* The input a conversation holds, at 4 characters a token, and a file at
+  /* The input a conversation holds, at 4 characters a token (3 on Claude,
+     whose tokens hold less: Anthropic gives 2.5 over all text), and a file at
      what it holds on that model (FileTokens), or where nothing can be read
      of it, an image at IMAGE_TOKENS and any other at FILE_TOKENS
      (estimateInputTokens, for the context meter: its system messages left
      out). */
-  const CHARS_PER_TOKEN = 4;
+  const charsPerToken = (model) => (/^claude/.test(model || '') ? 3 : 4);
   const IMAGE_TOKENS = 1600;
   const FILE_TOKENS = 3000;
   /* A text's length as the count takes it: a character of Chinese, Japanese
@@ -191,7 +202,7 @@ const TokenConfig = (() => {
       const parts = Array.isArray(m.content) ? m.content : [m.content];
       for (const p of parts) { const t = _partTokens(p, model); chars += t.chars; extra += t.extra; }
     }
-    return Math.ceil(chars / CHARS_PER_TOKEN) + extra;
+    return Math.ceil(chars / charsPerToken(model)) + extra;
   }
 
   /** The input a send holds, erring high: every message, system ones too,
@@ -205,7 +216,7 @@ const TokenConfig = (() => {
       for (const p of parts) { const t = _partTokens(p, model); chars += t.chars; extra += t.extra; }
     }
     if (Array.isArray(tools) && tools.length) chars += _charsOf(JSON.stringify(tools));
-    return Math.ceil((Math.ceil(chars / CHARS_PER_TOKEN) + (fit ? 0 : extra)) * INPUT_MARGIN) + (fit ? extra : 0);
+    return Math.ceil((Math.ceil(chars / charsPerToken(model)) + (fit ? 0 : extra)) * INPUT_MARGIN) + (fit ? extra : 0);
   }
 
   /** About what a message costs on a model, in micros, erring a little
@@ -342,10 +353,10 @@ const TokenConfig = (() => {
 
   return {
     POOLS, MODELS, MARKUP,
-    getModel, poolFor, isFreeModel, pricingFor, rateFor, costMicros, ratePair, rateLabel,
+    getModel, poolFor, isFreeModel, pricingFor, rateFor, raiseRate, costMicros, ratePair, rateLabel,
     EFFORT_LEVELS, effortLevels, effortDefault,
     availableMicros, defaultEnabledModels,
-    estimateInputTokens, estimateMicros, shortMessageMicros, formatDollars, formatTokens, summarizeUsage, tokensFor, IN_SHARE,
+    charsPerToken, estimateInputTokens, estimateMicros, shortMessageMicros, formatDollars, formatTokens, summarizeUsage, tokensFor, IN_SHARE,
     REPLY_ALLOWANCE_TOKENS, INPUT_MARGIN, SERVER_SYSTEM_CHARS, SHORT_MESSAGE, ESTIMATE_LINE_MICROS, estimateSendTokens,
     DOLLARS_MIN, DOLLARS_MAX, BUY_STOPS, PACKS, validDollars, bonusCents,
   };

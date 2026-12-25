@@ -1303,6 +1303,7 @@ const AgentExecutor = (() => {
         if (body && body.code && typeof Subscription !== 'undefined' && Subscription.handleBillingError) {
           Subscription.handleBillingError(body);
         }
+        if (body && body.code === 'price_changed' && body.rates && typeof TokenConfig !== 'undefined' && TokenConfig.raiseRate) TokenConfig.raiseRate(prevModel, body.rates);
         // Signed out from another device: asked who this is, the server says
         // so, and the sign-in window opens (nice.js). The reply says it too.
         if (body && body.error === 'Unauthorized' && error.context.status === 401 && typeof SB !== 'undefined' && SB.auth && SB.auth.checkUser) {
@@ -1439,6 +1440,9 @@ const AgentExecutor = (() => {
     // A streamed reply on the user's key is never sent twice: each attempt
     // is billed to their key, and one that broke part way is an error.
     if (_isOwnKeyModel(body.model) && streamOpts) return _invokeOwnKey(body, streamOpts);
+    // What the app shows the model costs: nice-ai says so first when it is more now.
+    const rates = typeof TokenConfig !== 'undefined' && TokenConfig.rateFor && !_isOwnKeyModel(body.model) && TokenConfig.rateFor(body.model);
+    if (rates) body = { ...body, shown_rates: rates };
     const invoke = _isOwnKeyModel(body.model) ? (b) => _invokeOwnKey(b, null, shouldStop)
       : streamOpts ? (b) => _invokeStream(b, streamOpts)
       : (b) => SB.functions.invoke('nice-ai', { body: b });
@@ -1510,7 +1514,7 @@ const AgentExecutor = (() => {
     }
     return null;
   }
-  async function _invokeStream(body, { onDelta, shouldStop, onMeta } = {}) {
+  async function _invokeStream(body, { onDelta, shouldStop, onMeta } = {}, again = false) {
     let res;
     try {
       const client = SB.client || {};
@@ -1529,7 +1533,11 @@ const AgentExecutor = (() => {
     } catch (err) {
       return { data: null, error: { message: (err && err.message) || 'Network error' } };
     }
-    if (!res.ok) return { data: null, error: { name: 'FunctionsHttpError', message: 'Edge Function returned a non-2xx status code', context: res } };
+    if (!res.ok) {
+      const error = { name: 'FunctionsHttpError', message: 'Edge Function returned a non-2xx status code', context: res };
+      if (!again && typeof TwoStep !== 'undefined' && await TwoStep.asked(error)) return _invokeStream(body, { onDelta, shouldStop, onMeta }, true);
+      return { data: null, error };
+    }
     if (!res.body || !String(res.headers.get('Content-Type') || '').includes('text/event-stream')) {
       // Answered whole after all: read it as invoke would.
       try { return { data: await res.json(), error: null }; } catch { return { data: null, error: { message: 'Empty response' } }; }

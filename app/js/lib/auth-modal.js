@@ -397,15 +397,26 @@ const AuthModal = (() => {
     });
   }
 
-  function openPasswordReset(email) {
+  /** The link of "Forgot password?" signed them in: only the new one. */
+  const openPasswordReset = (email) => _passwordForm(email, null);
+  /** From Security, signed in: the one they have first, so nobody at a
+      computer left open can take the account. `done` runs once it is changed. */
+  const openPasswordChange = (email, done = () => {}) => _passwordForm(email, done);
+
+  function _passwordForm(email, done) {
     // Tear down any existing sign-in overlay first.
     close();
     _show(`
         <div class="auth-core" aria-hidden="true"></div>
-        <h2 id="am-heading">Set a new password</h2>
-        <p class="auth-sub" id="am-why">Enter a new password for your account.</p>
+        <h2 id="am-heading">${done ? 'Change your password' : 'Set a new password'}</h2>
+        <p class="auth-sub" id="am-why">${done ? 'This signs out your other devices.' : 'Enter a new password for your account.'}</p>
         <form class="auth-form" id="am-form-reset">
           <input type="email" id="am-rs-email" autocomplete="username" readonly hidden />
+          ${done ? `<div class="auth-field">
+            <label for="am-rs-now">Current password</label>
+            <input type="password" id="am-rs-now" required autocomplete="current-password" placeholder="Enter password" />
+          </div>
+          <div class="auth-row"><button type="button" class="auth-link" id="am-rs-forgot">Forgot password?</button></div>` : ''}
           <div class="auth-field">
             <label for="am-rs-pass">New password</label>
             <input type="password" id="am-rs-pass" required minlength="${MIN_PASSWORD}" autocomplete="new-password" placeholder="At least ${MIN_PASSWORD} characters" />
@@ -418,12 +429,22 @@ const AuthModal = (() => {
           <button type="submit" class="auth-submit" id="am-rs-btn">Update password</button>
         </form>`);
     // For a password manager: whose new password this is.
-    document.getElementById('am-rs-email').value = email || '';
-    document.getElementById('am-form-reset').addEventListener('submit', _handlePasswordUpdate);
-    _hold('#am-rs-pass');
+    const who = document.getElementById('am-rs-email');
+    who.value = email || '';
+    document.getElementById('am-form-reset').addEventListener('submit', (e) => _handlePasswordUpdate(e, email, done));
+    document.getElementById('am-rs-forgot')?.addEventListener('click', (e) => sendReset(who, document.getElementById('am-rs-error'), e.currentTarget));
+    _hold(done ? '#am-rs-now' : '#am-rs-pass');
   }
 
-  async function _handlePasswordUpdate(e) {
+  // Signs in with it on a client of its own, so this page's session stays as it is.
+  async function _checkPassword(email, password) {
+    const own = SB.pkceClient();
+    const { error } = await own.auth.signInWithPassword({ email, password });
+    if (error) throw error.code === 'invalid_credentials' ? new Error('That is not your current password.') : error;
+    own.auth.signOut({ scope: 'local' }).catch(() => {});
+  }
+
+  async function _handlePasswordUpdate(e, email, done) {
     e.preventDefault();
     const pass  = document.getElementById('am-rs-pass').value;
     const pass2 = document.getElementById('am-rs-pass2').value;
@@ -443,12 +464,14 @@ const AuthModal = (() => {
     try {
       const c = SB.client;
       if (!c) throw new Error('Service unavailable');
+      if (done) await _checkPassword(email, document.getElementById('am-rs-now').value);
       const { error } = await c.auth.updateUser({ password: pass });
       if (error) throw error;
       errEl.style.color = 'var(--accent)';
-      errEl.textContent = 'Password updated. You are now signed in.';
+      errEl.textContent = done ? 'Password updated.' : 'Password updated. You are now signed in.';
       setTimeout(() => {
         close();
+        if (done) { done(); return; }
         // Re-render the current view now that the recovery session is live.
         if (typeof Router !== 'undefined') {
           const h = location.hash || '#/';
@@ -466,5 +489,5 @@ const AuthModal = (() => {
 
   const _esc = Utils.esc;
 
-  return { open, close, openPasswordReset, sendReset, sayRefused, keep, SIGNED_UP, MIN_PASSWORD, FOOT };
+  return { open, close, openPasswordReset, openPasswordChange, sendReset, sayRefused, keep, SIGNED_UP, MIN_PASSWORD, FOOT };
 })();

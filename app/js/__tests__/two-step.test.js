@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
 
 installViewMocks();
@@ -303,6 +303,61 @@ describe('TwoStep.ask', () => {
 
   it('resolves false with no authenticator to ask for', async () => {
     await expect(TwoStep.ask({ user: { factors: [] } })).resolves.toBe(false);
+  });
+});
+
+// Turned on in one browser while another, or the desktop app, is in use: the
+// account that is in use there learns of it from a call that is refused.
+describe('TwoStep.asked', () => {
+  const refused = (code, status = 403) => ({ context: new Response(JSON.stringify({ error: 'Enter your two-step sign-in code first.', code }), { status }) });
+  const here = (aal, factors) => {
+    globalThis.SB.auth = {
+      checkUser: vi.fn(async () => ({ user: { id: 'u1', factors }, reachable: true })),
+      // What this device kept knows of no authenticator yet.
+      getSession: vi.fn(async () => ({ access_token: jwt({ aal }), user: { id: 'u1', factors: [] } })),
+    };
+  };
+  const auth = globalThis.SB.auth;
+  afterEach(() => { globalThis.SB.auth = auth; });
+
+  it('asks for the code over the page, and has the call made again once it is given', async () => {
+    const mfa = stubMfa();
+    here('aal1', [VERIFIED]);
+    const error = refused('mfa_required');
+    const p = TwoStep.asked(error);
+    await flush();
+    type('654321');
+    await submit();
+    await expect(p).resolves.toBe(true);
+    expect(mfa.challengeAndVerify).toHaveBeenCalledWith({ factorId: 'f1', code: '654321' });
+    // Its words are still there for whoever shows them.
+    await expect(error.context.json()).resolves.toMatchObject({ code: 'mfa_required' });
+  });
+
+  it('signs out whoever chooses that instead', async () => {
+    stubMfa();
+    here('aal1', [VERIFIED]);
+    const out = vi.fn();
+    TwoStep.onSignOut(out);
+    const p = TwoStep.asked(refused('mfa_required'));
+    await flush();
+    document.querySelector('[data-signout]').click();
+    await expect(p).resolves.toBe(false);
+    expect(out).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks nothing when the code was given in another tab meanwhile', async () => {
+    here('aal2', [VERIFIED]);
+    await expect(TwoStep.asked(refused('mfa_required'))).resolves.toBe(true);
+    expect(document.getElementById('two-step-ask')).toBeNull();
+  });
+
+  it('leaves every other refusal alone', async () => {
+    here('aal1', [VERIFIED]);
+    for (const e of [refused('insufficient_credit', 402), refused('banned'), { context: new Response('Forbidden', { status: 403 }) }, 'offline', null, new Error('x')]) {
+      await expect(TwoStep.asked(e)).resolves.toBe(false);
+    }
+    expect(SB.auth.checkUser).not.toHaveBeenCalled();
   });
 });
 
