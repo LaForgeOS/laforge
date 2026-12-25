@@ -10,6 +10,7 @@ import { resolve } from 'path';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
 
 installViewMocks();
+loadModule('views/wallet.js');
 loadModule('views/profile.js');
 
 describe('the Profile header row', () => {
@@ -36,6 +37,22 @@ describe('the Profile header row', () => {
     expect(el.querySelector('.auth-wrap')).toBeNull();
     changed(null);
     expect(head().hidden).toBe(true);
+  });
+});
+
+describe('the credit on the Profile page', () => {
+  it('is not $0.00 until it is known, and follows what it becomes', () => {
+    document.body.innerHTML = '<header id="app-page-head"></header><div id="app-view"></div>';
+    const el = document.getElementById('app-view'), told = {};
+    const state = { user: { id: 'a1b2c3d4-0000', email: 'a@example.com', user_metadata: {} } };
+    State.get = (k) => state[k];
+    State.onScoped = (k, fn) => { told[k] = fn; };
+    const left = () => el.querySelector('#profile-credit').textContent;
+    const now = (k, v) => { state[k] = v; told[k](v); return left(); };
+    ProfileView.render(el);
+    expect(left()).toBe('…');
+    expect(now('balance_read', false)).toBe('Could not load');
+    expect(now('token_balance', { balance_micros: 24_350_000, held_micros: 0 })).toBe('$24.35');
   });
 });
 
@@ -146,6 +163,21 @@ describe('choosing a photo', () => {
     expect(header(anna)).toBe(PHOTO);
   });
 
+  it('is kept small, as the account\'s token takes it along with every request', async () => {
+    const sizes = [];
+    HTMLCanvasElement.prototype.toDataURL.mockImplementation(function (type, q) {
+      const url = 'data:image/jpeg;base64,'.padEnd(Math.round(this.width * this.width * q * 0.6), 'x');
+      sizes.push([this.width, q, url.length]);
+      return url;
+    });
+    open(anna);
+    await choose();
+    const kept = updateUser.mock.calls.at(-1)[0].data.avatar_url;
+    expect(kept.length).toBeLessThanOrEqual(3000);
+    expect(photo()).toBe(kept);
+    expect(sizes[0].slice(0, 2)).toEqual([128, 0.85]); // the sharpest first
+  });
+
   it('says so when the picture cannot be read, as an iPhone\'s HEIC in Chrome', async () => {
     readable = false;
     open(anna);
@@ -170,4 +202,19 @@ describe('choosing a photo', () => {
     expect(updateUser).toHaveBeenCalledWith({ data: { avatar_url: PHOTO } });
     expect(said[0]).toEqual(['Photo updated', '']);
   });
+});
+
+it('signs out as the account menu does, which says nothing of being signed out', async () => {
+  document.body.innerHTML = '<header id="app-page-head"></header><div id="app-view"></div>';
+  State.get = (k) => (k === 'user' ? { id: 'a1b2c3d4-0000', email: 'a@example.com', user_metadata: {} } : undefined);
+  globalThis.NICE = { signOut: vi.fn(async () => {}) };
+  const before = globalThis.SB;
+  globalThis.SB = { ...before, auth: { ...(before || {}).auth, signOut: vi.fn(async () => {}) } };
+  try {
+    ProfileView.render(document.getElementById('app-view'));
+    document.getElementById('profile-sign-out').click();
+    await Promise.resolve();
+    expect(NICE.signOut).toHaveBeenCalledTimes(1);
+    expect(SB.auth.signOut).not.toHaveBeenCalled();
+  } finally { delete globalThis.NICE; globalThis.SB = before; }
 });

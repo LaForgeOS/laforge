@@ -21,7 +21,13 @@ const ProfileView = (() => {
         else _renderProfile(el, u);
       }
     });
+    // The balance is read after a page opened by its address is drawn.
+    ['token_balance', 'balance_read'].forEach(k => State.onScoped(k, () => {
+      const left = el.querySelector('#profile-credit');
+      if (left) left.textContent = _credit();
+    }));
   }
+  const _credit = () => (typeof WalletView !== 'undefined' ? WalletView.creditLeft() : '…');
 
   // The page's header row (its name, "Profile"), off while the sign-in card
   // is up: its tabs say what it is.
@@ -68,10 +74,6 @@ const ProfileView = (() => {
                 <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#4285F4" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#34A853" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#EA4335" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
                 <span class="sr-only">Continue with Google</span>
               </button>
-              <button type="button" class="auth-microsoft-btn" data-oauth="azure" title="Microsoft">
-                <svg width="18" height="18" viewBox="0 0 24 24"><rect fill="#F25022" x="2" y="2" width="9.5" height="9.5"/><rect fill="#7FBA00" x="12.5" y="2" width="9.5" height="9.5"/><rect fill="#00A4EF" x="2" y="12.5" width="9.5" height="9.5"/><rect fill="#FFB900" x="12.5" y="12.5" width="9.5" height="9.5"/></svg>
-                <span class="sr-only">Continue with Microsoft</span>
-              </button>
               <button type="button" class="auth-github-btn" data-oauth="github" title="GitHub">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
                 <span class="sr-only">Continue with GitHub</span>
@@ -83,7 +85,7 @@ const ProfileView = (() => {
           <form class="auth-form" id="form-signup" style="display:none">
             <div class="auth-field">
               <label for="su-name">Display name</label>
-              <input type="text" id="su-name" required placeholder="Your name" />
+              <input type="text" id="su-name" required maxlength="300" autocomplete="name" placeholder="Your name" />
             </div>
             <div class="auth-field">
               <label for="su-email">Email</label>
@@ -97,17 +99,13 @@ const ProfileView = (() => {
               <input type="checkbox" id="su-accept" required />
               <span>I agree to the <a href="https://laforgeos.com/terms" target="_blank" rel="noopener noreferrer">Terms of Service</a> and <a href="https://laforgeos.com/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.</span>
             </label>
-            <div class="auth-error" id="su-error"></div>
+            <div class="auth-error" id="su-error" role="status"></div>
             <button type="submit" class="auth-submit" id="su-btn">Create account</button>
             <div class="auth-divider"><span>or</span></div>
             <div class="auth-providers">
               <button type="button" class="auth-google-btn" data-oauth="google" data-oauth-signup="1" title="Google">
                 <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#4285F4" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#34A853" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#EA4335" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
                 <span class="sr-only">Continue with Google</span>
-              </button>
-              <button type="button" class="auth-microsoft-btn" data-oauth="azure" data-oauth-signup="1" title="Microsoft">
-                <svg width="18" height="18" viewBox="0 0 24 24"><rect fill="#F25022" x="2" y="2" width="9.5" height="9.5"/><rect fill="#7FBA00" x="12.5" y="2" width="9.5" height="9.5"/><rect fill="#00A4EF" x="2" y="12.5" width="9.5" height="9.5"/><rect fill="#FFB900" x="12.5" y="12.5" width="9.5" height="9.5"/></svg>
-                <span class="sr-only">Continue with Microsoft</span>
               </button>
               <button type="button" class="auth-github-btn" data-oauth="github" data-oauth-signup="1" title="GitHub">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
@@ -156,7 +154,7 @@ const ProfileView = (() => {
           <h3 class="profile-section-title">Account</h3>
           <div class="profile-row">
             <span class="profile-row-label">Credit</span>
-            <span class="profile-row-val">${typeof TokenConfig !== 'undefined' ? TokenConfig.formatDollars(TokenConfig.availableMicros(State.get('token_balance'))) : '$0.00'}</span>
+            <span class="profile-row-val" id="profile-credit">${_credit()}</span>
           </div>
           <div class="profile-row">
             <span class="profile-row-label">Member since</span>
@@ -271,14 +269,7 @@ const ProfileView = (() => {
 
     try {
       await SB.auth.signIn(email, pass);
-      // Ephemeral session flag: unchecked → nice.js signs out on next browser launch.
-      if (!remember) {
-        localStorage.setItem(Utils.KEYS.ephemeralSession, '1');
-        sessionStorage.setItem(Utils.KEYS.ephemeralSession, '1');
-      } else {
-        localStorage.removeItem(Utils.KEYS.ephemeralSession);
-        sessionStorage.removeItem(Utils.KEYS.ephemeralSession);
-      }
+      AuthModal.keep(remember);
       // Restore the user's pre-sign-in route in this priority:
       //   1. ?redirect=... query param (explicit deep-link contract)
       //   2. sessionStorage stash set as signing in began
@@ -291,7 +282,7 @@ const ProfileView = (() => {
       const target = hq.redirect ? '#' + hq.redirect : stashed;
       if (target) Router.navigate(target);
     } catch (err) {
-      errEl.textContent = err.message || 'Sign in failed';
+      AuthModal.sayRefused(err, email, errEl);
     } finally {
       btn.disabled = false;
       btn.textContent = 'Sign in';
@@ -315,9 +306,9 @@ const ProfileView = (() => {
     try {
       await SB.auth.signUp(email, pass, name);
       errEl.style.color = 'var(--accent)';
-      errEl.textContent = 'Check your email to confirm your account.';
+      errEl.textContent = AuthModal.SIGNED_UP;
     } catch (err) {
-      errEl.textContent = err.message || 'Sign up failed';
+      errEl.textContent = Utils.plainError(err, 'Could not make your account. Try again.');
     } finally {
       btn.disabled = false;
       btn.textContent = 'Create account';
@@ -344,6 +335,7 @@ const ProfileView = (() => {
       // can restore on the way back. Skipped if the user is already at
       // home/profile (handled inside the helper).
       if (typeof window._authStashReturn === 'function') window._authStashReturn();
+      AuthModal.keep(fromSignup || document.getElementById('si-remember')?.checked !== false);
       // In the iPhone and iPad app, sign-in opens Apple's sign-in sheet and
       // comes back to this page (NativeApp).
       if (typeof NativeApp !== 'undefined' && NativeApp.isApp()) {
@@ -362,15 +354,13 @@ const ProfileView = (() => {
       const { error } = await c.auth.signInWithOAuth({ provider, options: { redirectTo: location.origin + '/app/' } });
       if (error) throw error;
     } catch (err) {
-      if (errEl) { errEl.style.color = ''; errEl.textContent = err.message || 'Sign in failed'; }
+      if (errEl) { errEl.style.color = ''; errEl.textContent = Utils.plainError(err, "Sign-in didn't finish. Try again."); }
     }
   }
 
   async function _signOut() {
     try {
-      await SB.auth.signOut();
-      State.set('user', null);
-      Router.navigate('#/profile');
+      await NICE.signOut(); // the account menu's: it knows the sign-out was asked for
     } catch (err) {
       console.error('Sign out error:', err);
     }
@@ -410,20 +400,25 @@ const ProfileView = (() => {
     reader.onload = async (ev) => {
       const dataUrl = ev.target.result;
 
-      // Resize to 128x128 for performance
+      // Small: 128x128 at most
       const img = new Image();
       img.onerror = unread;
       img.onload = async () => {
         const canvas = document.createElement('canvas');
-        canvas.width = 128;
-        canvas.height = 128;
         const ctx = canvas.getContext('2d');
         // Center crop
         const size = Math.min(img.width, img.height);
         const sx = (img.width - size) / 2;
         const sy = (img.height - size) / 2;
-        ctx.drawImage(img, sx, sy, size, size, 0, 0, 128, 128);
-        const resized = canvas.toDataURL('image/jpeg', 0.85);
+        // The account's sign-in token carries it, and goes with every request:
+        // the sharpest one that stays under 3,000 characters.
+        let resized = '';
+        for (const [px, q] of [[128, 0.85], [128, 0.7], [128, 0.55], [96, 0.7], [96, 0.55], [96, 0.4]]) {
+          canvas.width = canvas.height = px;
+          ctx.drawImage(img, sx, sy, size, size, 0, 0, px, px);
+          resized = canvas.toDataURL('image/jpeg', q);
+          if (resized.length <= 3000) break;
+        }
 
         // Save locally, when there is room; the account has it all the same
         let kept = true, here = true;

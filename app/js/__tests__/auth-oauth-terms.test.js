@@ -24,7 +24,7 @@ globalThis.Utils = {
 };
 globalThis.State = { get: () => null, set: () => {}, on: () => {}, off: () => {}, onScoped: () => {}, _reset: () => {} };
 globalThis.SB = {
-  client: { auth: { signInWithOAuth, resetPasswordForEmail: vi.fn(), updateUser: vi.fn() } },
+  client: { auth: { signInWithOAuth, resetPasswordForEmail: vi.fn(), updateUser: vi.fn(), resend: vi.fn() } },
   isReady: () => true,
   auth: { signIn: vi.fn(), signUp: vi.fn(), signOut: vi.fn(), getUser: vi.fn() },
   db: () => ({ list: async () => [], create: async () => ({}), update: async () => ({}), get: async () => null }),
@@ -40,6 +40,10 @@ function loadScriptGlobal(rel) {
   eval(code);
 }
 
+// The real words for a failure.
+const stub = globalThis.Utils;
+loadScriptGlobal('lib/utils.js');
+globalThis.Utils = { ...globalThis.Utils, ...stub };
 loadScriptGlobal('views/profile.js');
 loadScriptGlobal('lib/auth-modal.js');
 
@@ -112,13 +116,11 @@ describe('AuthModal — signup terms gate', () => {
     expect(document.getElementById('am-su-error').textContent).toMatch(/Terms of Service/);
   });
 
-  it('signs in and up with Microsoft, as the sign-in page does', async () => {
-    document.getElementById('am-microsoft-btn-su').click();
-    await Promise.resolve();
-    expect(signInWithOAuth).not.toHaveBeenCalled();
-    document.getElementById('am-microsoft-btn').click();
-    await vi.waitFor(() => expect(signInWithOAuth).toHaveBeenCalled());
-    expect(signInWithOAuth.mock.calls[0][0]).toMatchObject({ provider: 'azure' });
+  // A button for one that is off at the server led to a page of raw words.
+  it('offers only the ways in that are switched on, in the window and on Profile', () => {
+    const el = document.createElement('div');
+    ProfileView.render(el);
+    for (const at of [document, el]) expect([...at.querySelectorAll('.auth-providers button')].map(b => b.title)).toEqual(['Google', 'GitHub', 'Google', 'GitHub']);
   });
 
   it('proceeds with Google signup once terms are checked', async () => {
@@ -150,7 +152,7 @@ describe('AuthModal — signup terms gate', () => {
 
   // Supabase appends '#access_token=…' to the return address. A '#' already in
   // it (the old '/app/#/') hid the tokens from the client and sign-in failed.
-  it.each(['am-google-btn', 'am-microsoft-btn', 'am-github-btn'])('%s returns to an address without a #', async (id) => {
+  it.each(['am-google-btn', 'am-github-btn'])('%s returns to an address without a #', async (id) => {
     document.getElementById(id).click();
     await vi.waitFor(() => expect(signInWithOAuth).toHaveBeenCalled());
     expect(signInWithOAuth.mock.calls.at(-1)[0].options.redirectTo).toBe(`${location.origin}/app/`);
@@ -400,5 +402,109 @@ describe('Google, Microsoft and GitHub sign-in in the desktop app', () => {
     await ProfileView._handleOAuth('azure');
     expect(signIn).toHaveBeenCalledWith(SB.client, 'azure');
     expect(signInWithOAuth).not.toHaveBeenCalled();
+  });
+});
+
+describe('"Keep me signed in"', () => {
+  const FLAG = 'nice-ephem';
+  const marked = () => [localStorage.getItem(FLAG), sessionStorage.getItem(FLAG), document.cookie.includes(FLAG + '=1')];
+  beforeEach(() => { AuthModal.keep(true); });
+  afterEach(() => { AuthModal.keep(true); });
+
+  it('off, marks a sign-in with Google, Microsoft or GitHub as an email one', async () => {
+    document.body.innerHTML = '<input type="checkbox" id="si-remember"><div id="si-error"></div>';
+    await ProfileView._handleOAuth('google', false);
+    expect(marked()).toEqual(['1', '1', true]);
+    // Left on, it takes the mark of an earlier sign-in away.
+    document.getElementById('si-remember').checked = true;
+    await ProfileView._handleOAuth('google', false);
+    expect(marked()).toEqual([null, null, false]);
+  });
+
+  it('off, does the same in the sign-in window', async () => {
+    AuthModal.close();
+    AuthModal.open();
+    document.getElementById('am-si-remember').checked = false;
+    document.getElementById('am-github-btn').click();
+    await new Promise(r => setTimeout(r));
+    expect(marked()).toEqual(['1', '1', true]);
+  });
+});
+
+describe('a sign-in that fails', () => {
+  const lost = "Couldn't reach La Forge. Check your connection and try again.";
+  const submit = async (id) => { document.getElementById(id).dispatchEvent(new Event('submit', { cancelable: true })); await new Promise(r => setTimeout(r)); };
+  beforeEach(() => { AuthModal.close(); AuthModal.open(); });
+
+  it('says so in plain words, and lets the server\'s own reach the page', async () => {
+    const said = () => document.getElementById('am-si-error').textContent;
+    SB.auth.signIn.mockRejectedValueOnce(new Error('Failed to fetch'));
+    await submit('am-form-signin');
+    expect(said()).toBe(lost);
+    SB.auth.signIn.mockRejectedValueOnce(new Error('HTTP 504'));
+    await submit('am-form-signin');
+    expect(said()).toBe('Could not sign you in. Try again.');
+    SB.auth.signIn.mockRejectedValueOnce(new Error('Invalid login credentials'));
+    await submit('am-form-signin');
+    expect(said()).toBe('Invalid login credentials');
+  });
+
+  it('offers the confirming link once more to an address not confirmed yet, in the window and on the page', async () => {
+    const refused = Object.assign(new Error('Email not confirmed'), { code: 'email_not_confirmed' });
+    SB.auth.signIn.mockRejectedValue(refused);
+    document.getElementById('am-si-email').value = 'new@example.com';
+    await submit('am-form-signin');
+    const said = document.getElementById('am-si-error');
+    expect(said.textContent).toBe('Confirm your email first. Send the link again');
+    SB.client.auth.resend.mockResolvedValueOnce({ error: null });
+    said.querySelector('button').click();
+    await new Promise(r => setTimeout(r));
+    expect(SB.client.auth.resend).toHaveBeenCalledWith({ type: 'signup', email: 'new@example.com' });
+    expect(said.textContent).toBe('The link is on its way. Check your email.');
+
+    document.body.innerHTML = '<form id="page"><input id="si-email" value="new@example.com"><input id="si-pass"><button id="si-btn"></button><div id="si-error"></div></form>';
+    await ProfileView._handleSignIn({ preventDefault() {} });
+    expect(document.querySelector('#si-error button').textContent).toBe('Send the link again');
+    SB.auth.signIn.mockReset();
+  });
+
+  it('does so for a sign-up and a reset link too', async () => {
+    document.getElementById('am-su-pass').value = 'long enough';
+    SB.auth.signUp.mockRejectedValueOnce(new Error('Failed to fetch'));
+    await submit('am-form-signup');
+    expect(document.getElementById('am-su-error').textContent).toBe(lost);
+    document.getElementById('am-si-email').value = 'a@example.com';
+    SB.client.auth.resetPasswordForEmail.mockResolvedValueOnce({ error: new Error('Failed to fetch') });
+    document.getElementById('am-forgot-btn').click();
+    await new Promise(r => setTimeout(r));
+    expect(document.getElementById('am-si-error').textContent).toBe(lost);
+  });
+});
+
+describe('the sign-up and new-password forms', () => {
+  beforeEach(() => { AuthModal.close(); AuthModal.open(); });
+
+  it('tell someone who has an account already what to do, as no email comes for them', async () => {
+    document.getElementById('am-su-pass').value = 'long enough';
+    SB.auth.signUp.mockResolvedValueOnce({});
+    document.getElementById('am-form-signup').dispatchEvent(new Event('submit', { cancelable: true }));
+    await new Promise(r => setTimeout(r));
+    expect(document.getElementById('am-su-error').textContent).toBe('Check your email to confirm your account. Already have one? Sign in instead.');
+  });
+
+  it('read their messages out, and say whose name and password they take', () => {
+    expect(document.getElementById('am-su-error').getAttribute('role')).toBe('status');
+    expect(document.getElementById('am-su-name').autocomplete).toBe('name');
+    expect(document.getElementById('am-su-name').maxLength).toBe(300); // all the account takes
+    AuthModal.openPasswordReset('a@example.com');
+    expect(document.getElementById('am-rs-error').getAttribute('role')).toBe('status');
+    const who = document.querySelector('#am-form-reset [autocomplete="username"]');
+    expect([who.value, who.hidden]).toEqual(['a@example.com', true]);
+
+    const page = document.createElement('div');
+    ProfileView.render(page);
+    expect(page.querySelector('#su-error').getAttribute('role')).toBe('status');
+    expect(page.querySelector('#su-name').autocomplete).toBe('name');
+    expect(page.querySelector('#su-name').maxLength).toBe(300);
   });
 });

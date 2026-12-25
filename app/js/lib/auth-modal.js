@@ -30,6 +30,9 @@ const AuthModal = (() => {
               <a class="auth-foot-link" href="https://laforgeos.com/terms" target="_blank" rel="noopener noreferrer">Terms</a>
             </nav>
           </div>`;
+  // Said to everyone who signs up: an address that has an account already gets
+  // no email, and the server doesn't say which it was.
+  const SIGNED_UP = 'Check your email to confirm your account. Already have one? Sign in instead.';
   const HEADINGS = { signin: 'Sign in to La Forge', signup: 'Create your La Forge account' };
 
   /* `message` says what needs an account. A screen reader hears it; on
@@ -70,10 +73,6 @@ const AuthModal = (() => {
               <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#4285F4" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#34A853" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#EA4335" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
               <span class="sr-only">Sign in with Google</span>
             </button>
-            <button type="button" class="auth-microsoft-btn" id="am-microsoft-btn" title="Microsoft">
-              <svg width="18" height="18" viewBox="0 0 24 24"><rect fill="#F25022" x="2" y="2" width="9.5" height="9.5"/><rect fill="#7FBA00" x="12.5" y="2" width="9.5" height="9.5"/><rect fill="#00A4EF" x="2" y="12.5" width="9.5" height="9.5"/><rect fill="#FFB900" x="12.5" y="12.5" width="9.5" height="9.5"/></svg>
-              <span class="sr-only">Sign in with Microsoft</span>
-            </button>
             <button type="button" class="auth-github-btn" id="am-github-btn" title="GitHub">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
               <span class="sr-only">Sign in with GitHub</span>
@@ -84,7 +83,7 @@ const AuthModal = (() => {
         <form class="auth-form" id="am-form-signup" style="display:none">
           <div class="auth-field">
             <label for="am-su-name">Display name</label>
-            <input type="text" id="am-su-name" required placeholder="Your name" />
+            <input type="text" id="am-su-name" required maxlength="300" autocomplete="name" placeholder="Your name" />
           </div>
           <div class="auth-field">
             <label for="am-su-email">Email</label>
@@ -98,17 +97,13 @@ const AuthModal = (() => {
             <input type="checkbox" id="am-su-accept" required />
             <span>I agree to the <a href="https://laforgeos.com/terms" target="_blank" rel="noopener noreferrer">Terms of Service</a> and <a href="https://laforgeos.com/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.</span>
           </label>
-          <div class="auth-error" id="am-su-error"></div>
+          <div class="auth-error" id="am-su-error" role="status"></div>
           <button type="submit" class="auth-submit" id="am-su-btn">Create account</button>
           <div class="auth-divider"><span>or</span></div>
           <div class="auth-providers">
             <button type="button" class="auth-google-btn" id="am-google-btn-su" title="Google">
               <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#4285F4" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#34A853" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#EA4335" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
               <span class="sr-only">Sign up with Google</span>
-            </button>
-            <button type="button" class="auth-microsoft-btn" id="am-microsoft-btn-su" title="Microsoft">
-              <svg width="18" height="18" viewBox="0 0 24 24"><rect fill="#F25022" x="2" y="2" width="9.5" height="9.5"/><rect fill="#7FBA00" x="12.5" y="2" width="9.5" height="9.5"/><rect fill="#00A4EF" x="2" y="12.5" width="9.5" height="9.5"/><rect fill="#FFB900" x="12.5" y="12.5" width="9.5" height="9.5"/></svg>
-              <span class="sr-only">Sign up with Microsoft</span>
             </button>
             <button type="button" class="auth-github-btn" id="am-github-btn-su" title="GitHub">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
@@ -221,10 +216,21 @@ const AuthModal = (() => {
     document.getElementById('am-form-signin').addEventListener('submit', _handleSignIn);
     document.getElementById('am-form-signup').addEventListener('submit', _handleSignUp);
     document.getElementById('am-forgot-btn').addEventListener('click', _handleForgotPassword);
-    for (const [id, provider, name] of [['google', 'google', 'Google'], ['microsoft', 'azure', 'Microsoft'], ['github', 'github', 'GitHub']]) {
-      document.getElementById(`am-${id}-btn`).addEventListener('click', () => _handleOAuth(provider, name, false));
-      document.getElementById(`am-${id}-btn-su`).addEventListener('click', () => _handleOAuth(provider, name, true));
+    for (const [id, name] of [['google', 'Google'], ['github', 'GitHub']]) {
+      document.getElementById(`am-${id}-btn`).addEventListener('click', () => _handleOAuth(id, name, false));
+      document.getElementById(`am-${id}-btn-su`).addEventListener('click', () => _handleOAuth(id, name, true));
     }
+  }
+
+  // "Keep me signed in". Off, the session ends with the browser (SB): this
+  // tab remembers it is still the same visit, and so does every other tab by
+  // a cookie with no end date, which the browser drops as it closes. A phone
+  // app has one page, and its cookies outlive it, so it goes by its own page.
+  function keep(on) {
+    const K = Utils.KEYS.ephemeralSession;
+    for (const store of [localStorage, sessionStorage]) on ? store.removeItem(K) : store.setItem(K, '1');
+    const app = typeof NativeApp !== 'undefined' && NativeApp.isApp();
+    document.cookie = `${K}=1; path=/; SameSite=Lax` + (on || app ? '; max-age=0' : '');
   }
 
   async function _handleSignIn(e) {
@@ -244,16 +250,7 @@ const AuthModal = (() => {
     try {
       if (typeof window._authStashReturn === 'function') window._authStashReturn();
       await SB.auth.signIn(email, pass);
-      // If "Remember me" is unchecked, mark session as ephemeral
-      // localStorage flag persists for next browser launch detection
-      // sessionStorage flag marks current tab as active session
-      if (!remember) {
-        localStorage.setItem(Utils.KEYS.ephemeralSession, '1');
-        sessionStorage.setItem(Utils.KEYS.ephemeralSession, '1');
-      } else {
-        localStorage.removeItem(Utils.KEYS.ephemeralSession);
-        sessionStorage.removeItem(Utils.KEYS.ephemeralSession);
-      }
+      keep(remember);
       close();
       // Re-render current view by re-navigating to the current hash
       if (typeof Router !== 'undefined') {
@@ -262,7 +259,7 @@ const AuthModal = (() => {
         setTimeout(() => { location.hash = h; }, 0);
       }
     } catch (err) {
-      errEl.textContent = err.message || 'Sign in failed';
+      sayRefused(err, email, errEl);
     } finally {
       btn.disabled = false;
       btn.textContent = 'Sign in';
@@ -286,9 +283,9 @@ const AuthModal = (() => {
     try {
       await SB.auth.signUp(email, pass, name);
       errEl.style.color = 'var(--accent)';
-      errEl.textContent = 'Check your email to confirm your account.';
+      errEl.textContent = SIGNED_UP;
     } catch (err) {
-      errEl.textContent = err.message || 'Sign up failed';
+      errEl.textContent = Utils.plainError(err, 'Could not make your account. Try again.');
     } finally {
       btn.disabled = false;
       btn.textContent = 'Create account';
@@ -313,6 +310,7 @@ const AuthModal = (() => {
       const c = SB.client;
       if (!c) throw new Error('Service unavailable');
       if (typeof window._authStashReturn === 'function') window._authStashReturn();
+      keep(fromSignup || document.getElementById('am-si-remember')?.checked !== false);
       // Sign-in asks Google only who you are. Gmail, Calendar and Drive are
       // connected from Integrations, through a separate Google app.
       // In the iPhone and iPad app, sign-in opens Apple's sign-in sheet and
@@ -335,7 +333,7 @@ const AuthModal = (() => {
       if (error) throw error;
       close();
     } catch (err) {
-      if (errEl) { errEl.style.color = ''; errEl.textContent = err.message || name + ' sign-in failed'; }
+      if (errEl) { errEl.style.color = ''; errEl.textContent = Utils.plainError(err, name + " sign-in didn't finish. Try again."); }
     }
   }
 
@@ -369,14 +367,37 @@ const AuthModal = (() => {
       // The same words whether or not the address has an account.
       say('If that email has an account, a reset link is on its way.', true);
     } catch (err) {
-      say(err.message || 'Failed to send reset email');
+      say(Utils.plainError(err, 'Could not send the link. Try again.'));
     } finally {
       btn.disabled = false;
       btn.textContent = 'Forgot password?';
     }
   }
 
-  function openPasswordReset() {
+  // Why a sign-in was refused, here and on the sign-in page. An address not
+  // confirmed yet can have its link sent again: the first one may be lost.
+  function sayRefused(err, email, msg) {
+    if (!err || err.code !== 'email_not_confirmed') { msg.textContent = Utils.plainError(err, 'Could not sign you in. Try again.'); return; }
+    msg.textContent = 'Confirm your email first. ';
+    const again = document.createElement('button');
+    again.type = 'button';
+    again.className = 'auth-link';
+    again.textContent = 'Send the link again';
+    msg.append(again);
+    again.addEventListener('click', async () => {
+      again.disabled = true;
+      try {
+        const { error } = await SB.client.auth.resend({ type: 'signup', email });
+        if (error) throw error;
+        msg.style.color = 'var(--accent)';
+        msg.textContent = 'The link is on its way. Check your email.';
+      } catch (e) {
+        msg.textContent = Utils.plainError(e, 'Could not send the link. Try again.');
+      }
+    });
+  }
+
+  function openPasswordReset(email) {
     // Tear down any existing sign-in overlay first.
     close();
     _show(`
@@ -384,6 +405,7 @@ const AuthModal = (() => {
         <h2 id="am-heading">Set a new password</h2>
         <p class="auth-sub" id="am-why">Enter a new password for your account.</p>
         <form class="auth-form" id="am-form-reset">
+          <input type="email" id="am-rs-email" autocomplete="username" readonly hidden />
           <div class="auth-field">
             <label for="am-rs-pass">New password</label>
             <input type="password" id="am-rs-pass" required minlength="${MIN_PASSWORD}" autocomplete="new-password" placeholder="At least ${MIN_PASSWORD} characters" />
@@ -392,9 +414,11 @@ const AuthModal = (() => {
             <label for="am-rs-pass2">Confirm password</label>
             <input type="password" id="am-rs-pass2" required minlength="${MIN_PASSWORD}" autocomplete="new-password" placeholder="Re-enter password" />
           </div>
-          <div class="auth-error" id="am-rs-error"></div>
+          <div class="auth-error" id="am-rs-error" role="status"></div>
           <button type="submit" class="auth-submit" id="am-rs-btn">Update password</button>
         </form>`);
+    // For a password manager: whose new password this is.
+    document.getElementById('am-rs-email').value = email || '';
     document.getElementById('am-form-reset').addEventListener('submit', _handlePasswordUpdate);
     _hold('#am-rs-pass');
   }
@@ -433,7 +457,7 @@ const AuthModal = (() => {
         }
       }, 1200);
     } catch (err) {
-      errEl.textContent = err.message || 'Failed to update password';
+      errEl.textContent = Utils.plainError(err, 'Could not change your password. Try again.');
     } finally {
       btn.disabled = false;
       btn.textContent = 'Update password';
@@ -442,5 +466,5 @@ const AuthModal = (() => {
 
   const _esc = Utils.esc;
 
-  return { open, close, openPasswordReset, sendReset, MIN_PASSWORD, FOOT };
+  return { open, close, openPasswordReset, sendReset, sayRefused, keep, SIGNED_UP, MIN_PASSWORD, FOOT };
 })();

@@ -75,7 +75,12 @@ const SecurityView = (() => {
 
   function _connectionsBody(user) {
     const rows = State.get(State.KEYS.mcpConnections);
-    if (!Array.isArray(rows)) return user ? _row('Loading your connections…', '') : _row('Sign in to connect apps', 'Sign in to keep connections with your account.');
+    if (!Array.isArray(rows)) {
+      if (!user) return _row('Sign in to connect apps', 'Sign in to keep connections with your account.');
+      return typeof McpBridge !== 'undefined' && McpBridge.failed()
+        ? _row('Your connections did not load', '', '<button class="btn btn-sm" id="sec-apps-again">Try again</button>')
+        : _row('Loading your connections…', '');
+    }
     if (!rows.length) {
       return user
         ? _row('No apps connected', 'When you connect an app, La Forge\'s server keeps its sign-in for your account. You can disconnect it at any time.')
@@ -111,9 +116,11 @@ const SecurityView = (() => {
       ? 'A message to one of La Forge\'s models goes through its servers to the provider; one on your own key or server goes straight there.'
       : 'To answer, a message goes through La Forge\'s servers to the model\'s provider.';
     const synced = typeof ChatSync !== 'undefined' && ChatSync.enabled();
-    const where = _desktop() ? 'app' : 'browser';
+    const where = Utils.here();
+    // Said here too when the newest are not in the account yet.
+    const behind = synced && ChatSync.behind ? ChatSync.behind() : '';
     return (synced
-      ? _row('Chats sync with your account', 'Your projects, chats, memory notes and their files are saved in this ' + where + ' and in your account, for your other devices. You can turn this off in Settings. ' + route)
+      ? _row('Chats sync with your account', (behind || 'Your projects, chats, memory notes and their files are saved in this ' + where + ' and in your account, for your other devices.') + ' You can turn this off in Settings. ' + route)
       : user
         ? _row('Chats stay in this ' + where, 'Your projects and chats are saved in this ' + where + ' only, under this account. They are not saved online, so your other devices don\'t have them. Turn on sync in Settings to have them there too. ' + route)
         : _row('Chats stay in this ' + where, 'Chats you make signed out are saved in this ' + where + ' only. When you sign in, they move to that account. ' + route))
@@ -135,8 +142,8 @@ const SecurityView = (() => {
          <div class="settings-actions"><a class="btn btn-sm" href="${OwnKeys.KEYS_ROUTE}">Manage API keys</a></div>`
       : _row('Only in the desktop app', 'The desktop app can use your own API keys. It stores them encrypted on your computer and sends each one only to its provider.');
     const code = desktop ? _section('sec-code', 'Code',
-      _row('What it asks about', 'Code reads and searches the folder you open, and reads the pages in its browser, on its own. It asks before it edits or writes a file, runs a command, or opens, clicks, types or presses keys on a web page, unless the permission mode you picked covers it. Bypass permissions covers everything.')
-      + _row('Nothing carries over', 'The permission mode and every "Always allow" go back to Ask when you open another folder.')) : '';
+      _row('What it asks about', 'Code reads and searches the folder you open, and reads the pages in its browser, on its own. It asks before it edits or writes a file, runs a command, or opens, clicks, types or presses keys on a web page, unless the permission mode you picked covers it. Full access covers everything.')
+      + _row('Nothing carries over', 'The permission mode and every "Always allow" go back to Ask first when you open another folder.')) : '';
     _el.innerHTML = `
       <div class="settings-wrap">
         ${_section('sec-signin', 'Sign-in', '<div data-body="signin"></div>')}
@@ -148,10 +155,20 @@ const SecurityView = (() => {
       </div>`;
   }
 
+  // The rows are drawn again as answers arrive: a button the keyboard is on keeps it.
   function _fill(name, html) {
     const box = _el && _el.querySelector(`[data-body="${name}"]`);
-    if (box) box.innerHTML = html;
+    if (!box) return box;
+    const on = box.contains(document.activeElement) && document.activeElement.id;
+    box.innerHTML = html;
+    if (on) document.getElementById(on)?.focus();
     return box;
+  }
+
+  // A button that was off meanwhile lost the keyboard: give it back, or to the one in its place.
+  function _backOn(btn) {
+    if (btn.isConnected) btn.disabled = false;
+    if (document.activeElement === document.body) document.getElementById(btn.id)?.focus();
   }
 
   function _paintSignIn() {
@@ -164,7 +181,7 @@ const SecurityView = (() => {
         await NICE.signOut({ scope: 'global' });
       } catch (err) {
         btn.disabled = false;
-        if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign out failed', message: err?.message || 'Could not sign out of all devices. Try again.', type: 'error' });
+        if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign out failed', message: Utils.plainError(err, 'Could not sign out of all devices. Try again.'), type: 'error' });
       }
     });
   }
@@ -175,12 +192,12 @@ const SecurityView = (() => {
       const btn = e.currentTarget;
       btn.disabled = true;
       try {
-        if (btn.dataset.action === 'on') await TwoStep.openSetup();
+        if (btn.dataset.action === 'on') await TwoStep.openSetup(btn);
         else if (await Confirm.ask({ title: 'Turn off two-step sign-in?', message: 'La Forge will stop asking for a code when you sign in.', confirm: 'Turn off', danger: true })) await TwoStep.turnOff(_twoStep.factor.id);
       } catch (err) {
-        if (typeof Notify !== 'undefined') Notify.send({ title: 'Two-step sign-in', message: err?.message || 'Something went wrong. Try again.', type: 'error' });
+        if (typeof Notify !== 'undefined') Notify.send({ title: 'Two-step sign-in', message: Utils.plainError(err), type: 'error' });
       }
-      if (btn.isConnected) btn.disabled = false;
+      _backOn(btn);
     });
     box?.querySelector('#sec-codes-btn')?.addEventListener('click', async (e) => {
       const btn = e.currentTarget;
@@ -190,9 +207,9 @@ const SecurityView = (() => {
         await TwoStep.showCodes(await TwoStep.newCodes());
         _loadCodes();
       } catch (err) {
-        if (typeof Notify !== 'undefined') Notify.send({ title: 'Recovery codes', message: err?.message || 'Could not make recovery codes. Try again.', type: 'error' });
+        if (typeof Notify !== 'undefined') Notify.send({ title: 'Recovery codes', message: Utils.plainError(err, 'Could not make recovery codes. Try again.'), type: 'error' });
       }
-      if (btn.isConnected) btn.disabled = false;
+      _backOn(btn);
     });
   }
 
@@ -213,7 +230,15 @@ const SecurityView = (() => {
       .catch(() => { if (_el === mine) { _twoStep = { state: 'error', factor: null }; _paintTwoStep(); } });
   }
 
-  function _paintConnections() { _fill('connections', _connectionsBody(State.get(State.KEYS.user))); }
+  let _again = false; // Try again had the focus: it has it back when that fails too
+  function _paintConnections() {
+    if (document.activeElement?.id === 'sec-apps-again') _again = true;
+    const btn = _fill('connections', _connectionsBody(State.get(State.KEYS.user)))?.querySelector('#sec-apps-again');
+    if (!btn) return;
+    btn.addEventListener('click', () => { McpBridge.tryAgain(); _paintConnections(); });
+    if (_again) btn.focus();
+    _again = false;
+  }
   function _paintKeys() { if (_desktop()) _fill('keys', _keysBody()); }
   function _paintData() {
     const box = _fill('data', _dataBody(State.get(State.KEYS.user)));
@@ -246,6 +271,9 @@ const SecurityView = (() => {
     State.on(State.KEYS.user, onUser);
     State.on(State.KEYS.mcpConnections, _paintConnections);
     _offs.push(() => State.off(State.KEYS.user, onUser), () => State.off(State.KEYS.mcpConnections, _paintConnections));
+    const on = (event, fn) => { document.addEventListener(event, fn); _offs.push(() => document.removeEventListener(event, fn)); };
+    if (typeof McpBridge !== 'undefined') on(McpBridge.FAILED, _paintConnections);
+    if (typeof ChatSync !== 'undefined') on(ChatSync.EVENT, _paintData);
     if (typeof TwoStep !== 'undefined') {
       document.addEventListener(TwoStep.EVENT, _loadTwoStep);
       _offs.push(() => document.removeEventListener(TwoStep.EVENT, _loadTwoStep));
@@ -264,6 +292,7 @@ const SecurityView = (() => {
     _offs.forEach(off => off());
     _offs = [];
     _el = null;
+    _again = false;
     _keysLoaded = false;
     _twoStep = { state: 'loading', factor: null };
     _codes = { state: 'loading', left: 0, total: 0 };

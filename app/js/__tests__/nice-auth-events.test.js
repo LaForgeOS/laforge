@@ -9,8 +9,7 @@
  *     reports it in INITIAL_SESSION first,
  *   - a two-step sign-in lands once its code is given,
  *   - an account signed out under the page is told so, in the sign-in
- *     window; a sign-out the page asked for stays quiet, the one at start-up
- *     for a session that was not to be remembered included,
+ *     window; a sign-out the page asked for stays quiet,
  *   - a sign-out that ended the session reloads even if its call then failed.
  */
 
@@ -180,6 +179,22 @@ describe('a sign-in made just now', () => {
     expect(location.hash).toBe('#/models');
   });
 
+  it('lands back on Credit when they signed in to buy, and on the chat from any other visit to it', () => {
+    start();
+    fire(null, 'INITIAL_SESSION');
+    location.hash = '#/billing';
+    sessionStorage.setItem('nice-auth-return', '#/billing');
+    sessionStorage.setItem('nice-buy', '50');
+    fire(A, 'SIGNED_IN');
+    expect(location.hash).toBe('#/billing');
+
+    fire(null, 'SIGNED_OUT');
+    sessionStorage.clear();
+    sessionStorage.setItem('nice-auth-return', '#/billing');
+    fire(B, 'SIGNED_IN');
+    expect(location.hash).toBe('#/');
+  });
+
   it('lands after a stored session turned out to be no good', () => {
     start({ stored: true });
     fire(null, 'INITIAL_SESSION');
@@ -302,40 +317,40 @@ describe('an account signed out under the page', () => {
   });
 });
 
-describe('a session that was not to be remembered', () => {
-  // "Remember me" left unchecked: the next launch signs the account out.
-  const forget = () => localStorage.setItem(Utils.KEYS.ephemeralSession, '1');
-  const tick = () => new Promise(r => setTimeout(r));
+// The client first gets a new token, and gives no account until it has it.
+describe('opened after its token has run out', () => {
+  const SAID = ['You are signed out. Sign in again to see your chats.', { show: true }];
 
-  it('is ended at start-up without a word, though the client shows the account first', async () => {
-    forget();
-    // As the client does it: the stored session is announced, then ended.
-    signOut.mockImplementationOnce(async () => {
-      await Promise.resolve();
-      fire(A, 'SIGNED_IN');
-      fire(A, 'INITIAL_SESSION');
-      fire(null, 'SIGNED_OUT');
-    });
+  it('shows the account kept here at once, and keeps it while no new token comes', () => {
+    SB.auth.runOut = () => sess(A);
     start({ stored: true });
-    await tick();
-    expect(signOut).toHaveBeenCalledTimes(1);
-    expect(State.get('user')).toBeNull();
-    expect(AuthModal.open).not.toHaveBeenCalled();
-
-    // The quiet is for that sign-out only: a later one from elsewhere is news.
+    expect(State.get('user')).toEqual(A);
+    fire(null, 'INITIAL_SESSION'); // half a minute later, without a connection
+    expect(State.get('user')).toEqual(A);
+    location.hash = '#/models';
+    fire(A, 'TOKEN_REFRESHED');
     fire(A, 'SIGNED_IN');
-    fire(null, 'SIGNED_OUT');
-    expect(AuthModal.open).toHaveBeenCalledTimes(1);
+    expect(location.hash).toBe('#/models');
+    expect(AuthModal.open).not.toHaveBeenCalled();
   });
 
-  it('does not leave the page deaf when that sign-out fails or reports nothing', async () => {
-    forget();
-    signOut.mockImplementationOnce(async () => { throw new Error('Supabase not available'); });
+  it('says so when the session was ended elsewhere meanwhile', () => {
+    SB.auth.runOut = () => sess(A);
     start({ stored: true });
-    await tick();
-    fire(A, 'INITIAL_SESSION');
     fire(null, 'SIGNED_OUT');
-    expect(AuthModal.open).toHaveBeenCalledTimes(1);
+    fire(null, 'INITIAL_SESSION');
+    expect(State.get('user')).toBeNull();
+    expect(AuthModal.open.mock.calls).toEqual([SAID]);
+  });
+
+  it('waits for the code of an account with two-step sign-in', () => {
+    const user = { ...A, factors: [{ id: 'f1', factor_type: 'totp', status: 'verified' }] };
+    SB.auth.runOut = () => ({ access_token: token('aal1'), user });
+    start({ stored: true, twoStep: true });
+    expect(State.get('user')).toBeFalsy();
+    SB.auth.runOut = () => ({ access_token: token('aal2'), user });
+    start({ stored: true, twoStep: true });
+    expect(State.get('user')).toEqual(user);
   });
 });
 
@@ -372,12 +387,36 @@ describe('the start-up check of the stored account', () => {
     expect(State.get('user')).toEqual(B);
   });
 
-  it('signs out when the server answers that the session is no good', async () => {
+  it('signs out when the server answers that the session is no good, and says so', async () => {
     SB.auth.checkUser = vi.fn(async () => ({ user: null, reachable: true }));
     start({ stored: true });
     fire(A, 'INITIAL_SESSION');
     await flush();
     expect(State.get('user')).toBeNull();
+    expect(AuthModal.open).toHaveBeenCalledWith('You are signed out. Sign in again to see your chats.', { show: true });
+  });
+});
+
+describe('a link or a provider that turned someone away', () => {
+  const back = (code) => `https://laforgeos.com/app/#error=access_denied&error_code=${code}&error_description=Email+link+is+invalid`;
+
+  it('says what happened in the sign-in window, and clears the address', () => {
+    location.hash = '#error=access_denied&error_code=otp_expired&error_description=x';
+    expect(NICE._sayRefused(back('otp_expired'))).toBe(true);
+    expect(AuthModal.open).toHaveBeenLastCalledWith(expect.stringMatching(/^That link has run out .* Forgot password\?/), { show: true });
+    expect(location.hash).toBe('#/');
+    NICE._sayRefused(back('access_denied'));
+    expect(AuthModal.open).toHaveBeenLastCalledWith(expect.stringMatching(/stopped before it finished/), { show: true });
+    NICE._sayRefused(back('unexpected_failure'));
+    expect(AuthModal.open).toHaveBeenLastCalledWith(expect.stringMatching(/use another way/), { show: true });
+  });
+
+  it('says it in a notice to someone signed in, and nothing when nothing came back', () => {
+    State.set('user', A);
+    NICE._sayRefused(back('otp_expired'));
+    expect(Notify.toast).toHaveBeenCalledWith("The link didn't work", expect.stringMatching(/run out/));
+    expect(NICE._sayRefused('https://laforgeos.com/app/#/billing?error=1')).toBe(false);
+    expect(AuthModal.open).not.toHaveBeenCalled();
   });
 });
 

@@ -77,6 +77,153 @@ beforeEach(() => {
   });
 });
 
+// "Keep me signed in" off: over once the browser has been closed.
+describe('a session that ends with the browser', () => {
+  const FLAG = Utils.KEYS.ephemeralSession;
+  const kept = JSON.stringify({ access_token: 'at', refresh_token: 'rt', user: { id: 'u1' } });
+  let made;
+  const open = () => {
+    localStorage.setItem('nice-auth', kept);
+    localStorage.setItem(FLAG, '1');
+    made = { auth: { setSession: vi.fn(async () => ({})), signOut: vi.fn(async () => { throw new Error('offline'); }) } };
+    globalThis.supabase.createClient.mockImplementationOnce(() => made);
+  };
+  afterEach(() => {
+    localStorage.clear(); sessionStorage.clear();
+    document.cookie = FLAG + '=; max-age=0; path=/';
+    globalThis.supabase.createClient.mockReset().mockImplementation(() => (_mockClient = createMockClient()));
+  });
+
+  it('is gone from this device as the app loads, then ended on the server', async () => {
+    open();
+    loadScriptGlobal('lib/supabase.js');
+    expect(localStorage.getItem('nice-auth')).toBeNull();
+    expect(localStorage.getItem(FLAG)).toBeNull();
+    await new Promise(r => setTimeout(r));
+    expect(made.auth.setSession).toHaveBeenCalledWith({ access_token: 'at', refresh_token: 'rt' });
+    expect(made.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
+  });
+
+  it('stays through a reload, and in another tab of the same visit', () => {
+    open(); sessionStorage.setItem(FLAG, '1');
+    loadScriptGlobal('lib/supabase.js');
+    expect(localStorage.getItem('nice-auth')).toBe(kept);
+
+    sessionStorage.clear(); document.cookie = FLAG + '=1; path=/';
+    loadScriptGlobal('lib/supabase.js');
+    expect(localStorage.getItem('nice-auth')).toBe(kept);
+  });
+});
+
+// The browser gives the page a few million characters, chats and all.
+describe('where the session is kept', () => {
+  let room, real;
+  const size = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).reduce((n, k) => n + k.length + localStorage.getItem(k).length, 0);
+  const kept = () => {
+    loadScriptGlobal('lib/supabase.js');
+    SB.isReady();
+    return globalThis.supabase.createClient.mock.calls.at(-1)[2].auth.storage;
+  };
+  beforeEach(() => {
+    localStorage.clear(); sessionStorage.clear();
+    room = Infinity; real = localStorage.setItem;
+    localStorage.setItem = (k, v) => {
+      if (size() - (localStorage.getItem(k) || '').length + String(v).length > room) throw new DOMException('exceeded the quota', 'QuotaExceededError');
+      real(k, v);
+    };
+  });
+  afterEach(() => { localStorage.setItem = real; localStorage.clear(); sessionStorage.clear(); });
+  const session = (n) => JSON.stringify({ access_token: 'x'.repeat(n), user: { id: 'u1' } });
+
+  // A token as the server makes it, `off` seconds from this device's clock.
+  const made = (off, life = 3600) => {
+    const iat = Math.floor(Date.now() / 1000) + off;
+    return JSON.stringify({ access_token: `h.${btoa(JSON.stringify({ iat, exp: iat + life }))}.${off}`, expires_in: life, expires_at: iat + life, user: { id: 'u1' } });
+  };
+  const left = (store) => JSON.parse(store.getItem('nice-auth')).expires_at - Math.floor(Date.now() / 1000);
+
+  it('has a token run out by this device\'s clock, however far that is from the server\'s', () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 25) });
+    try {
+      const store = kept();
+      for (const off of [0, -3 * 3600, 3 * 3600, -86400]) { // the server's clock from here
+        store.setItem('nice-auth', made(off));
+        expect(left(store)).toBe(3600);
+        expect(SB.now()).toBe(Date.now() + off * 1000);
+      }
+      // Saved again with a changed account, the same token keeps its moment.
+      const same = made(0);
+      store.setItem('nice-auth', same);
+      vi.setSystemTime(Date.now() + 50 * 60000);
+      store.setItem('nice-auth', JSON.stringify({ ...JSON.parse(same), user: { id: 'u1', name: 'New' } }));
+      expect(left(store)).toBe(600);
+      // The clock put back: the token's age isn't known any more, so it is over.
+      vi.setSystemTime(Date.now() - 4 * 3600000);
+      expect(left(store)).toBeLessThan(0);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('is localStorage, and room is made there for a new one', () => {
+    const store = kept();
+    store.setItem('nice-auth', session(100));
+    expect(localStorage.getItem('nice-auth')).toBe(session(100));
+    localStorage.setItem('nice-mcp-defs-x', 'x'.repeat(900));
+    room = size() + 50;
+    store.setItem('nice-auth', session(500));
+    expect(localStorage.getItem('nice-auth')).toBe(session(500));
+    expect(localStorage.getItem('nice-mcp-defs-x')).toBeNull();
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it('is the tab\'s own when the chats leave none, so signing in still works', () => {
+    const store = kept();
+    localStorage.setItem('nice-chats-u1', 'x'.repeat(5000));
+    room = size() + 50;
+    store.setItem('nice-auth', session(500));
+    expect(store.getItem('nice-auth')).toBe(session(500));
+    expect(Utils.hasAuthSession()).toBe(true);
+    expect(localStorage.getItem('nice-chats-u1')).toHaveLength(5000);
+    // Back where it belongs once there is room, and gone from both after a sign-out.
+    room = Infinity;
+    store.setItem('nice-auth', session(600));
+    expect([localStorage.getItem('nice-auth'), sessionStorage.getItem('nice-auth')]).toEqual([session(600), null]);
+    store.removeItem('nice-auth');
+    expect(store.getItem('nice-auth')).toBeNull();
+  });
+});
+
+describe('a password-reset link', () => {
+  const session = { user: { email: 'a@example.com' } };
+  let say, answer;
+  beforeEach(() => {
+    loadScriptGlobal('lib/supabase.js');
+    globalThis.AuthModal = { openPasswordReset: vi.fn() };
+    SB.isReady();
+    say = _mockAuth.onAuthStateChange.mock.calls.at(-1)[0];
+  });
+  afterEach(() => { delete globalThis.AuthModal; delete globalThis.TwoStep; });
+  const tick = () => new Promise(r => setTimeout(r));
+
+  it('opens the new-password form for the account it belongs to', () => {
+    say('SIGNED_IN', session);
+    expect(AuthModal.openPasswordReset).not.toHaveBeenCalled();
+    say('PASSWORD_RECOVERY', session);
+    expect(AuthModal.openPasswordReset).toHaveBeenCalledWith('a@example.com');
+  });
+
+  it('opens it only after the code of an account with two-step sign-in, and not after a sign-out there', async () => {
+    globalThis.TwoStep = { needsCode: () => true, ask: () => new Promise(r => { answer = r; }) };
+    say('PASSWORD_RECOVERY', session);
+    await tick();
+    expect(AuthModal.openPasswordReset).not.toHaveBeenCalled();
+    answer(true); await tick();
+    expect(AuthModal.openPasswordReset).toHaveBeenCalledTimes(1);
+    say('PASSWORD_RECOVERY', session);
+    await tick(); answer(false); await tick();
+    expect(AuthModal.openPasswordReset).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('SB module API', () => {
   it('exposes required public methods', () => {
     expect(SB.isReady).toBeTypeOf('function');
@@ -256,7 +403,7 @@ describe('SB.auth', () => {
     });
 
     it('keeps the stored account when the server can\'t be reached or fails', async () => {
-      for (const e of [err('AuthRetryableFetchError', 0, 'Failed to fetch'), err('AuthApiError', 503), err('TypeError', undefined, 'Failed to fetch')]) {
+      for (const e of [err('AuthRetryableFetchError', 0, 'Failed to fetch'), err('AuthApiError', 503), err('TypeError', undefined, 'Failed to fetch'), err('AuthApiError', 429, 'Request rate limit reached'), err('AuthApiError', 402), err('AuthApiError', 408)]) {
         _mockAuth.getUser.mockResolvedValue({ data: { user: null }, error: e });
         expect(await SB.auth.checkUser()).toEqual({ user: stored, reachable: false });
       }
@@ -270,6 +417,16 @@ describe('SB.auth', () => {
         _mockAuth.getUser.mockResolvedValue({ data: { user: null }, error: err('AuthApiError', 401) });
         expect(await SB.auth.checkUser()).toEqual({ user: stored, reachable: false });
       } finally { navigator.onLine = true; }
+    });
+
+    it('gives the session kept here once its token has run out, and only then', () => {
+      const kept = (off) => localStorage.setItem('nice-auth', JSON.stringify({ access_token: 'a.b.c', expires_at: Math.floor(Date.now() / 1000) + off, user: stored }));
+      kept(-60);
+      expect(SB.auth.runOut().user).toEqual(stored);
+      kept(600);
+      expect(SB.auth.runOut()).toBeNull();
+      localStorage.removeItem('nice-auth');
+      expect(SB.auth.runOut()).toBeNull();
     });
 
     it('has no account to keep when none is stored', async () => {
@@ -350,6 +507,13 @@ describe('SB.pkceClient (desktop sign-in in the browser)', () => {
     // The app's own client keeps its flow: email links and the website are unchanged.
     expect(SB.client).not.toBe(pk);
   });
+
+  it('keeps what the phone app gives it a place for', () => {
+    supabase.createClient.mockClear();
+    const storage = {};
+    SB.pkceClient({ storage, storageKey: 'nice-auth-phone' });
+    expect(supabase.createClient.mock.lastCall[2].auth).toMatchObject({ flowType: 'pkce', persistSession: true, storage, storageKey: 'nice-auth-phone', autoRefreshToken: false, detectSessionInUrl: false });
+  });
 });
 
 // One request the server took and never answered held up everything behind
@@ -374,6 +538,14 @@ describe('a request nobody answers', () => {
     ask(base + path, init).then(() => { now = 'answered'; }, (e) => { now = e.name; });
     return () => now;
   };
+
+  it('is not the end of the session when a new token is put off, as when too many ask', async () => {
+    const renew = async (status) => { globalThis.fetch.mockResolvedValue(new Response('{}', { status })); return (await ask(base + '/auth/v1/token?grant_type=refresh_token', { method: 'POST' })).status; };
+    for (const s of [402, 408, 429]) expect(await renew(s)).toBe(503); // which the client tries again
+    for (const s of [200, 400, 401, 403]) expect(await renew(s)).toBe(s);
+    globalThis.fetch.mockResolvedValue(new Response('{}', { status: 429 }));
+    expect((await ask(base + '/auth/v1/token?grant_type=password', { method: 'POST' })).status).toBe(429);
+  });
 
   it('is given up after 20 seconds when it reads and half a minute when it writes, for the tables and the files', async () => {
     const all = [

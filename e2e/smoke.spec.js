@@ -700,7 +700,7 @@ test.describe('Sign-in window', () => {
     expect(at).toEqual({ top: page.viewportSize().width <= 768 ? 60 : 52, rest: 0, solid: true, card: '0pxnonergba(0, 0, 0, 0)', close: true, behind: true });
     // The bar it replaced is gone, and the page starts at the top.
     await expect(page.locator('.app-banner')).toHaveCount(0);
-    for (const name of ['Google', 'Microsoft', 'GitHub']) await expect(box.getByRole('button', { name: 'Sign in with ' + name })).toBeVisible();
+    for (const name of ['Google', 'GitHub']) await expect(box.getByRole('button', { name: 'Sign in with ' + name })).toBeVisible();
     await expect(box.getByRole('link', { name: 'Privacy', exact: true })).toBeVisible();
     // It has the keyboard, whatever the page under it does.
     await page.waitForTimeout(600);
@@ -824,12 +824,12 @@ test.describe('Sign-in page', () => {
       .filter(n => n.getClientRects().length)
       .map(n => ({ h: n.offsetHeight, round: parseFloat(getComputedStyle(n).borderTopLeftRadius) >= n.offsetHeight / 2 - 1 })));
     const signIn = await pills();
-    expect(signIn).toHaveLength(6);
+    expect(signIn).toHaveLength(5);
     const tall = await page.evaluate(() => matchMedia('(pointer: coarse)').matches) ? 44 : 40;
     expect(signIn.every(x => x.h === tall && x.round)).toBe(true);
     // The other accounts are one row of logos, each still named. Read at one
     // instant, as the opening menu may still be moving the page.
-    for (const n of ['Google', 'Microsoft', 'GitHub']) await expect(page.getByRole('button', { name: 'Continue with ' + n, includeHidden: true }).first()).toBeAttached();
+    for (const n of ['Google', 'GitHub']) await expect(page.getByRole('button', { name: 'Continue with ' + n, includeHidden: true }).first()).toBeAttached();
     const row = await page.locator('#form-signin [data-oauth]').evaluateAll(list => list.map(x => x.getBoundingClientRect().top));
     expect(new Set(row).size).toBe(1);
     if (phone) await page.keyboard.press('Escape');

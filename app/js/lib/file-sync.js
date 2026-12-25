@@ -187,7 +187,9 @@ const FileSync = (() => {
       try {
         const list = await _listed(true);
         const keep = new Set(typeof ChatStore !== 'undefined' ? ChatStore.fileMessageIds() : []);
-        const old = Date.now() - UNUSED_FOR;
+        // By the server's clock, as the dates are: one a day ahead would let
+        // go of a file another device has just sent.
+        const old = (SB.now ? SB.now() : Date.now()) - UNUSED_FOR;
         const gone = [];
         for (const [key, k] of list.keys) if (!keep.has(key) && k.at && k.at < old) gone.push(...k.names.filter(Boolean).map(n => `${uid}/${n}`));
         for (let i = 0; i < gone.length; i += 100) {

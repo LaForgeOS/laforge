@@ -796,8 +796,9 @@ const ChatStore = (() => {
     if ('searchNote' in patch) { if (patch.searchNote) m.searchNote = String(patch.searchNote).slice(0, 20); else delete m.searchNote; }
     // The model picked, when it was unavailable and another answered.
     if ('insteadOf' in patch) { if (patch.insteadOf) m.insteadOf = String(patch.insteadOf); else delete m.insteadOf; }
-    // The reply ran into its model's length limit: it stops part-way.
-    if ('cut' in patch) { if (patch.cut) m.cut = true; else delete m.cut; }
+    // The reply ran into its model's length limit, or ('credit') into what the
+    // balance could pay for: it stops part-way.
+    if ('cut' in patch) { if (patch.cut) m.cut = patch.cut === 'credit' ? 'credit' : true; else delete m.cut; }
     _write(data, { type: 'message', chatId, id });
     return m;
   }
