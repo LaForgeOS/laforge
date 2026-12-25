@@ -14,6 +14,7 @@ import { onlyAt } from './devices.js';
  *   - a page picked in the sidebar, which closes, has the keyboard next. It
  *     went to the button that opens the sidebar again, the last one there
  *     is, and Tab left the page,
+ *   - code or a table wider than its place is a stop, and slides,
  *   - a control shows that the keyboard is on it.
  */
 
@@ -191,6 +192,37 @@ test.describe('keyboard, in and out of the sidebar', () => {
     await expect(page.locator('#app-sidebar')).toHaveClass(/open/);
     await expect.poll(() => active(page)).toBe('#app-sidebar-toggle');
   });
+});
+
+// Chrome stops at a box that slides by itself. Safari passed it by, and what
+// was cut off could only be reached with a pointer.
+test('code and tables too wide for their place slide with the arrow keys', async ({ page, browserName }) => {
+  onlyAt('desktop');
+  await page.route(/supabase\.co\//, route => route.abort());
+  await page.goto('./#/');
+  await ready(page);
+  await page.evaluate(() => {
+    const row = (word) => '| ' + Array.from({ length: 14 }, (_, i) => `${word} ${i}`).join(' | ') + ' |\n';
+    const c = ChatStore.createChat();
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Go on' });
+    ChatStore.addMessage(c.id, { role: 'assistant', text: 'One that fits:\n\n```js\nconst a = 1;\n```\n\nOne that does not:\n\n```js\nconst b = "' + 'x'.repeat(500) + '";\n```\n\n' + row('Column number') + '|' + '---|'.repeat(14) + '\n' + row('some words here') });
+    Router.navigate('#/chat/' + c.id);
+  });
+  await page.locator('.nc-msg-assistant table').waitFor();
+  await page.locator('#nc-input').focus();
+  // Back from the message box, as far as the head of the chat.
+  const stops = [];
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press(browserName === 'webkit' ? 'Alt+Shift+Tab' : 'Shift+Tab');
+    const on = await page.evaluate(() => { const a = document.activeElement; return a.closest('.nc-md') && !a.closest('button') ? `${a.tagName} ${a.getAttribute('aria-label')}` : a.closest('.nc-head') ? 'head' : ''; });
+    if (on === 'head') break;
+    if (!on) continue;
+    stops.push(on);
+    // Held as a finger holds it: Safari slides for as long as the key is down.
+    await page.keyboard.press('ArrowRight', { delay: 100 });
+    await expect.poll(() => page.evaluate(() => document.activeElement.scrollLeft), on).toBeGreaterThan(0);
+  }
+  expect(stops).toEqual(['DIV Table', 'PRE Code']);
 });
 
 test('a new project is named in a closed sidebar, its group folded away', async ({ page }) => {
