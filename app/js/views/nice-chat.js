@@ -312,12 +312,16 @@ const NiceChatView = (() => {
   /* Text typed and not sent goes with the page at a quit or a reload, so
      it is kept on this device too (Utils.KEYS.chatUnsent, one record per
      account, by place) until it is sent or emptied. It is the device's
-     alone: a backup leaves it out (DataIO). */
+     alone: a backup leaves it out (DataIO). Typed for a temporary chat it
+     is kept nowhere, as the chat is not. */
   const UNSENT_MAX = 200000;  // characters: one longer is not kept, as half a message would be worse
   const UNSENT_ALL = 400000;  // of every place together, and
   const UNSENT_PLACES = 20;   // so many places: those typed in longest ago go first
   const _unsentKey = () => { const u = State.get('user'); return Utils.KEYS.chatUnsent(u && u.id); };
   const _dk = (place) => _unsentKey() + ' ' + place;
+  // By place: 'chat:' + id, or code changed in the chat that is open (_codePlace).
+  const _tempAt = (place) => (place === 'home:' ? _tempDraft
+    : !!ChatStore.chat(place.startsWith('chat:') ? place.slice(5) : _route && _route.id)?.temporary);
   function _readUnsent(key) {
     let data = null;
     try { data = JSON.parse(localStorage.getItem(key) || 'null'); } catch { data = null; }
@@ -341,9 +345,7 @@ const NiceChatView = (() => {
     _draft[_dk(place)] = t;
     const key = _unsentKey();
     const all = _readUnsent(key);
-    // For a temporary chat it stays in this page, as the chat does.
-    const temporary = _route && (_route.kind === 'home' ? _tempDraft : ChatStore.chat(_route.id)?.temporary);
-    const keep = !!t.trim() && t.length <= UNSENT_MAX && !temporary;
+    const keep = !!t.trim() && t.length <= UNSENT_MAX && !_tempAt(place);
     if (keep ? (all[place] && all[place].text === t) : !all[place]) return;
     if (keep) all[place] = { text: t, at: Date.now() }; else delete all[place];
     let size = 0;
@@ -699,14 +701,15 @@ const NiceChatView = (() => {
       ChatStore.deleteChat(c.id);
     }
   }
-  // What is typed already is no longer kept on this device, or kept again.
-  const _redraft = () => _setDraft(_place(), _draftText(_place()));
   function _toggleTemp() {
-    if (_route.kind === 'home') { _tempDraft = !_tempDraft; _redraft(); _repaintKeepingFocus(); _el?.querySelector('[data-act="temp"]')?.focus({ preventScroll: true }); return; }
-    const chat = _route.kind === 'chat' ? ChatStore.chat(_route.id) : null;
-    if (!chat || !ChatStore.setChatTemporary(chat.id, !chat.temporary)) return;
-    _markTemp(chat.id, !!ChatStore.chat(chat.id)?.temporary);
-    _redraft();
+    const place = _place(), text = _draftText(place);
+    if (_route.kind === 'home') _tempDraft = !_tempDraft;
+    else {
+      const chat = _route.kind === 'chat' ? ChatStore.chat(_route.id) : null;
+      if (!chat || !ChatStore.setChatTemporary(chat.id, !chat.temporary)) return;
+      _markTemp(chat.id, !!ChatStore.chat(chat.id)?.temporary);
+    }
+    _setDraft(place, text); // no longer kept on this device, or kept again
     _repaintKeepingFocus();
     _el?.querySelector('[data-act="temp"]')?.focus({ preventScroll: true });
   }

@@ -268,6 +268,25 @@ describe('NiceChatView', () => {
     expect(again('/')).toBe('');
   });
 
+  // A reload put it in the box of an ordinary chat, which is saved and synced.
+  it('keeps nothing typed for a temporary chat, on Home or in it', async () => {
+    const kept = () => Object.values(JSON.parse(localStorage.getItem(Utils.KEYS.chatUnsent('u1')) || '{}')).map(d => d.text);
+    const toggle = () => el.querySelector('[data-act="temp"]').click();
+    mount('/');
+    type('A secret');
+    toggle();
+    expect([kept(), el.querySelector('#nc-input').value]).toEqual([[], 'A secret']);
+    type('A secret plan');
+    expect(kept()).toEqual([]);
+    toggle(); // an ordinary chat after all
+    expect(kept()).toEqual(['A secret plan']);
+    toggle();
+    send();
+    await settle();
+    type('And more');
+    expect([ChatStore.temporaryChats().length, kept()]).toEqual([1, []]);
+  });
+
   // Typed signed out and not sent: it follows the chats to the account
   // that signs in, where the account has nothing typed of its own.
   it('gives a message typed signed out to the account that signs in', () => {
