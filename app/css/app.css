@@ -10238,12 +10238,9 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 @media (max-width: 480px) {
   .wallet-card { padding:14px 14px; }
   .wallet-balance-used { text-align:left; }
-  .wallet-prices { column-gap:8px; }
   .wallet-task-pick select { font-size:16px; } /* iOS zooms into smaller fields */
-}
-/* Too narrow for three columns: what a message costs goes under the name. */
-@media (max-width: 350px) {
-  .wallet-prices { grid-template-columns:minmax(0, 1fr) auto; }
+  /* Too narrow for three columns: what a message costs goes under the name. */
+  .wallet-prices { grid-template-columns:minmax(0, 1fr) auto; column-gap:8px; }
   .wallet-price-row > .wallet-label { grid-column:1 / -1; text-align:left; }
 }
 

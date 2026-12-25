@@ -7,8 +7,9 @@ import { test, expect } from './test.js';
  * Models.
  */
 
-/** The last words standing alone under a line of text, in what `selector` finds. */
-const alone = (page, selector) => page.evaluate((sel) => {
+/** The last words standing alone under a line of text, in what `selector` finds
+    with more than `few` words. */
+const alone = (page, selector, few = 3) => page.evaluate(([sel, few]) => {
   const found = [], range = document.createRange();
   for (const el of document.querySelectorAll(sel)) {
     if (!el.checkVisibility()) continue;
@@ -21,10 +22,10 @@ const alone = (page, selector) => page.evaluate((sel) => {
       }
     }
     const last = tops.filter(t => Math.abs(t - tops.at(-1)) < 5).length;
-    if (last === 1 && tops.length > 3) found.push(el.textContent.trim().replace(/\s+/g, ' '));
+    if (last === 1 && tops.length > few) found.push(el.textContent.trim().replace(/\s+/g, ' '));
   }
   return found;
-}, selector);
+}, [selector, few]);
 
 test.beforeEach(async ({ page }) => {
   await page.route(/supabase\.co\//, (route) => route.abort());
@@ -60,6 +61,8 @@ for (const [name, route, ready, words] of [
     for (const width of [320, 360, 390, 412, 430, 1440]) {
       await page.setViewportSize({ width, height: 844 });
       expect(await alone(page, words), `at ${width}px`).toEqual([]);
+      // In the price list a model's name too: "Claude Haiku" over "5.5".
+      expect(await alone(page, '.wallet-price-row > :first-child', 1), `names at ${width}px`).toEqual([]);
     }
   });
 }
