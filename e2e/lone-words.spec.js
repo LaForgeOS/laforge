@@ -7,8 +7,9 @@ import { test, expect } from './test.js';
  * Models.
  */
 
-/** The last words standing alone under a line of text, in what `selector` finds. */
-const alone = (page, selector) => page.evaluate((sel) => {
+/** The last words standing alone under a line of text, in what `selector` finds
+    with more than `few` words. */
+const alone = (page, selector, few = 3) => page.evaluate(([sel, few]) => {
   const found = [], range = document.createRange();
   for (const el of document.querySelectorAll(sel)) {
     if (!el.checkVisibility()) continue;
@@ -21,10 +22,10 @@ const alone = (page, selector) => page.evaluate((sel) => {
       }
     }
     const last = tops.filter(t => Math.abs(t - tops.at(-1)) < 5).length;
-    if (last === 1 && tops.length > 3) found.push(el.textContent.trim().replace(/\s+/g, ' '));
+    if (last === 1 && tops.length > few) found.push(el.textContent.trim().replace(/\s+/g, ' '));
   }
   return found;
-}, selector);
+}, [selector, few]);
 
 test.beforeEach(async ({ page }) => {
   await page.route(/supabase\.co\//, (route) => route.abort());
@@ -49,7 +50,7 @@ test('no word stands alone under a price', async ({ page }) => {
 for (const [name, route, ready, words] of [
   ['the Credit page', '#/billing', '.wallet-price-row', '.wallet-price-row > *, .wallet-buys-item > *, .wallet-buys-pace, .wallet-note'],
   ['Settings', '#/settings', '.settings-row-desc', '.settings-row-desc'],
-  ['Models', '#/models', '.vault-model-card', '.vault-model-desc, .vault-model-cost'],
+  ['Models', '#/models', '.vault-model-card', '.vault-model-desc, .vault-model-cost, .vault-pay-note, .vault-subsection-note'],
 ]) {
   test(`no word stands alone in ${name} at any width`, async ({ page }) => {
     await page.goto('./');
@@ -57,8 +58,9 @@ for (const [name, route, ready, words] of [
     await page.evaluate((to) => { State.set('user', { id: 'words-e2e', email: 'words@e2e.test' }); State.set('guestMode', false); Router.navigate(to); }, route);
     await page.locator(ready).first().waitFor({ state: 'visible', timeout: 30000 });
     await page.evaluate(() => document.fonts.ready);
-    for (const width of [320, 360, 390, 412, 430, 1440]) {
+    for (const width of [320, 360, 390, 412, 430, 450, 1440]) {
       await page.setViewportSize({ width, height: 844 });
+      expect(await alone(page, '.vault-model-docs', 1), `links at ${width}px`).toEqual([]);
       expect(await alone(page, words), `at ${width}px`).toEqual([]);
     }
   });
