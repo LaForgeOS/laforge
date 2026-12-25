@@ -5,7 +5,7 @@
 // the build command (output directory dist).
 const { cpSync, rmSync, rmdirSync, mkdirSync, existsSync, readFileSync, readdirSync, writeFileSync } = require('fs');
 const { resolve, relative, sep, basename, dirname } = require('path');
-const { BUNDLE, LAZY_DIR, appScriptTags, bundle, lazyViews } = require('./build');
+const { BUNDLE, LAZY_DIR, appScriptTags, bundle, lazyViews, slim } = require('./build');
 
 const ROOT = resolve(__dirname, '..');
 const OUT = resolve(ROOT, 'dist');
@@ -73,12 +73,21 @@ if (!own.length || left.length !== 1 || left[0] !== BUNDLE) {
 
 writeFileSync(page, appHtml.replace(/\?v=[\w.-]+/g, `?v=${stamp}`));
 
+// The styles, and the site's own scripts, ship without their comments and
+// spaces. Nothing is drawn before the styles are in, and written out they
+// were most of the wait for a first visit on a slow line. The files in the
+// repository, which the desktop and phone apps read, stay as they are.
+const SITE_ASSETS = ['style.css', 'home.js', 'site.js', 'theme-cores.css', 'theme-cores.js'];
+for (const f of ['app/css/app.css', 'public/css/theme.css', ...SITE_ASSETS]) {
+  const file = resolve(OUT, f);
+  writeFileSync(file, slim(readFileSync(file, 'utf8'), f.endsWith('.css') ? 'css' : 'js'));
+}
+
 // The site's pages are never cached, but their stylesheet and script are
 // (an hour, _headers). Each page links them with a tag from the file's
 // contents, so a deploy that changes one changes its address, and no
 // browser pairs a new page with an old stylesheet or script.
 const { createHash } = require('crypto');
-const SITE_ASSETS = ['style.css', 'home.js', 'site.js', 'theme-cores.css', 'theme-cores.js'];
 const tags = {};
 for (const f of SITE_ASSETS) tags[f] = createHash('sha256').update(readFileSync(resolve(OUT, f))).digest('hex').slice(0, 12);
 for (const f of readdirSync(OUT).filter(n => n.endsWith('.html'))) {

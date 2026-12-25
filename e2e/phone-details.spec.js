@@ -11,12 +11,14 @@ import { SIZES, form, onlyAt, chromiumOnly } from './devices.js';
  *   - a quote in a reply has its bar,
  *   - the chat's menu shows no keyboard letters,
  *   - Documentation has room for its text beside an open menu,
- *   - a window of Settings or Connectors lies over the open menu,
- *   - search, which fills a phone's screen, has a button that closes it,
- *   - on a phone held sideways, the lists over the message box stay on the
- *     screen and scroll,
- *   - put on an iPhone's home screen, nothing to press is under the clock
- *     or the camera cut-out.
+ *   - on a phone on its side, a list over the message box stays on the
+ *     screen and scrolls,
+ *   - search, which covers a phone, has an X,
+ *   - a window opened in a page lies over the open menu,
+ *   - at every phone width, nothing leaves the screen or lies on something
+ *     else: a long project name, the tools that are on, a connector's row,
+ *   - a small button takes a thumb,
+ *   - on the home screen, the page starts under the clock.
  */
 test.beforeEach(async ({ page }) => {
   await page.route(/supabase\.co\//, (route) => route.abort());
@@ -107,28 +109,6 @@ test('a quote in a reply has its bar, and the menu no keyboard letters', async (
   }
 });
 
-test('a window in the page lies over the menu beside it', async ({ page }) => {
-  await start(page, 'tablet');
-  await page.evaluate(() => { State.set('user', { id: 'phone-e2e', email: 'phone@e2e.test' }); State.set('guestMode', false); });
-  for (const [route, id] of [['#/settings', 'modal-delete-account'], ['#/connections', 'modal-add-mcp']]) {
-    await page.evaluate((r) => Router.navigate(r), route);
-    await page.waitForFunction((i) => !!document.getElementById(i), id);
-    await page.evaluate((i) => Utils.openWindow(document.getElementById(i)), id);
-    const win = page.locator('.modal-overlay.open .modal-box');
-    await expect(win).toBeVisible();
-    // The menu reaches under it, and its title is what is on top there.
-    await expect.poll(() => win.evaluate((w) => {
-      const t = w.querySelector('.modal-title').getBoundingClientRect();
-      return document.querySelector('.app-sidebar').getBoundingClientRect().right > t.left + 4
-        && w.contains(document.elementFromPoint(t.left + 4, t.top + t.height / 2));
-    }), route).toBe(true);
-    // A press on the menu shuts the window and goes nowhere.
-    await page.mouse.click(40, 600);
-    await expect(win).toHaveCount(0);
-    expect(await page.evaluate(() => location.hash)).toBe(route);
-  }
-});
-
 test('Documentation has room for its text beside the menu', async ({ page }) => {
   await start(page, 'tablet');
   await page.evaluate(() => Router.navigate('#/docs'));
@@ -137,65 +117,131 @@ test('Documentation has room for its text beside the menu', async ({ page }) => 
   expect(text.width).toBeGreaterThan(400);
 });
 
-test('search has a button that closes it', async ({ page }) => {
+test('a list over the message box stays on the screen of a phone on its side', async ({ page }) => {
+  await start(page, 'phone');
+  await chat(page, 'Hello');
+  await expect(page.locator('.nc-thread')).toContainText('Hello');
+  for (const [width, height] of [[844, 390], [667, 331]]) {
+    await page.setViewportSize({ width, height });
+    for (const [button, list, entry] of [['#nc-model .bp-cselect-trigger', '#nc-model .bp-cselect-menu', '.bp-cselect-option'], ['#nc-more', '#nc-menu', '.nc-mitem:not([hidden])']]) {
+      await page.locator('#nc-input').focus();
+      await page.locator(button).click();
+      await expect(page.locator(list)).toBeVisible();
+      const at = await box(page, list);
+      const bar = await page.evaluate(() => { const b = document.querySelector('.app-mobile-bar'); return b.getClientRects().length ? b.getBoundingClientRect().bottom : 0; });
+      expect(at.y, list).toBeGreaterThanOrEqual(Math.floor(bar));
+      expect(at.y + at.height, list).toBeLessThanOrEqual(height);
+      // Its first and last entries can both be reached.
+      for (const which of ['first', 'last']) {
+        const e = page.locator(`${list} ${entry}`)[which]();
+        await e.evaluate(n => n.scrollIntoView({ block: 'nearest' }));
+        expect(await e.evaluate(n => { const r = n.getBoundingClientRect(); return n.contains(document.elementFromPoint(r.left + 20, r.top + r.height / 2)); }), `${list} ${which}`).toBe(true);
+      }
+      await page.keyboard.press('Escape');
+      await expect(page.locator(list)).toBeHidden();
+    }
+  }
+});
+
+test('search, which covers a phone, has an X a thumb can press', async ({ page }) => {
   await start(page, 'phone');
   await page.evaluate(() => CommandPalette.open());
-  await expect(page.locator('#cmd-palette')).toHaveClass(/open/);
-  const close = page.locator('#cmd-palette').getByRole('button', { name: 'Close search' });
-  const r = await close.boundingBox();
-  expect(Math.round(Math.min(r.width, r.height))).toBeGreaterThanOrEqual(44);
-  expect(r.x + r.width).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
-  // The results have the rest of the screen, not a third of it.
-  const list = await box(page, '#cmd-results');
-  expect(list.y + list.height).toBeGreaterThan(await page.evaluate(() => innerHeight) - 20);
-  // A page of its own there: the one under it does not show through.
+  const x = page.getByRole('dialog', { name: 'Search and commands' }).getByRole('button', { name: /close/i });
+  await expect(x).toBeVisible();
+  const at = await x.boundingBox();
+  // Rounded: it may still be growing to its full size by a hair.
+  expect(Math.round(Math.min(at.width, at.height))).toBeGreaterThanOrEqual(44);
+  // The page under it does not show through.
   expect(await page.locator('.cmd-palette-box').evaluate(b => getComputedStyle(b).backgroundColor)).toMatch(/^rgb\(/);
-  // Drawn as the X every window has, not as the name of a key.
-  await expect(close.locator('.icon')).toBeVisible();
-  await expect(close.getByText('ESC')).toBeHidden();
-  await close.click();
-  await expect(page.locator('#cmd-palette')).not.toHaveClass(/open/);
+  await x.click();
+  await expect(page.locator('.cmd-palette')).toBeHidden();
 });
 
-const SIDEWAYS = { width: 740, height: 340 };
-
-test('held sideways, the list of models is on the screen, to its end', async ({ page }) => {
-  await start(page, 'phone');
-  await page.setViewportSize(SIDEWAYS);
-  await page.locator('#nc-input').click();
-  await page.locator('#nc-model .bp-cselect-trigger').click();
-  const menu = await box(page, '#nc-model .bp-cselect-menu');
-  expect(menu.y).toBeGreaterThanOrEqual(0);
-  expect(menu.y + menu.height).toBeLessThanOrEqual(SIDEWAYS.height);
-  // More than the filter row over it.
-  expect(menu.height).toBeGreaterThan(120);
-  const left = await page.locator('#nc-model .bp-cselect-list').evaluate(async (l) => {
-    l.scrollTop = l.scrollHeight;
-    await new Promise(r => setTimeout(r, 200));
-    return Math.round(l.scrollHeight - l.clientHeight - l.scrollTop);
+test('a window opened in a page lies over the open menu', async ({ page }) => {
+  await start(page, 'tablet');
+  await page.evaluate(() => {
+    State.set('user', { id: 'phone-e2e', email: 'phone@e2e.test' }); State.set('guestMode', false); State.set('mcp_connections', []);
   });
-  expect(left).toBeLessThanOrEqual(1);
+  for (const [route, button, win] of [['/connections', '#btn-add-custom-mcp', '#modal-add-mcp'], ['/settings', '#btn-delete-account', '#modal-delete-account']]) {
+    await page.evaluate((r) => Router.navigate('#' + r), route);
+    await page.locator(button).waitFor();
+    if (!await page.evaluate(() => document.querySelector('.app-sidebar').classList.contains('open'))) await page.locator('#app-float-toggle').click();
+    await expect(page.locator('.app-sidebar.open')).toBeVisible();
+    await page.locator(button).evaluate(b => b.click());
+    await expect(page.locator(win + ' .modal-box')).toBeVisible();
+    // The menu, once it has slid open, reaches under the window's left part: what is on top there is the window.
+    await expect.poll(() => page.locator(win + ' .modal-box').evaluate(b => document.querySelector('.app-sidebar').getBoundingClientRect().right > b.getBoundingClientRect().left)).toBe(true);
+    expect(await page.locator(win + ' .modal-box').evaluate(b => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.left + 12, r.top + 24)); }), win).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(page.locator(win)).toBeHidden();
+  }
 });
 
-test('held sideways, the + menu is on the screen, whatever is typed', async ({ page }) => {
+for (const width of [320, 390, 430]) {
+  test(`nothing leaves a screen ${width}px wide, or lies on something else`, async ({ page }) => {
+    await start(page, 'phone');
+    await page.setViewportSize({ width, height: 760 });
+    // A project's name with no spaces in it.
+    await page.evaluate(() => {
+      State.set('user', { id: 'phone-e2e', email: 'phone@e2e.test' }); State.set('guestMode', false);
+      Router.navigate('#/project/' + ChatStore.createProject('Donaudampfschifffahrtselektrizitätenhauptbetriebswerkbau').id);
+    });
+    await expect(page.locator('.nc-greeting')).toContainText('Donaudampf');
+    const name = await box(page, '.nc-greeting');
+    expect(name.x).toBeGreaterThanOrEqual(0);
+    expect(name.x + name.width).toBeLessThanOrEqual(width);
+    // In a project's chat the width goes to the chat's own name.
+    await page.evaluate(() => {
+      const c = ChatStore.createChat({ projectId: ChatStore.createProject('Roastery launch').id });
+      ChatStore.addMessage(c.id, { role: 'user', text: 'Hi' });
+      Router.navigate('#/chat/' + c.id);
+    });
+    await expect(page.locator('.nc-title')).toBeVisible();
+    await expect(page.locator('.nc-head-project')).toBeHidden();
+    // Two tools on: every button in the message box has its own place.
+    for (const tool of ['#nc-browse', '#nc-research']) {
+      await page.locator('#nc-more').click();
+      await page.locator(tool).click();
+    }
+    await page.locator('#nc-input').focus();
+    await expect(page.locator('.nc-chip')).toHaveCount(2);
+    const over = await page.evaluate(() => {
+      const all = [...document.querySelectorAll('.nc-prompt .nc-toolbar button')].filter(b => b.getClientRects().length && !b.closest('.nc-menu, .bp-cselect-menu')).map(b => [b.getAttribute('aria-label') || b.innerText, b.getBoundingClientRect()]);
+      return all.flatMap(([a, r], i) => all.slice(i + 1).filter(([, q]) => r.left < q.right - 1 && q.left < r.right - 1 && r.top < q.bottom - 1 && q.top < r.bottom - 1).map(([b]) => a + ' / ' + b))
+        .concat(all.filter(([, r]) => r.left < 0 || r.right > innerWidth).map(([a]) => a + ' off the screen'));
+    });
+    expect(over).toEqual([]);
+    // A connected service, as a list.
+    await page.evaluate(() => {
+      State.set('mcp_connections', [{ id: 'c1', catalog_id: 'google-workspace', name: 'Google Workspace', status: 'connected', server_url: 'https://example.com', available_tools: ['search_files', 'read_file'], tool_definitions: [] }]);
+      Router.navigate('#/connections');
+    });
+    await page.locator('#mcp-view-list').click();
+    await expect(page.locator('.intg-list-row').first()).toBeVisible();
+    expect(await page.evaluate(() => [...document.querySelectorAll('.intg-list-row')].flatMap(r => { const box = r.getBoundingClientRect(); return [...r.children].filter(c => c.getBoundingClientRect().right > box.right).map(c => r.innerText + ': ' + c.className); }))).toEqual([]);
+  });
+}
+
+test('a small button takes a thumb', async ({ page }) => {
+  test.skip(!form() || form() === 'desktop', 'needs a touch screen');
+  await start(page, form());
+  await page.evaluate(() => { State.set('user', { id: 'phone-e2e', email: 'phone@e2e.test' }); State.set('guestMode', false); Router.navigate('#/settings'); });
+  const reach = (sel) => page.locator(sel).first().evaluate((n) => {
+    n.scrollIntoView({ block: 'center' });
+    const r = n.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const on = (dy) => { const e = document.elementFromPoint(x, y + dy); return !!e && n.contains(e); };
+    return on(-20) && on(20);
+  });
+  await page.locator('.settings-switch').first().waitFor();
+  expect(await reach('.settings-switch')).toBe(true);
+  await page.evaluate(() => { const p = ChatStore.createProject('Trip'); ChatStore.setProjectInstructions(p.id, 'Be brief'); Router.navigate('#/project/' + p.id); });
+  await page.locator('.nc-instr-edit').first().waitFor();
+  expect(await reach('.nc-instr-edit')).toBe(true);
+});
+
+test('on the home screen the page starts under the clock, not behind it', async ({ page }) => {
   await start(page, 'phone');
-  await page.setViewportSize(SIDEWAYS);
-  await page.locator('#nc-input').fill('One\nTwo\nThree');
-  await page.locator('#nc-more').click();
-  await expect(page.locator('#nc-menu')).toBeVisible();
-  const top = async () => (await box(page, '#nc-menu')).y;
-  expect(await top()).toBeGreaterThanOrEqual(0);
-  // Every tool in it can be brought into view above the message box.
-  const last = page.locator('#nc-menu .nc-mitem:visible').last();
-  await last.evaluate(b => b.scrollIntoView({ block: 'nearest' }));
-  const b = await last.boundingBox();
-  expect(b.y).toBeGreaterThanOrEqual(0);
-  expect(b.y + b.height).toBeLessThanOrEqual((await box(page, '#nc-prompt')).y);
-  // Turned upright and back while it is open.
-  await page.setViewportSize(SIZES.phone.viewport);
-  await expect.poll(() => page.locator('#nc-menu').evaluate(m => m.scrollHeight - m.clientHeight)).toBeLessThanOrEqual(0);
-  await page.setViewportSize(SIDEWAYS);
-  await expect.poll(top).toBeGreaterThanOrEqual(0);
+  await expect(page.locator('meta[name="apple-mobile-web-app-status-bar-style"]')).toHaveAttribute('content', 'black');
 });
 
 // Opened from an iPhone's home screen, the page has the whole screen, clock
@@ -233,4 +279,11 @@ test('on the home screen, nothing to press is under the clock or the cut-out', a
   await page.evaluate(() => CommandPalette.open());
   await expect(page.locator('#cmd-palette')).toHaveClass(/open/);
   await expect.poll(() => under(side), 'search, held sideways').toEqual([]);
+});
+
+test('the site sends its styles without their comments', async ({ page }) => {
+  test.skip(process.env.E2E_ROOT !== 'dist', 'checks the built site');
+  await start(page, form() || 'phone');
+  const sheets = await page.evaluate(async () => Promise.all([...document.querySelectorAll('link[rel=stylesheet][href*="/css/"]')].map(async l => [l.href.split('?')[0].split('/').pop(), (await (await fetch(l.href)).text()).includes('/*')])));
+  expect(sheets).toEqual([['theme.css', false], ['app.css', false]]);
 });

@@ -1825,16 +1825,17 @@ const NiceChatView = (() => {
     form?.classList.toggle('is-menu', open);
     if (open) form?.classList.add('is-open');
     if (!open) { if (refocus) more.focus(); return; }
+    // As tall as the room over the prompt, and it scrolls: on a phone on its
+    // side the first entries were above the screen.
+    const fit = () => { if (form) menu.style.maxHeight = Math.max(96, Math.floor(Utils.roomAbove(form.getBoundingClientRect().top)) - 16) + 'px'; };
+    const views = [window, window.visualViewport].filter(Boolean);
+    fit();
+    views.forEach(v => v.addEventListener('resize', fit));
     const outside = (e) => { if (!menu.contains(e.target) && !more.contains(e.target)) _setMenu(false); };
     const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); _setMenu(false, true); } };
-    // No taller than the room over the box, which is little on a phone held
-    // sideways: the menu scrolls there.
-    const fit = () => { if (form) menu.style.maxHeight = Math.max(0, form.getBoundingClientRect().top - 16) + 'px'; };
-    fit();
-    window.addEventListener('resize', fit);
     document.addEventListener('pointerdown', outside, true);
     document.addEventListener('keydown', key, true);
-    _menuOff = () => { window.removeEventListener('resize', fit); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', key, true); };
+    _menuOff = () => { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', key, true); views.forEach(v => v.removeEventListener('resize', fit)); };
     menu.querySelector('.nc-mitem:not([hidden])')?.focus({ preventScroll: true });
   }
 

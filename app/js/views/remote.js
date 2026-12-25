@@ -192,13 +192,13 @@ const RemoteView = (() => {
   }
 
   function _paintNoHost() {
-    // The computer's code holds a link only the phone app opens: in a
-    // browser the steps would lead nowhere.
+    // Only the app can take a pairing code (it is a link that opens the app),
+    // so a phone's browser is told where Remote is, not steps that can't work.
     if (typeof NativeApp === 'undefined' || !NativeApp.isApp()) {
       _el.innerHTML = `
       <div class="remote-page remote-pair">
-        <h2 class="remote-pair-title">Remote is in the phone app</h2>
-        <p class="remote-lead">Pair it with your computer, and you can message Code, follow its work and answer its questions from your phone.</p>
+        <h2 class="remote-pair-title">Remote is in the La Forge app</h2>
+        <p class="remote-lead">Open La Forge on your iPhone or iPad to message Code on your computer, follow its work and answer its questions.</p>
       </div>`;
       return;
     }

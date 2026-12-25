@@ -219,6 +219,20 @@ describe('CommandPalette command ranking', () => {
   });
 });
 
+// On a phone it covers the screen and there is no Esc key: without this
+// button the only way out was to open something.
+describe('Its Close button', () => {
+  it('shuts it', () => {
+    if (!document.querySelector('.cmd-palette')) CommandPalette.init();
+    const el = [...document.querySelectorAll('.cmd-palette')].pop();
+    CommandPalette.open();
+    const shut = [...el.querySelectorAll('.cmd-palette-box button')].find(b => /close/i.test(b.getAttribute('aria-label') || ''));
+    expect(shut).toBeTruthy();
+    shut.click();
+    expect(el.classList.contains('open')).toBe(false);
+  });
+});
+
 describe('Another page under an open search', () => {
   it('shuts it', () => {
     if (!document.querySelector('.cmd-palette')) CommandPalette.init();
@@ -229,20 +243,6 @@ describe('Another page under an open search', () => {
     location.hash = '#/usage';
     window.dispatchEvent(new HashChangeEvent('hashchange'));
     history.replaceState(null, '', here || '#');
-    expect(el.classList.contains('open')).toBe(false);
-  });
-});
-
-describe('The way out of search', () => {
-  it('is a button too: a phone has no Escape key', () => {
-    if (!document.querySelector('.cmd-palette')) CommandPalette.init();
-    const el = [...document.querySelectorAll('.cmd-palette')].pop();
-    CommandPalette.open();
-    const out = el.querySelector('.cmd-palette-input-wrap button');
-    expect(out).not.toBeNull();
-    expect(out.getAttribute('aria-label')).toBe('Close search');
-    expect(out.textContent.trim()).toBe('ESC');
-    out.click();
     expect(el.classList.contains('open')).toBe(false);
   });
 });

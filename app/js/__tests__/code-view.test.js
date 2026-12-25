@@ -132,12 +132,10 @@ describe('CodeView on the website', () => {
     expect(el.querySelector('.code-view')).toBeNull();
   });
 
-  // No browser can open a pairing link: only the phone app is paired.
-  it('leads somewhere: the download on a computer, the phone app on a phone', async () => {
+  // A pairing code opens the phone app; no browser can take one.
+  it('leads to the download, and not to a pairing that a browser cannot do', async () => {
     const { el } = await mountView(CodeView);
-    expect(el.querySelector('.code-empty-get').href).toBe('https://laforgeos.com/download');
-    expect(el.querySelector('.code-empty-phone').textContent).toMatch(/pair the La\sForge app with your computer/);
-    expect(el.querySelector('a[href="#/remote"]')).toBeNull();
+    expect([...el.querySelectorAll('a')].map(a => a.href)).toEqual(['https://laforgeos.com/download']);
   });
 });
 
