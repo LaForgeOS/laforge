@@ -2875,8 +2875,19 @@ describe('NiceChatView effort', () => {
     expect(post).not.toHaveBeenCalled();
     window.dispatchEvent(new MessageEvent('message', { data: { type: 'nice-artifact-ready' }, source: frame.contentWindow }));
     expect(post).toHaveBeenCalledWith({ type: 'nice-artifact', html: '<!DOCTYPE html><p id="x">Hi</p><script>x.textContent = 42</script>' }, '*');
+    // A loop in it that never ends is stopped there, and the panel says so,
+    // until the page is opened anew.
+    const note = () => el.querySelector('.nc-artifact-state').textContent.trim();
+    window.dispatchEvent(new MessageEvent('message', { data: { type: 'nice-artifact-stopped' }, source: window }));
+    expect(note()).toBe('');
+    window.dispatchEvent(new MessageEvent('message', { data: { type: 'nice-artifact-stopped' }, source: frame.contentWindow }));
+    expect(note()).toBe('The page ran too long and was stopped');
+    window.dispatchEvent(new MessageEvent('message', { data: { type: 'nice-artifact-ready' }, source: frame.contentWindow }));
+    expect(note()).toBe('');
+    window.dispatchEvent(new MessageEvent('message', { data: { type: 'nice-artifact-stopped' }, source: frame.contentWindow }));
     // Code shows it to edit; Close puts the panel away.
     el.querySelector('[data-act="artifact-view"][data-view="code"]').click();
+    expect(note()).toBe('');
     expect(el.querySelector('#nc-artifact-edit').value).toContain('<script>x.textContent = 42</script>');
     el.querySelector('[data-act="artifact-close"]').click();
     expect(el.querySelector('.nc-side')).toBeNull();

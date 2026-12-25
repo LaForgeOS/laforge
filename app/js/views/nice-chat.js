@@ -1392,7 +1392,7 @@ const NiceChatView = (() => {
   }
   // The panel's foot: what changed, and Save or Undo.
   function _artifactStateHTML() {
-    if (!_artifactChanged()) return '';
+    if (!_artifactChanged()) return _artifact && _artifact.stopped && _artifact.view === 'preview' ? '<span class="nc-artifact-note">The page ran too long and was stopped</span>' : '';
     return `<span class="nc-artifact-note">Not saved</span>
       <button type="button" class="nc-cta nc-artifact-btn" data-act="artifact-revert">Undo changes</button>
       <button type="button" class="nc-cta nc-artifact-btn nc-artifact-save" data-act="artifact-save">Save</button>`;
@@ -1448,8 +1448,13 @@ const NiceChatView = (() => {
   // The frame says it is ready; it gets the page (and only from its own window).
   function _onFrameMessage(e) {
     const frame = _el && _el.querySelector('.nc-artifact-frame');
-    if (!frame || !_artifact || e.source !== frame.contentWindow || !e.data || e.data.type !== 'nice-artifact-ready') return;
-    frame.contentWindow.postMessage({ type: 'nice-artifact', html: _artifactPage(_artifact) }, '*');
+    if (!frame || !_artifact || e.source !== frame.contentWindow || !e.data) return;
+    const ready = e.data.type === 'nice-artifact-ready';
+    if (!ready && e.data.type !== 'nice-artifact-stopped') return;
+    // A loop in the page that never ended was stopped there, or this is a page anew.
+    _artifact.stopped = !ready;
+    _paintArtifactState();
+    if (ready) frame.contentWindow.postMessage({ type: 'nice-artifact', html: _artifactPage(_artifact) }, '*');
   }
   async function _copyCode(chatId, msgId, i, btn) {
     const b = _blockOf(chatId, msgId, i);
