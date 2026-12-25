@@ -42,6 +42,16 @@ describe('ChatShare', () => {
     ] });
   });
 
+  it('says which replies were stopped, and which were cut off', () => {
+    const { m } = ChatShare.pack(chat, [
+      { role: 'assistant', text: 'Half way', status: 'stopped' },
+      { role: 'assistant', text: 'Half a li', status: 'stopped', cut: true },
+      // At the model's length limit.
+      { role: 'assistant', text: 'As far as it got', cut: true },
+    ]);
+    expect(m.map(x => x.x)).toEqual(['Half way\n\n_Stopped._', ...['Half a li', 'As far as it got'].map(t => t + '\n\n_The reply was cut off before it finished._')]);
+  });
+
   it('says where a picture was made, and lists a reply\'s web sources', () => {
     const { m } = ChatShare.pack(chat, [
       { role: 'user', text: 'A wide picture of a fox' },

@@ -4322,9 +4322,7 @@ const NiceChatView = (() => {
       const who = m.role === 'user' ? 'You' : _label(m.model || _chatModel(chat));
       const files = (m.files || []).map(f => f.name).join(', ');
       const said = [String(m.text || '').trim(), ChatShare.extras(m)].filter(Boolean).join('\n\n');
-      const ended = m.cut ? `_${BROKE_NOTE}_` : '_Stopped._';
-      const body = m.status === 'stopped' ? (said ? said + '\n\n' + ended : ended) : said;
-      out.push(`**${who}:**${files ? ` _(${files})_` : ''}\n\n${body}`);
+      out.push(`**${who}:**${files ? ` _(${files})_` : ''}\n\n${said}`);
     }
     return out.join('\n\n');
   }
