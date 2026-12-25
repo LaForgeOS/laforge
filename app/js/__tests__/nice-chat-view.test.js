@@ -626,8 +626,27 @@ describe('NiceChatView', () => {
     State.set('user', undefined);
     mount('/chat/' + c.id, { id: c.id });
     State.set('user', null);
-    expect(el.querySelector('.app-empty h2').textContent).toBe('This chat is gone');
+    expect(el.querySelector('.app-empty h2').textContent).toBe('Sign in to open this chat');
     localStorage.removeItem('sb-test-auth-token');
+  });
+
+  it('asks a signed-out visitor to sign in for a chat or project that is not here, and opens it then', () => {
+    const c = ChatStore.createChat();
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Mine' });
+    State.set('user', null);
+    ChatStore._reset();
+    const was = globalThis.AuthModal;
+    globalThis.AuthModal = { open: vi.fn() };
+    mount('/project/p1', { id: 'p1' });
+    expect(el.querySelector('.app-empty h2').textContent).toBe('Sign in to open this project');
+    NiceChatView.destroy();
+    mount('/chat/' + c.id, { id: c.id });
+    expect(el.querySelector('.app-empty').textContent).toContain('If it is in your account, it opens once you sign in.');
+    el.querySelector('.app-empty button').click();
+    expect(AuthModal.open).toHaveBeenCalledWith('Sign in to open this chat');
+    globalThis.AuthModal = was;
+    State.set('user', { id: 'u1', email: 'ben@test.com' });
+    expect(el.querySelector('.nc-bubble').textContent).toBe('Mine');
   });
 
   describe('a long chat', () => {
