@@ -11,7 +11,10 @@
  *     unsent or unanswered, it is put back in the box,
  *   - a pairing link is judged once the session is known, and one that
  *     failed can be scanned again,
- *   - Cancel on the computer's code calls the pairing off at RemoteHost.
+ *   - Cancel on the computer's code calls the pairing off at RemoteHost,
+ *   - what Code does on the computer is on screen only while this device is
+ *     signed in to that computer's account,
+ *   - a plan can be answered from the phone, as on the computer.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
@@ -354,6 +357,124 @@ describe('RemoteView on the phone: a message that did not go', () => {
   });
 });
 
+describe('RemoteView on the phone: whose work it shows', () => {
+  const secret = { ...SNAP, thread: [{ role: 'user', text: 'secret work' }] };
+  const thread = () => q('#remote-thread').textContent;
+  const SIGN_IN = 'Sign in to La Forge on this device first, with the same account as your computer.';
+  const OTHER = 'This device and your computer are signed in to different La Forge accounts.';
+  const hellos = (c) => c.heard.filter(b => b.t === 'hello').map(b => b.user);
+
+  it('asks a signed-out device to sign in, says nothing to the computer, and connects once it is signed in', async () => {
+    State.set('user', null);
+    const c = await attachComputer(() => ({ t: 'snap', s: secret }));
+    await openPhone();
+    expect(statusText()).toBe(SIGN_IN);
+    expect(c.heard).toEqual([]);
+    State.set('user', { id: 'u1' });
+    await settle();
+    expect(hellos(c)).toEqual(['u1']);
+    expect(thread()).toContain('secret work');
+  });
+
+  it('clears the screen when the device is signed out, and shows nothing sent after that', async () => {
+    const c = await attachComputer(() => ({ t: 'snap', s: secret }));
+    await openPhone();
+    expect(thread()).toContain('secret work');
+    State.set('user', { id: 'u1', is_admin: true });   // the same person
+    expect(thread()).toContain('secret work');
+    State.set('user', null);
+    expect(thread()).not.toContain('secret work');
+    expect(statusText()).toBe(SIGN_IN);
+    await c.say({ t: 'snap', s: secret });
+    expect(thread()).not.toContain('secret work');
+    expect(q('#remote-input').disabled).toBe(true);
+  });
+
+  it('asks nothing of a computer that was paired by another account', async () => {
+    const c = await attachComputer(() => ({ t: 'snap', s: secret }));
+    Remote.savePair({ ...hostPair, user: 'u1' });
+    State.set('user', { id: 'u2' });
+    RemoteView.render(el);
+    await settle();
+    expect(statusText()).toBe(OTHER);
+    expect(c.heard).toEqual([]);
+    // Unpairing is still offered.
+    expect(q('[data-act="forget"]')).not.toBeNull();
+  });
+
+  it('clears the screen when the computer turns it away, keeps asking, and comes back by itself', async () => {
+    let ok = true;
+    const c = await attachComputer((b) => (ok ? { t: 'snap', s: secret } : { t: 'refused', why: OTHER }));
+    await openPhone();
+    ok = false;
+    type('one more thing');
+    await settle();
+    expect(statusText()).toBe(OTHER);
+    expect(thread()).not.toContain('secret work');
+    expect(q('#remote-input').value).toBe('one more thing');   // it did not go
+    const before = hellos(c).length;
+    vi.advanceTimersByTime(5000);
+    await settle();
+    expect(hellos(c).length).toBe(before + 1);
+    expect(statusText()).toBe(OTHER);
+    ok = true;
+    vi.advanceTimersByTime(5000);
+    await settle();
+    expect(statusText()).toBe('site · Sonnet');
+    expect(thread()).toContain('secret work');
+    // The reason is past: it is no error in the thread.
+    expect(thread()).not.toContain(OTHER);
+  });
+
+  it('waits for a session that is still being restored', async () => {
+    State._reset();
+    const c = await attachComputer();
+    await openPhone();
+    expect(statusText()).toBe('Reaching your Mac…');
+    expect(c.heard).toEqual([]);
+    State.set('user', { id: 'u1' });
+    await settle();
+    expect(hellos(c)).toEqual(['u1']);
+    expect(statusText()).toBe('site · Sonnet');
+  });
+
+  it('keeps with a pairing which account it was made for', () => {
+    const { link } = Remote.newPairing({ name: 'your Mac', userId: 'u1' });
+    localStorage.clear();
+    expect(RemoteView.acceptLink(link)).toBe('');
+    expect(Remote.pairs()[0]).toMatchObject({ role: 'host', user: 'u1' });
+  });
+});
+
+describe('RemoteView on the phone: a plan', () => {
+  const planned = { ...SNAP, plan: { id: 'p-1' } };
+  const btn = (to) => q(`.code-plan [data-plan="${to}"]`);
+
+  it('offers what the computer offers, and sends one answer that names the plan', async () => {
+    const c = await attachComputer((b) => (b.t === 'plan' ? null : { t: 'snap', s: planned }));
+    await openPhone();
+    expect([...el.querySelectorAll('.code-plan [data-plan]')].map(b => b.textContent)).toEqual(['Yes, accept edits', 'Yes, ask first', 'Keep planning']);
+    btn('ask').click();
+    btn('edits') && btn('edits').click();
+    await settle();
+    expect(c.heard.filter(b => b.t === 'plan')).toEqual([{ t: 'plan', to: 'ask', plan: 'p-1', user: 'u1' }]);
+    expect(btn('ask').disabled).toBe(true);
+    // Carried out: the card goes with the next word from the computer.
+    await c.say({ t: 'snap', s: { ...SNAP, busy: true } });
+    expect(q('.code-plan')).toBeNull();
+  });
+
+  it('says why a go-ahead could not go out, and gives the buttons back', async () => {
+    const c = await attachComputer((b) => (b.t === 'plan' ? [{ t: 'sent', why: 'Open a folder in Code on your computer first.' }, { t: 'snap', s: planned }] : { t: 'snap', s: planned }));
+    await openPhone();
+    btn('edits').click();
+    await settle();
+    expect(q('#remote-thread').textContent).toContain('Open a folder in Code on your computer first.');
+    expect(btn('edits').disabled).toBe(false);
+    expect(c.heard.filter(b => b.t === 'plan')).toHaveLength(1);
+  });
+});
+
 describe('RemoteView.listen: pairing links', () => {
   let app, link, launch;
   beforeEach(() => {
@@ -454,6 +575,28 @@ describe('RemoteView.listen: pairing links', () => {
 });
 
 describe('RemoteView on the computer', () => {
+  it('lists the devices of whoever is signed in, and none to nobody', () => {
+    window.NiceDesktop = { isDesktop: true, platform: 'darwin' };
+    const real = globalThis.RemoteHost;
+    globalThis.RemoteHost = { CHANGED: real.CHANGED, sweep: vi.fn(), forget: vi.fn() };
+    Remote.savePair({ ...asComputer, id: 'a', name: 'My iPhone', user: 'u1' });
+    Remote.savePair({ ...asComputer, id: 'b', name: 'Their iPad', user: 'u2' });
+    Remote.savePair({ ...asComputer, id: 'c', name: 'From before' });
+    const names = () => [...el.querySelectorAll('.remote-row-name')].map(n => n.textContent);
+    try {
+      RemoteView.render(el);
+      expect(names()).toEqual(['My iPhone', 'From before']);
+      State.set('user', { id: 'u2' });
+      RemoteView.render(el);
+      expect(names()).toEqual(['Their iPad', 'From before']);
+      State.set('user', null);
+      RemoteView.render(el);
+      expect(names()).toEqual([]);
+      expect(el.textContent).toContain('Sign in to La Forge to pair a phone or see the paired ones.');
+      expect(q('.remote-h')).toBeNull();
+    } finally { globalThis.RemoteHost = real; }
+  });
+
   it('calls a pairing off at RemoteHost when Cancel is clicked', async () => {
     window.NiceDesktop = { isDesktop: true, platform: 'darwin' };
     globalThis.qrcode = () => ({ addData() {}, make() {}, getModuleCount: () => 1, isDark: () => false });

@@ -90,7 +90,7 @@ const Remote = (() => {
    */
   function newPairing({ name, userId }) {
     const pair = {
-      id: randomId(9), key: randomId(32), role: 'remote', name: '', pending: true,
+      id: randomId(9), key: randomId(32), role: 'remote', name: '', pending: true, user: userId || '',
       expires: Date.now() + PAIR_MS, created: Date.now(),
     };
     savePair(pair);
@@ -217,6 +217,7 @@ const Remote = (() => {
 const RemoteHost = (() => {
   const _links = new Map();   // pair id → link
   let _offWatch = null;
+  let _offUser = null;
   const CHANGED = 'nice:remote-pairs';
 
   const _user = () => (typeof State !== 'undefined' && State.get('user')) || null;
@@ -274,12 +275,35 @@ const RemoteHost = (() => {
   const _snapNow = () => { const code = _code(); return { t: 'snap', s: code ? _fit(code.snapshot()) : NOTHING }; };
   const _kept = (id) => Remote.pairs().find(p => p.id === id && p.role === 'remote') || null;
 
-  // Only a phone that took up its pairing follows the work: a code still
-  // waiting to be scanned, or one cancelled, is sent nothing.
+  // The account each phone last spoke for. A phone follows the work only
+  // while that is the account signed in here: not one that was signed out
+  // since, not the phone of whoever was signed in before, not a code still
+  // waiting to be scanned, and none that has said nothing since La Forge
+  // was opened. A phone that hears nothing says hello again by itself.
+  const _spoke = new Map();   // pair id → account id
+  function _follows(id) {
+    const p = _kept(id);
+    const user = _user();
+    return !!p && !p.pending && !!user && _spoke.get(id) === user.id;
+  }
+
   async function _sendAll(body) {
-    for (const [id, link] of _links) {
-      const p = _kept(id);
-      if (p && !p.pending) link.send(body);
+    for (const [id, link] of _links) if (_follows(id)) link.send(body);
+  }
+
+  // Why a phone that speaks for `account` ('' for none) can't work here.
+  const _refusal = (account) => (!_user() ? 'Sign in to La Forge on your computer first.'
+    : account ? 'This device and your computer are signed in to different La Forge accounts.'
+      : 'Sign in to La Forge on this device first, with the same account as your computer.');
+
+  // Someone else signed in here, or nobody: the phones that followed the
+  // work are told so, and are sent nothing more.
+  function _onUser() {
+    for (const [id, account] of _spoke) {
+      if (_follows(id)) continue;
+      const link = _links.get(id);
+      if (link) link.send({ t: 'refused', why: _refusal(account) });
+      _spoke.delete(id);
     }
   }
 
@@ -289,6 +313,7 @@ const RemoteHost = (() => {
   function _drop(id) {
     const link = _links.get(id);
     if (link) { link.close(); _links.delete(id); }
+    _spoke.delete(id);
     Remote.removePair(id);
     _changed();
   }
@@ -303,17 +328,19 @@ const RemoteHost = (() => {
     const user = _user();
     // Only a phone signed in to this same account works this computer.
     if (!user || body.user !== user.id) {
+      _spoke.delete(pair.id);
       const link = _links.get(pair.id);
-      if (link) link.send({ t: 'refused', why: user ? 'This phone is signed in to another La Forge account.' : 'Sign in to La Forge on your computer first.' });
+      if (link) link.send({ t: 'refused', why: _refusal(body.user) });
       return;
     }
     const link = _links.get(pair.id);
     if (!link) return;
+    _spoke.set(pair.id, user.id);
     // The phone unpaired itself: this side forgets it too.
     if (body.t === 'bye') { forget(pair.id); return; }
     if (body.t === 'hello') {
       const first = !!pair.pending;
-      const p = Remote.updatePair(pair.id, { pending: false, expires: 0, name: String(body.device || 'Phone').slice(0, 60), last: Date.now() });
+      const p = Remote.updatePair(pair.id, { pending: false, expires: 0, user: user.id, name: String(body.device || 'Phone').slice(0, 60), last: Date.now() });
       if (p) Object.assign(pair, p);
       if (first && typeof Notify !== 'undefined') Notify.send({ title: 'Remote paired', message: `${pair.name} can now work Code on this computer.`, type: 'success' });
       _changed();
@@ -324,7 +351,7 @@ const RemoteHost = (() => {
     }
     // The user at work on their phone is using La Forge: the idle sign-out
     // here counts from it. Asking where things stand ('get') is not use.
-    if (['send', 'answer', 'stop'].includes(body.t) && typeof IdleTimeout !== 'undefined' && IdleTimeout.use) IdleTimeout.use();
+    if (['send', 'answer', 'plan', 'stop'].includes(body.t) && typeof IdleTimeout !== 'undefined' && IdleTimeout.use) IdleTimeout.use();
     const code = _code();
     if (body.t === 'send') {
       const why = code ? await code.send(body.text) : 'Code isn\'t loaded.';
@@ -335,6 +362,10 @@ const RemoteHost = (() => {
       // answer for that one only. An answer that names none is dropped.
       const named = (typeof body.ask === 'string' && body.ask !== '') || typeof body.ask === 'number';
       if (code && named) code.answer(!!body.ok, !!body.always, body.ask);
+    } else if (body.t === 'plan') {
+      // The same for a plan: it is named, and so is what to do with it.
+      const why = code && body.plan ? await code.plan(body.to, body.plan) : '';
+      if (why) link.send({ t: 'sent', why });
     } else if (body.t === 'stop') {
       if (code) code.stop();
     }
@@ -342,12 +373,11 @@ const RemoteHost = (() => {
     link.send(_snapNow());
   }
 
-  // A phone that has been told this computer isn't answering hears as soon
-  // as it is: where Code stands, sent when the channel comes up.
+  // A phone that followed the work hears where Code stands as soon as a
+  // channel that dropped is back.
   function _greet(id) {
     const link = _links.get(id);
-    const p = _kept(id);
-    if (link && p && !p.pending && _user()) link.send(_snapNow());
+    if (link && _follows(id)) link.send(_snapNow());
   }
 
   async function _join(pair) {
@@ -370,6 +400,7 @@ const RemoteHost = (() => {
     sweep();
     const mine = Remote.pairs().filter(p => p.role === 'remote');
     for (const p of mine) { try { await _join(p); } catch { /* tried again on the next start */ } }
+    if (!_offUser && typeof State !== 'undefined' && State.on) { State.on('user', _onUser); _offUser = () => State.off('user', _onUser); }
     const code = _code();
     if (code && !_offWatch && _links.size) _offWatch = code.watch((snap) => _sendAll({ t: 'snap', s: _fit(snap) }));
   }
@@ -395,6 +426,7 @@ const RemoteHost = (() => {
   function forget(id) {
     const link = _links.get(id);
     if (link) { link.send({ t: 'unpaired' }); link.close(); _links.delete(id); }
+    _spoke.delete(id);
     Remote.removePair(id);
     _changed();
   }
