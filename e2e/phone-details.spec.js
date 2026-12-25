@@ -19,6 +19,8 @@ import { SIZES, form, onlyAt, chromiumOnly } from './devices.js';
  *   - at every phone width, nothing leaves the screen or lies on something
  *     else: a long project name, the tools that are on, a connector's row,
  *   - a small button takes a thumb,
+ *   - a scheduled chat's words have room beside its buttons, or stand above
+ *     them, with the switch by the title on a phone,
  *   - scrolling back up a page shows no turning arrow over it,
  *   - on the home screen, the page starts under the clock.
  */
@@ -276,6 +278,38 @@ test('a small button takes a thumb', async ({ page }) => {
   await page.evaluate(() => { const p = ChatStore.createProject('Trip'); ChatStore.setProjectInstructions(p.id, 'Be brief'); Router.navigate('#/project/' + p.id); });
   await page.locator('.nc-instr-edit').first().waitFor();
   expect(await reach('.nc-instr-edit')).toBe(true);
+});
+
+test('a scheduled chat has room for its words, beside its buttons or above them', async ({ page }) => {
+  await start(page, form() || 'tablet');
+  await page.evaluate(() => {
+    const plan = { prompt: 'What is new?', cron: '0 8 * * 1-5', tz: 'America/New_York', model: 'claude-5-5-haiku', connectors: [], monthly_cap_micros: 1000000 };
+    const daily = { ...plan, id: 's1', title: 'Morning brief', enabled: true };
+    const run = { id: 'r1', schedule_id: 's1', status: 'done', prompt: plan.prompt, reply: 'Nothing.', cost_micros: 1800, queued_at: '2026-12-24T13:00:00Z', finished_at: '2026-12-24T13:00:20Z' };
+    ChatSchedules.list = async () => [daily];
+    ChatSchedules.runs = async () => [run];
+    State.set('user', { id: 'phone-e2e', email: 'phone@e2e.test' }); State.set('guestMode', false);
+    ChatStore.addScheduledRun(daily, run);
+    location.hash = '#/scheduled';
+  });
+  const item = page.locator('.sched-item');
+  await item.getByRole('button', { name: 'Open chat' }).waitFor();
+  for (const width of form() ? [null] : [834, 1024, 1440]) {
+    if (width) await page.setViewportSize({ width, height: 900 });
+    const r = await item.evaluate((el) => ({ words: el.querySelector('.sched-main').getBoundingClientRect().width, all: el.clientWidth }));
+    expect(r.words, `${width || form()}: ${JSON.stringify(r)}`).toBeGreaterThanOrEqual(Math.min(260, r.all) - 1);
+  }
+  // On a phone its switch stands by the title, on no line of its own.
+  if (form() && form() !== 'phone') return;
+  if (!form()) await page.setViewportSize({ width: 390, height: 844 });
+  const at = await item.evaluate((el) => {
+    const box = (s) => { const r = el.querySelector(s).getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
+    const words = document.createRange(); words.selectNodeContents(el.querySelector('.sched-main'));
+    return { name: box('.settings-row-name'), knob: box('.settings-switch'), words: Math.max(...[...words.getClientRects()].map(r => r.right)), edge: el.getBoundingClientRect().right };
+  });
+  expect(at.knob.top).toBeLessThan(at.name.bottom);
+  expect(at.knob.left).toBeGreaterThan(at.words);
+  expect(at.knob.right).toBeLessThanOrEqual(at.edge + 0.5);
 });
 
 test('the last row of a list in Settings has no line under it', async ({ page }) => {

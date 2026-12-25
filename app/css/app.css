@@ -5431,10 +5431,11 @@ button.themes-change { min-height:0; border:0; background:none; font-family:var(
 .sched-empty { gap:8px; font-size:var(--text-sm); color:var(--text); }
 .sched-empty p { margin:0; }
 .sched-list { padding:4px 18px; gap:0; }
-.sched-item { display:flex; align-items:center; gap:14px; padding:12px 0; border-bottom:1px solid var(--border); }
+/* Its buttons stand beside the words while those have room, and else below. */
+.sched-item { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; padding:12px 0; border-bottom:1px solid var(--border); }
 .sched-item:last-child { border-bottom:none; }
 .sched-item.is-off .settings-row-name { color:var(--text-muted); }
-.sched-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+.sched-main { flex:1 1 260px; min-width:0; display:flex; flex-direction:column; gap:2px; }
 .sched-main .settings-row-desc { margin-top:0; overflow-wrap:anywhere; }
 .sched-run.is-error { color:var(--color-error); }
 .sched-acts { display:flex; align-items:center; flex-wrap:wrap; justify-content:flex-end; gap:6px; }
@@ -5454,8 +5455,12 @@ button.themes-change { min-height:0; border:0; background:none; font-family:var(
 .sched-form-err[hidden] { display:none; }
 .sched-form-acts { display:flex; justify-content:flex-end; gap:8px; }
 @media (max-width:640px) {
-  .sched-intro, .sched-item { flex-direction:column; align-items:stretch; }
+  .sched-intro { flex-direction:column; align-items:stretch; }
   .sched-acts { justify-content:flex-start; }
+  /* The switch stands by the title: after four buttons it fell on a line of its own. */
+  .sched-item { position:relative; }
+  .sched-main { padding-inline-end:52px; }
+  .sched-acts .settings-switch { position:absolute; top:12px; inset-inline-end:0; }
 }
 .settings-danger-actions { display:flex; gap:.6rem; justify-content:flex-end; margin-top:.4rem; }
 
