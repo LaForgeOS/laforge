@@ -57,7 +57,6 @@
        DeepSeek Flash "1M" (api-docs.deepseek.com/quick_start/pricing)
        Kimi K3.1 Pro 1,048,576 (platform.kimi.ai/docs/pricing/chat)
        Mistral Large 4 "1M", Small 4 "256K" (docs.mistral.ai/models/…)
-       Nemotron 3.5 Super 262,144 (build.nvidia.com's page for it, read 2026-12-24)
      Rounded figures are taken as the round number (1M as 1,000,000). */
   const MODEL_CATALOG = [
     // 2026-11-28 lineup: ids stay so saved chats, agents and settings keep
@@ -85,7 +84,6 @@
     { id: 'kimi-k2-6',        name: 'Kimi K3.1 Pro',     provider: 'Moonshot AI', speed: 'slow',   quality: 'excellent', desc: 'Agentic open-source model built for long-horizon tool work.',        context: 1048576, icon: 'circle', vision: false, pdf: false, audio: false, video: false, was: ['Kimi K2.6'], open: true },
     { id: 'gpt-6-1-terra',    name: 'GPT-6.1 Terra',     provider: 'OpenAI',    speed: 'fast',    quality: 'excellent', desc: 'OpenAI\'s mid-range model, between Luna and Sol. Coding and computer use.', context: 922000, icon: 'circle', vision: true,  pdf: false, audio: false, video: false, search: true },
     { id: 'claude-5-5-haiku', name: 'Claude Haiku 5.5',  provider: 'Anthropic', speed: 'fastest', quality: 'good',      desc: 'Anthropic\'s fastest model. Quick answers and everyday tasks.',      context: 1000000, icon: 'circle', vision: true,  pdf: true,  audio: false, video: false, search: true },
-    { id: 'nemotron-3-super', name: 'Nemotron 3.5 Super', provider: 'NVIDIA',    speed: 'fast',    quality: 'good',      desc: 'Efficient open reasoning. 120B parameters, 12B active per pass.',    context: 262144, icon: 'circle', vision: false, pdf: false, audio: false, video: false, open: true },
     // Mistral's open-weight models, on Mistral's own API (pinned upstream
     // mistral-large-4-0 / mistral-small-2603 in nice-ai).
     { id: 'mistral-large-4',  name: 'Mistral Large 4',   provider: 'Mistral AI', speed: 'medium', quality: 'excellent', desc: 'Mistral\'s open-weight flagship. Long context, and it reads images.', context: 1000000, icon: 'circle', vision: true,  pdf: false, audio: false, video: false, open: true },

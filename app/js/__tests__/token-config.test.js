@@ -55,7 +55,7 @@ describe('TokenConfig — prices by real tokens', () => {
     // $8 / $40 per 1M is 8 and 40 micros a token.
     expect(TokenConfig.costMicros('claude-4-7-opus', 1000, 1000)).toBe(48_000);
     expect(TokenConfig.costMicros('claude-4-7-opus', 1e6, 0)).toBe(8_000_000);
-    expect(TokenConfig.costMicros('nemotron-3-super', 1, 0)).toBe(1); // 0.18 micros rounds up
+    expect(TokenConfig.costMicros('gpt-5-mini', 1, 0)).toBe(1); // 0.20 micros rounds up
     expect(TokenConfig.costMicros('claude-4-7-opus', -5, undefined)).toBe(0);
   });
 
@@ -77,7 +77,7 @@ describe('TokenConfig — prices by real tokens', () => {
 
   it('names the rate per 1M tokens', () => {
     expect(TokenConfig.rateLabel('claude-4-6-sonnet')).toBe('$4 in · $20 out per 1M tokens');
-    expect(TokenConfig.rateLabel('nemotron-3-super')).toBe('$0.18 in · $0.90 out per 1M tokens');
+    expect(TokenConfig.rateLabel('gpt-oss-120b')).toBe('$0.66 in · $1.42 out per 1M tokens');
   });
 
   it('prices a short message at 100 tokens in and 300 out', () => {

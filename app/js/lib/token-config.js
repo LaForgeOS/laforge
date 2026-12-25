@@ -39,7 +39,6 @@ const TokenConfig = (() => {
     'grok-4-3':           { pool: 'standard', tier: 'standard', pricing: { input: 2.00,  output: 6.00, long: { over: 199_999, input: 4.00, output: 12.00 } } },
     'deepseek-v4-flash':  { pool: 'standard', tier: 'standard', pricing: { input: 0.15,  output: 0.60   } },
     'kimi-k2-6':          { pool: 'standard', tier: 'standard', pricing: { input: 2.00,  output: 10.00  } },
-    'nemotron-3-super':   { pool: 'standard', tier: 'standard', pricing: { input: 0.09,  output: 0.45   } },
     'mistral-large-4':    { pool: 'standard', tier: 'standard', pricing: { input: 0.70,  output: 2.10   } },
     'mistral-small-4':    { pool: 'standard', tier: 'standard', pricing: { input: 0.15,  output: 0.60   } },
     'claude-5-5-haiku':   { pool: 'standard', tier: 'standard', pricing: { input: 0.10,  output: 0.50, long: { over: 100_000, input: 0.50, output: 2.50 } } },
@@ -76,7 +75,6 @@ const TokenConfig = (() => {
     'gpt-oss-120b':      { default: null,     levels: LMH },
     'deepseek-v4-flash': { default: 'high',   levels: ['low', 'high', 'max'] },
     'kimi-k2-6':         { default: 'low',    levels: ['low', 'high', 'max'] },
-    'nemotron-3-super':  { default: 'high',   levels: LMH },
     'mistral-large-4':   { default: 'low',    levels: LMH },
     'mistral-small-4':   { default: null,     levels: ['low', 'high'] },
   };
@@ -88,6 +86,7 @@ const TokenConfig = (() => {
   const LEGACY_MODELS = {
     'llama-4-scout':  { pool: 'standard', pricing: { input: 0.11, output: 0.34 } },
     'grok-4-1-fast':  { pool: 'standard', pricing: { input: 0.20, output: 0.50 } },
+    'nemotron-3-super': { pool: 'standard', pricing: { input: 0.09, output: 0.45 } },
   };
 
   /* ── Lookups ──────────────────────────────────────────────── */
