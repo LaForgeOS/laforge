@@ -38,6 +38,20 @@ describe('Confirm.ask', () => {
     await expect(p).resolves.toBe(false);
   });
 
+  it('takes a double click on what asks as one, and is not answered by it', async () => {
+    const press = (node, detail) => node.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+    document.body.insertAdjacentHTML('beforeend', '<button id="del">Delete</button>');
+    const said = [], del = document.getElementById('del');
+    del.addEventListener('click', () => Confirm.ask({ confirm: 'Delete', danger: true }).then(yes => said.push(yes)));
+    press(del, 1); press(box(), 2); press(box().querySelector('[data-answer="yes"]'), 3);
+    await Promise.resolve();
+    expect([said, !!box()]).toEqual([[], true]);
+    answer('yes');
+    await Promise.resolve();
+    expect(said).toEqual([true]);
+    del.remove();
+  });
+
   it('puts focus on Cancel for a destructive question, and back where it was after', async () => {
     const btn = document.createElement('button');
     document.body.appendChild(btn);

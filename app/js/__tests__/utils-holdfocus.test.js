@@ -211,4 +211,48 @@ describe('Utils.openWindow, for a window that is part of its page', () => {
     window.dispatchEvent(new HashChangeEvent('hashchange'));
     expect(isOpen()).toBe(true);
   });
+
+  describe('and the second press of a double', () => {
+    let now = 1000, open1;
+    // An iPhone counts every press as the first.
+    const press = (node, { after = 1000, count = 1, x = 40 } = {}) => {
+      const e = new MouseEvent('click', { bubbles: true, cancelable: true, detail: count, clientX: x, clientY: 40 });
+      Object.defineProperty(e, 'timeStamp', { value: now += after });
+      node.dispatchEvent(e);
+      return e;
+    };
+    beforeEach(() => { open1 = () => open(); opener.addEventListener('click', open1); });
+    afterEach(() => opener.removeEventListener('click', open1));
+
+    it('leaves the window that the first opened alone, on an iPhone too', () => {
+      for (const count of [2, 1]) {
+        press(opener);
+        expect(press(win, { after: 120, count }).defaultPrevented).toBe(true);
+        press(win.querySelector('#x'), { after: 120, count: count === 2 ? 3 : 1 });
+        expect(isOpen()).toBe(true);
+        press(win);
+        expect(isOpen()).toBe(false);
+      }
+    });
+
+    it('is any other press when it comes later, somewhere else, inside the window or from a key', () => {
+      for (const next of [{ after: 600 }, { after: 120, x: 90 }, { after: 120, count: 0 }]) {
+        press(opener);
+        press(win, next);
+        expect(isOpen()).toBe(false);
+      }
+      press(opener);
+      press(win.querySelector('.modal-box'));
+      press(win.querySelector('#x'), { after: 120, count: 2 });
+      expect(isOpen()).toBe(false);
+    });
+
+    it('can be told by a button that took the place of another', () => {
+      const seconds = [], hear = (e) => seconds.push(Utils.secondPress(e));
+      document.getElementById('one').addEventListener('click', hear);
+      press(document.getElementById('three')); press(document.getElementById('one'), { after: 200 });
+      press(document.getElementById('one')); press(document.getElementById('one'), { after: 50, count: 0 });
+      expect(seconds).toEqual([true, false, false]);
+    });
+  });
 });

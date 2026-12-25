@@ -392,6 +392,23 @@ const Utils = (() => {
     return !touch || e.metaKey || e.ctrlKey || !_keysOnScreen();
   }
 
+  /* The second press of a double was meant for what was there for the first,
+     so a window that the first opened doesn't get it, and a button that took
+     the place of another can ask (secondPress). By the clock and the place
+     too: an iPhone counts every press as the first. */
+  let _press = {}, _second = null;
+  document.addEventListener('click', (e) => {
+    const win = e.target.closest?.('dialog, [class*="modal-overlay"]') || null, { at, x, y, win: was } = _press;
+    _second = e.detail > 1 || (e.detail && e.timeStamp - at < 400 && Math.hypot(e.clientX - x, e.clientY - y) < 25) ? e : null;
+    if (!e.detail) return; // from a key, or the app itself
+    _press = { at: e.timeStamp, x: e.clientX, y: e.clientY, win };
+    if (!_second || !win || win === was) return;
+    _press.win = was;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+  const secondPress = (e) => e === _second;
+
   /* A dialog keeps the keyboard while it is up. Focus moves into the box,
      Tab and Shift+Tab stay inside it, Escape asks it to close, and when it
      closes focus goes back to whatever had it before. Returns the function
@@ -549,5 +566,5 @@ const Utils = (() => {
     box.insertAdjacentElement('afterend', note);
   }
 
-  return { esc, escAttr, safeUrl, sayMore, publicOrigin, here, loggedPath, dropKeys, makeRoom, holdRoom, freeRoom, hasRoom, bigStore, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, roomAbove, enterSends, holdFocus, onLeave, openWindow, shutWindow, toFront, plainError, isNetworkError, useWebFonts, KEYS };
+  return { esc, escAttr, safeUrl, sayMore, publicOrigin, here, loggedPath, dropKeys, makeRoom, holdRoom, freeRoom, hasRoom, bigStore, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, roomAbove, enterSends, secondPress, holdFocus, onLeave, openWindow, shutWindow, toFront, plainError, isNetworkError, useWebFonts, KEYS };
 })();

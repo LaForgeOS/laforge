@@ -210,6 +210,15 @@ describe('VoiceView, choosing the voice', () => {
     expect(el.querySelector('#voice-pick').hidden).toBe(true);
   });
 
+  it('stays shut at the second press of a double on Start, which it takes the place of', async () => {
+    await open();
+    const press = (detail) => el.querySelector('#voice-pick').dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+    press(2);
+    expect(el.querySelector('#voice-picker').hidden).toBe(true);
+    press(0);
+    expect(el.querySelector('#voice-picker').hidden).toBe(false);
+  });
+
   it('heads a character\'s list with its own voice, and keeps a provider\'s without playing it', async () => {
     theme(HAL, 'hal-9000');
     await open();

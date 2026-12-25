@@ -521,9 +521,7 @@ const ThemesView = (() => {
     box.addEventListener('close', close);
     box.addEventListener('click', async (e) => {
       const b = e.target.closest('button');
-      // The second click of a double was meant for what was there before:
-      // the card this window opened over, or Add, whose place Use takes.
-      if (e.detail > 1 && (e.target === box || (b && b.dataset.themeId))) return;
+      if (b && b.dataset.themeId && Utils.secondPress(e)) return; // of a double on Add
       if (e.target === box || (b && b.matches('.font-close'))) { close(); return; }
       if (!b) return;
       if (b.dataset.tab) show(b.dataset.tab);
@@ -723,7 +721,7 @@ const ThemesView = (() => {
       // Anywhere on a card picks it, as its button does; a row has only the button.
       const card = e.target.closest('.tcg[data-theme-card]');
       const use = e.target.closest('.themes-use[data-theme-id]');
-      if (use && e.detail > 1) return; // of a double click on Add
+      if (use && Utils.secondPress(e)) return; // of a double on Add
       if (card && !use && deck && deck.bring(card)) return;
       // One of the library's is looked at first.
       if (card && !use && _tab !== 'yours') { _open(el, card.dataset.themeCard); return; }

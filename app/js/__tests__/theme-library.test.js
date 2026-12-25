@@ -48,6 +48,14 @@ afterEach(() => { ThemesView.destroy(); ThemeEditorView.destroy(); go.mockRestor
 const open = async (tab = 'library') => { ThemesView.render(el, { tab }); await tick(); };
 const fail = (code, message) => () => { throw { code, message }; };
 
+// A press as a pointer makes it, `after` milliseconds from the last.
+let now = 1000;
+const press = (node, detail, after = detail > 1 ? 120 : 1000) => {
+  const e = new MouseEvent('click', { bubbles: true, cancelable: true, detail });
+  Object.defineProperty(e, 'timeStamp', { value: now += after });
+  node.dispatchEvent(e);
+};
+
 describe('the library', () => {
   it('shows what was shared, with its number and maker, to anyone', async () => {
     await open();
@@ -83,7 +91,6 @@ describe('the library', () => {
   });
 
   it('takes a double click on Add, or on its card, as one', async () => {
-    const press = (node, detail) => node.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
     await open();
     press($('.tcg-name'), 1); press($('.tl-look'), 2);
     expect($('.tl-look')).not.toBeNull();
@@ -94,6 +101,11 @@ describe('the library', () => {
     CustomThemes.remove(CustomThemes.list()[0].id);
     await open();
     press($('.tcg [data-add]'), 1); press($('.tcg .themes-use'), 2);
+    expect([Theme.current(), go.mock.calls.length]).toEqual(['nice-dark', 0]);
+    // An iPhone counts every press as the first.
+    CustomThemes.remove(CustomThemes.list()[0].id);
+    await open();
+    press($('.tcg [data-add]'), 1); press($('.tcg .themes-use'), 1, 120);
     expect([Theme.current(), go.mock.calls.length]).toEqual(['nice-dark', 0]);
     press($('.tcg .themes-use'), 1);
     expect([Theme.current(), go.mock.calls.at(-1)[0]]).toEqual([CustomThemes.list()[0].id, '#/voice?start=tap']);
@@ -310,6 +322,16 @@ describe('accepting them', () => {
     expect(calls.find(c => c[0] === 'library_theme_decide')[1]).toEqual({ p_id: 'w1', p_sent_at: at, p_accept: true, p_note: '' });
     expect(Notify.toast).toHaveBeenCalledWith('Dusk is #108', 'It is in the library now.');
     expect($('.themes-none').textContent).toBe('No themes are waiting.');
+  });
+
+  it('is not done by the second press of a double on its card', async () => {
+    db.library_theme_decide = () => 108;
+    await open('waiting');
+    press($('.tcg-name'), 1); press($('[data-do="accept"]'), 2);
+    expect([calls.some(c => c[0] === 'library_theme_decide'), !!$('.tl-look')]).toEqual([false, true]);
+    press($('[data-do="accept"]'), 1);
+    await tick(12);
+    expect(calls.filter(c => c[0] === 'library_theme_decide').length).toBe(1);
   });
 
   it('lists one that is no theme it can show, to be declined', async () => {

@@ -166,7 +166,8 @@ const VoiceView = (() => {
       _showStart(false);
       _ready().then((ok) => { if (ok && _run === run) _begin(); });
     });
-    el.querySelector('#voice-pick')?.addEventListener('click', () => _togglePicker());
+    // On a phone it takes Start's place: the second tap of a double isn't for it.
+    el.querySelector('#voice-pick')?.addEventListener('click', (e) => { if (!Utils.secondPress(e)) _togglePicker(); });
     el.querySelector('#voice-picker')?.addEventListener('click', _onPick);
     _onKey = (e) => {
       if (!_el || e.defaultPrevented) return;
