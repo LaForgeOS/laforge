@@ -14,7 +14,7 @@ import { resolve } from 'path';
 
 const HTML = readFileSync(resolve(import.meta.dirname, '../../index.html'), 'utf8');
 // The page's own scripts up to supabase-js, in order.
-const early = [...HTML.slice(0, HTML.indexOf('vendor/supabase-js')).matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
+const early = [...HTML.slice(0, HTML.indexOf('vendor/supabase-js')).matchAll(/<script>([\s\S]*?)<\/script\b[^>]*>/gi)].map(m => m[1]);
 // eslint-disable-next-line no-new-func
 const start = () => early.forEach(js => new Function(js)());
 

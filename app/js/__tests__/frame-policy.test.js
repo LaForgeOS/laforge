@@ -46,7 +46,7 @@ describe.each(['code-frame', 'artifact-frame'])('public/%s.html', (name) => {
 // Safari, and a phone's web view, run the frame on La Forge's own thread: a
 // loop in the page that never ended held the whole app, Close with it.
 describe('public/artifact-frame.html, a loop that never ends', () => {
-  const script = readFileSync(join(ROOT, 'public', 'artifact-frame.html'), 'utf8').match(/<script>([\s\S]*?)<\/script>/)[1];
+  const script = readFileSync(join(ROOT, 'public', 'artifact-frame.html'), 'utf8').match(/<script>([\s\S]*?)<\/script\b[^>]*>/i)[1];
   // The frame's own script on a window and a clock of ours, which moves on
   // a tenth of a second each time it is read.
   function frame() {

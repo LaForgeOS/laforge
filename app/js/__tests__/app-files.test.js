@@ -51,7 +51,7 @@ describe('the page, when the app\'s script does not arrive', () => {
   const loaded = (router) => {
     document.body.innerHTML = '<div id="app-view"></div>';
     const html = readFileSync(join(APP, 'index.html'), 'utf8');
-    const code = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).find(s => s.includes("'load'"));
+    const code = [...html.matchAll(/<script>([\s\S]*?)<\/script\b[^>]*>/gi)].map(m => m[1]).find(s => s.includes("'load'"));
     let onLoad;
     const win = { addEventListener: (type, fn) => { if (type === 'load') onLoad = fn; }, scrollTo() {}, location: { reload: vi.fn() } };
     new Function('window', 'location', 'Router', code)(win, win.location, router);
