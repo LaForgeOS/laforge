@@ -814,7 +814,10 @@ function _geminiBody(body, model, { streamed = false } = {}) {
       if (p.type === 'text') return p.text ? { text: p.text } : null;
       if (p.type === 'tool_use') {
         names.set(p.id, p.name);
-        return { functionCall: { name: p.name, args: p.input || {} }, ...(p.signature ? { thoughtSignature: p.signature } : {}) };
+        // A call a model made on the user's credit may carry that model's own
+        // ("<model>|…"), which Google would refuse the request for.
+        const own = p.signature && !String(p.signature).includes('|');
+        return { functionCall: { name: p.name, args: p.input || {} }, ...(own ? { thoughtSignature: p.signature } : {}) };
       }
       if (p.type === 'tool_result') {
         return { functionResponse: { name: p.name || names.get(p.tool_use_id) || 'tool', response: { content: _resultText(p.content) } } };

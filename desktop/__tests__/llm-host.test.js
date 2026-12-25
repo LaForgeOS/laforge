@@ -325,6 +325,14 @@ describe('chat', () => {
     expect(out.stop_reason).toBe('tool_use');
   });
 
+  it("never gives Google what another service's model kept on its call", async () => {
+    const { sent } = await chatWith('google', { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'ok' }] } }] }, {
+      model: 'byo:google:gemini-3-flash',
+      messages: [...messages, { role: 'assistant', content: [{ type: 'tool_use', id: 't9', name: 'list_files', input: {}, signature: 'gpt-6.2-astra|[{"type":"reasoning"}]' }] }, { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't9', content: '[]' }] }],
+    });
+    expect(sent.contents[3].parts[0]).toEqual({ functionCall: { name: 'list_files', args: {} } });
+  });
+
   it('turns what it cannot send into a note', async () => {
     const { sent } = await chatWith('anthropic', { content: [], stop_reason: 'end_turn' }, {
       model: 'byo:anthropic:claude-x', tools: [],
