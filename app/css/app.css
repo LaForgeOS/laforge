@@ -7528,7 +7528,7 @@ h2 + .te-part { margin-top:0; }
 .te-guide-in .te-guide-list { display:flex; flex-wrap:wrap; gap:4px 16px; }
 
 /* A reactor drawn there. Its movements are ours: it only says which. */
-.tc-own { overflow:hidden; }
+.tc.tc-own { overflow:hidden; }
 .tc-own text { font-family:var(--font-h); }
 .tc-own :is(.own-turn, .own-turn-back, .own-breathe, .own-voice, .own-voice-turn, .own-voice-spread) { transform-box:view-box; transform-origin:50% 50%; }
 /* The state, for a shape or a movement that is only in one. It is kept in
