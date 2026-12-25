@@ -321,6 +321,21 @@ describe('CodeTools', () => {
     expect(CodeTools.prefixCovers('pip install flask', 'pip install flask django')).toBe(false);
   });
 
+  // Some say what they do further on than the second word, or do one thing
+  // after another: allowed to test, they must not later publish.
+  it('lets later words vary only where they are what a command looks at, builds or tests', () => {
+    for (const [allowed, later] of [['yarn workspace web test', 'yarn workspace web deploy'], ['yarn workspaces run test', 'yarn workspaces run deploy'], ['./gradlew test', './gradlew test publish'], ['mvn clean install', 'mvn clean deploy'],
+      ['npm audit', 'npm audit fix'], ['npm owner ls', 'npm owner add someone'], ['npm explore x', 'npm explore x -- rm -rf src'], ['cargo xtask test', 'cargo xtask release'], ['dotnet ef migrations list', 'dotnet ef database update 0'],
+      ['gh workflow run test.yml', 'gh workflow run deploy.yml'], ['helm upgrade staging ./chart', 'helm upgrade production ./chart'], ['git pull origin main', 'git pull https://example.com/other main']]) {
+      const kept = CodeTools.commandPrefix(allowed);
+      expect([allowed, CodeTools.canRemember(allowed), CodeTools.prefixCovers(kept, allowed), CodeTools.prefixCovers(kept, later)]).toEqual([allowed, true, true, false]);
+    }
+    for (const [allowed, later] of [['npm test', 'npm test src/a.test.js'], ['npm run build', 'npm run build web'], ['yarn build', 'yarn build web'], ['git diff', 'git diff main'], ['git add a.js', 'git add b.js'], ['git fetch origin', 'git fetch upstream'],
+      ['gh pr view 12', 'gh pr view 13'], ['kubectl get pods', 'kubectl get services'], ['docker compose logs web', 'docker compose logs db'], ['cargo test', 'cargo test parse'], ['terraform state list', 'terraform state list module.a']]) {
+      expect([later, CodeTools.prefixCovers(CodeTools.commandPrefix(allowed), later)]).toEqual([later, true]);
+    }
+  });
+
   it('takes a yes in quotes for a yes', async () => {
     const h = host();
     window.NiceDesktop = { code: h };

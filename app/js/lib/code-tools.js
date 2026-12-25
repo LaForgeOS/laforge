@@ -778,37 +778,45 @@ const CodeTools = (() => {
 
   const _progOf = (word) => String(word || '').split(/[\\/]/).pop().toLowerCase().replace(/\.(exe|cmd|bat|com)$/, '');
   /* Programs whose second word names what they do (git status, npm test):
-     for these an allowance is a prefix, and later words may vary. Any other
-     program's arguments are what it acts on (rm tmp.log, cat README.md,
-     curl a URL), so its allowance is that exact command and nothing more. */
+     for these an allowance can be a prefix, and later words may vary. Any
+     other program's arguments are what it acts on (rm tmp.log, cat README.md,
+     curl a URL) or each one more thing to do (gradle test publish), so its
+     allowance is that exact command and nothing more. */
   const SUBCOMMAND_PROGS = new Set(['git', 'npm', 'pnpm', 'yarn', 'bun', 'cargo', 'go', 'docker', 'kubectl', 'gh', 'pip', 'pip3',
-    'brew', 'dotnet', 'gradle', 'gradlew', 'mvn', 'composer', 'swift', 'rustup', 'poetry', 'uv', 'terraform', 'helm', 'pytest', 'vitest', 'jest', 'tsc', 'eslint', 'prettier']);
+    'brew', 'dotnet', 'composer', 'swift', 'rustup', 'poetry', 'uv', 'terraform', 'helm', 'pytest', 'vitest', 'jest', 'tsc', 'eslint', 'prettier']);
   // Pairs whose third word is the real subcommand: "npm run build" must not
   // cover "npm run deploy", nor "docker volume ls" cover "docker volume rm".
   const NESTED_PAIRS = new Set(['docker compose', 'docker volume', 'docker image', 'docker system', 'docker network', 'docker container',
     'docker builder', 'docker buildx', 'docker context', 'docker service', 'docker stack', 'docker secret', 'docker config', 'docker plugin',
     'kubectl config', 'kubectl rollout', 'terraform state', 'terraform workspace', 'helm repo']);
   const NESTED = (prog, second) => prog === 'gh' || second === 'run' || second === 'run-script' || NESTED_PAIRS.has(prog + ' ' + second);
-  // What follows these names a package to fetch and run (npm install x runs
-  // x's own scripts), so they too are allowed word for word.
-  const WORD_FOR_WORD = new Set(['npm install', 'npm i', 'npm add', 'npm update', 'pnpm install', 'pnpm i', 'pnpm add', 'pnpm update', 'yarn add',
-    'pip install', 'pip3 install', 'uv add', 'uv pip', 'poetry add', 'cargo add', 'go get', 'go install', 'brew install', 'composer require', 'dotnet add']);
+  // Later words may vary where the subcommand looks at what they name, builds
+  // it or tests it, and in the pairs that only add. Everything else is allowed
+  // word for word: it says further on what it does (yarn workspace web deploy,
+  // npm audit fix), or names a package whose own scripts run (npm install x).
+  const LOOKS = new Set(['status', 'diff', 'log', 'show', 'view', 'blame', 'grep', 'shortlog', 'describe', 'ls', 'ls-files', 'list', 'ps', 'images',
+    'logs', 'inspect', 'top', 'stats', 'explain', 'info', 'search', 'outdated', 'why', 'tree', 'doc', 'history', 'output', 'plan', 'validate',
+    'test', 'build', 'check', 'checks', 'vet', 'clippy', 'lint', 'fmt', 'template']);
+  const ONLY_ADDS = new Set(['git add', 'git commit', 'git branch', 'git switch', 'git fetch', 'kubectl get', 'docker compose up']);
+  /* The words that name what a subcommand does: two of them, or three. */
+  const _does = (words) => words.slice(0, NESTED(_progOf(words[0]), String(words[1] || '').toLowerCase()) && words[2] && !/^-/.test(words[2]) ? 3 : 2);
 
   /** What "always allow" remembers for a command: the words that name what
       it does ("npm test", "git status", "npm run build"), or the whole
       command where its other words are what it acts on. */
   function commandPrefix(command) {
     const words = String(command || '').trim().split(/\s+/).filter(Boolean);
-    const prog = _progOf(words[0]);
-    if (remembersExactly(command)) return words.join(' ');
-    return words.slice(0, NESTED(prog, String(words[1] || '').toLowerCase()) && words[2] && !/^-/.test(words[2]) ? 3 : 2).join(' ');
+    return (remembersExactly(command) ? words : _does(words)).join(' ');
   }
 
   /** Whether the allowance for this command is the command itself, word for word. */
   function remembersExactly(command) {
     const words = String(command || '').trim().split(/\s+/);
-    const prog = _progOf(words[0]);
-    return !SUBCOMMAND_PROGS.has(prog) || WORD_FOR_WORD.has(prog + ' ' + String(words[1] || '').toLowerCase());
+    const does = [_progOf(words[0]), ..._does(words).slice(1).map(w => w.toLowerCase())];
+    if (!SUBCOMMAND_PROGS.has(does[0])) return true;
+    // npm run build: what comes after goes to the script.
+    if (does[2] && does[0] !== 'gh' && /^run(-script)?$/.test(does[1])) return false;
+    return !LOOKS.has(does[does.length - 1]) && !ONLY_ADDS.has(does.join(' '));
   }
 
   /* Keep these lists and the canRemember cases in code-tools.test.js
