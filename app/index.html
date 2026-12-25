@@ -462,6 +462,16 @@
 
 <!-- ═══ SCRIPTS ═══ -->
 <script>
+  // The storage held back while the app is open (Utils.holdRoom) goes before
+  // supabase-js looks whether it can write: with no room at all it would
+  // never read the sign-in. With cookies blocked for the site even asking
+  // for the storage throws, and the app can't start.
+  try { localStorage.removeItem('nice-room'); }
+  catch (e) {
+    document.getElementById('app-view').innerHTML = '<div class="app-empty" role="alert"><h2>La Forge needs cookies</h2>'
+      + '<p>Your browser blocks them for this site. Allow them, then reload the page.</p></div>';
+  }
+
   // Disable browser scroll restoration so reloads start at the top of the
   // SPA shell. Otherwise Chrome Regular (and Safari with prior session
   // state) restores the previous scrollTop on the schematic-stack-rows
