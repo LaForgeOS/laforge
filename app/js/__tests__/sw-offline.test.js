@@ -90,13 +90,13 @@ describe('what the worker keeps', () => {
   it('keeps all of it on install, and one file that fails does not fail the install', async () => {
     const down = {};
     const base = site(down);
-    const sw = boot({ net: async (url) => { if (url.includes('quick-notes.js')) return res('', 500); return base(url); } });
+    const sw = boot({ net: async (url) => { if (url.includes('font-picker.js')) return res('', 500); return base(url); } });
     await sw.run('install', {});
     const kept = [...sw.store.keys()];
     expect(kept).toContain(ORIGIN + '/app/');
     expect(kept).toContain(ORIGIN + '/app/offline.html');
     expect(kept.filter(u => /\.(js|css)(\?|$)/.test(u)).length).toBe(sw.api.shellAssets(HTML).length - 1);
-    expect(kept.some(u => u.includes('quick-notes.js'))).toBe(false);
+    expect(kept.some(u => u.includes('font-picker.js'))).toBe(false);
   });
 });
 

@@ -1054,14 +1054,6 @@ const NICE = (() => {
     // Swipe gesture to open/close sidebar on mobile
     _initSwipeGesture(sidebar, overlay);
 
-    // Close button inside sidebar drawer
-    const closeBtn = document.getElementById('sidebar-close');
-    if (closeBtn) {
-      closeBtn.addEventListener('click', () => {
-        sidebar.classList.remove('open');
-      });
-    }
-
     // Account menu: the button in the sidebar footer opens it.
     const moreBtn = document.getElementById('side-more-btn');
     const popover = document.getElementById('side-popover');
@@ -2433,82 +2425,6 @@ const NICE = (() => {
     return () => modal.removeEventListener('keydown', handler);
   }
 
-  /* ── Sidebar drag & drop reordering ── */
-  let _draggedNavLink = null;
-
-  function _applySidebarOrder() {
-    const saved = localStorage.getItem(Utils.KEYS.sidebarOrder);
-    if (!saved) return;
-    try {
-      const order = JSON.parse(saved);
-      const container = document.getElementById('nav-group-main-items');
-      if (!container) return;
-      const links = Array.from(container.querySelectorAll('.side-link'));
-      const map = {};
-      links.forEach(l => { map[l.dataset.view] = l; });
-      order.forEach(id => { if (map[id]) container.appendChild(map[id]); });
-    } catch(e) { /* ignore */ }
-  }
-
-  function _saveSidebarOrder() {
-    const container = document.getElementById('nav-group-main-items');
-    if (!container) return;
-    const order = Array.from(container.querySelectorAll('.side-link')).map(l => l.dataset.view);
-    localStorage.setItem(Utils.KEYS.sidebarOrder, JSON.stringify(order));
-  }
-
-  function _initSidebarDnD() {
-    const container = document.getElementById('nav-group-main-items');
-    if (!container || window.innerWidth <= 768) return;
-
-    _applySidebarOrder();
-
-    container.querySelectorAll('.side-link').forEach(link => {
-      link.setAttribute('draggable', 'true');
-
-      link.addEventListener('dragstart', (e) => {
-        _draggedNavLink = link;
-        link.classList.add('side-dragging');
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/plain', link.dataset.view);
-      });
-
-      link.addEventListener('dragend', () => {
-        link.classList.remove('side-dragging');
-        container.querySelectorAll('.side-link').forEach(l => l.classList.remove('side-drag-over'));
-        _draggedNavLink = null;
-      });
-
-      link.addEventListener('dragover', (e) => {
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'move';
-        if (_draggedNavLink && _draggedNavLink !== link) {
-          link.classList.add('side-drag-over');
-        }
-      });
-
-      link.addEventListener('dragleave', () => {
-        link.classList.remove('side-drag-over');
-      });
-
-      link.addEventListener('drop', (e) => {
-        e.preventDefault();
-        link.classList.remove('side-drag-over');
-        if (_draggedNavLink && _draggedNavLink !== link) {
-          const children = Array.from(container.querySelectorAll('.side-link'));
-          const dragIdx = children.indexOf(_draggedNavLink);
-          const dropIdx = children.indexOf(link);
-          if (dragIdx < dropIdx) {
-            container.insertBefore(_draggedNavLink, link.nextSibling);
-          } else {
-            container.insertBefore(_draggedNavLink, link);
-          }
-          _saveSidebarOrder();
-        }
-      });
-    });
-  }
-
   /* ── Sidebar keyboard navigation ── */
   function _initSidebarKeyboard() {
     const links = Array.from(document.querySelectorAll('.side-link'));
@@ -2783,7 +2699,6 @@ const NICE = (() => {
     if (typeof ChatSchedules !== 'undefined' && typeof ChatStore !== 'undefined') ChatSchedules.start();
     Utils.keepPageSettled();
     _initSidebar();
-    _initSidebarDnD();
     _initSidebarKeyboard();
     _initScrollToTop();
     _initShellButtons();
@@ -2822,12 +2737,6 @@ const NICE = (() => {
     const appView = document.getElementById('app-view');
     Router.init(appView);
 
-    // Quick Notes panel
-    if (typeof QuickNotes !== 'undefined') QuickNotes.init();
-
-    // Favorites / Bookmarks
-    if (typeof Favorites !== 'undefined') Favorites.init();
-
     // Idle session timeout
     _initIdleTimeout();
 
@@ -2844,9 +2753,6 @@ const NICE = (() => {
       const hash = window.location.hash || '#/';
       if (typeof Router !== 'undefined') Router.navigate(hash);
     });
-
-    // Offline queue (Step 52)
-    if (typeof OfflineQueue !== 'undefined') OfflineQueue.init();
 
     // Guest/demo mode (after auth init has set user)
     setTimeout(_initGuestMode, 500);

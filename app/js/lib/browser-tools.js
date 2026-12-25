@@ -139,10 +139,6 @@ const BrowserTools = (() => {
       PreviewPanel.loadURL(url);
       if (!PreviewPanel.isOpen()) PreviewPanel.open(url);
     }
-
-    // Update URL bar if it exists
-    const urlBar = document.getElementById('browser-url-bar');
-    if (urlBar) urlBar.value = url;
   }
 
   /* ── Tool registration ── */
