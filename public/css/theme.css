@@ -1158,10 +1158,12 @@ html:not([data-theme]),
 
 /* ═══ NAVIGATOR / TRON ═══════════════════════════════════════════════ */
 
+/* What moves here moves by transform: the browser then slides what it has
+   already painted, where a new left, bottom or background-position has it lay
+   out or paint the page again on every frame. */
 /* Tron Grid Floor — forward travel animation (toward viewer) */
 @keyframes tron-grid-scroll {
-  0% { background-position: 0 0; }
-  100% { background-position: 0 25px; }
+  to { transform: translateY(25px); }
 }
 @keyframes tron-grid-forward {
   0%   { transform: perspective(300px) rotateX(60deg) scale(1); }
@@ -1195,6 +1197,18 @@ html:not([data-theme]),
 }
 [data-theme="grid"] #tron-grid {
   display: block;
+  overflow: hidden;
+  transform: perspective(250px) rotateX(60deg);
+  transform-origin: center 65%;
+  mask-image: linear-gradient(to top, rgba(0,0,0,0.7) 0%, rgba(0,0,0,0.4) 30%, rgba(0,0,0,0.1) 50%, transparent 62%);
+  -webkit-mask-image: linear-gradient(to top, rgba(0,0,0,0.7) 0%, rgba(0,0,0,0.4) 30%, rgba(0,0,0,0.1) 50%, transparent 62%);
+}
+
+/* The lines, from one square above the floor, which they slide down. */
+[data-theme="grid"] #tron-grid::before {
+  content: '';
+  position: absolute;
+  inset: -25px 0 0;
   background:
     linear-gradient(rgba(24,160,251,0.25) 1px, transparent 1px),
     linear-gradient(90deg, rgba(24,160,251,0.18) 1px, transparent 1px),
@@ -1202,10 +1216,6 @@ html:not([data-theme]),
     linear-gradient(90deg, rgba(24,160,251,0.06) 1px, transparent 1px);
   background-size: 25px 25px, 25px 25px, 5px 5px, 5px 5px;
   animation: tron-grid-scroll 1.8s linear infinite;
-  transform: perspective(250px) rotateX(60deg);
-  transform-origin: center 65%;
-  mask-image: linear-gradient(to top, rgba(0,0,0,0.7) 0%, rgba(0,0,0,0.4) 30%, rgba(0,0,0,0.1) 50%, transparent 62%);
-  -webkit-mask-image: linear-gradient(to top, rgba(0,0,0,0.7) 0%, rgba(0,0,0,0.4) 30%, rgba(0,0,0,0.1) 50%, transparent 62%);
 }
 
 /* ── TRON Cityscape — horizon silhouette with towers & light beams ── */
@@ -1301,13 +1311,13 @@ html:not([data-theme]),
 /* ── Light Cycles — travel along perspective grid lines ── */
 /* Cyan: from bottom-left toward vanishing point (center-top) */
 @keyframes tron-cycle-inward {
-  0%   { bottom: -5%; left: 25%; transform: scale(1); opacity: 1; }
-  100% { bottom: 105%; left: 48%; transform: scale(0.2); opacity: 0; }
+  0%   { transform: translate(25vw, 2vh) scale(1); opacity: 1; }
+  100% { transform: translate(48vw, -42vh) scale(0.2); opacity: 0; }
 }
 /* Orange: from vanishing point (center-top) out toward bottom-right */
 @keyframes tron-cycle-outward {
-  0%   { bottom: 105%; left: 52%; transform: scale(0.2); opacity: 0; }
-  100% { bottom: -5%; left: 75%; transform: scale(1); opacity: 1; }
+  0%   { transform: translate(52vw, -42vh) scale(0.2); opacity: 0; }
+  100% { transform: translate(75vw, 2vh) scale(1); opacity: 1; }
 }
 
 #tron-cycles {
@@ -1325,6 +1335,8 @@ html:not([data-theme]),
 /* Light cycle dot base */
 [data-theme="grid"] .tron-dot {
   position: absolute;
+  left: 0; bottom: 0;
+  opacity: 0; /* till its turn comes */
   width: 3px; height: 3px;
   border-radius: 50%;
   pointer-events: none;
@@ -1333,7 +1345,9 @@ html:not([data-theme]),
 [data-theme="grid"] #tron-cycles::before {
   content: '';
   position: absolute;
+  left: 0; bottom: 0;
   width: 4px; height: 4px;
+  opacity: 0;
   background: #18a0fb;
   border-radius: 50%;
   box-shadow:
@@ -1345,7 +1359,9 @@ html:not([data-theme]),
 [data-theme="grid"] #tron-cycles::after {
   content: '';
   position: absolute;
+  left: 0; bottom: 0;
   width: 4px; height: 4px;
+  opacity: 0;
   background: #ff9500;
   border-radius: 50%;
   box-shadow:
@@ -1357,28 +1373,28 @@ html:not([data-theme]),
 
 /* ── Extra scattered cycles (injected via #tron-cycles children) ── */
 @keyframes tron-cycle-in2 {
-  0%   { bottom: -5%; left: 15%; transform: scale(1); opacity: 0.8; }
-  100% { bottom: 105%; left: 47%; transform: scale(0.15); opacity: 0; }
+  0%   { transform: translate(15vw, 2vh) scale(1); opacity: 0.8; }
+  100% { transform: translate(47vw, -42vh) scale(0.15); opacity: 0; }
 }
 @keyframes tron-cycle-in3 {
-  0%   { bottom: -5%; left: 35%; transform: scale(0.8); opacity: 0.7; }
-  100% { bottom: 105%; left: 49%; transform: scale(0.1); opacity: 0; }
+  0%   { transform: translate(35vw, 2vh) scale(0.8); opacity: 0.7; }
+  100% { transform: translate(49vw, -42vh) scale(0.1); opacity: 0; }
 }
 @keyframes tron-cycle-out2 {
-  0%   { bottom: 105%; left: 53%; transform: scale(0.15); opacity: 0; }
-  100% { bottom: -5%; left: 85%; transform: scale(1); opacity: 0.8; }
+  0%   { transform: translate(53vw, -42vh) scale(0.15); opacity: 0; }
+  100% { transform: translate(85vw, 2vh) scale(1); opacity: 0.8; }
 }
 @keyframes tron-cycle-out3 {
-  0%   { bottom: 105%; left: 51%; transform: scale(0.1); opacity: 0; }
-  100% { bottom: -5%; left: 65%; transform: scale(0.8); opacity: 0.7; }
+  0%   { transform: translate(51vw, -42vh) scale(0.1); opacity: 0; }
+  100% { transform: translate(65vw, 2vh) scale(0.8); opacity: 0.7; }
 }
 @keyframes tron-cycle-in4 {
-  0%   { bottom: -5%; left: 8%; transform: scale(0.9); opacity: 0.6; }
-  100% { bottom: 105%; left: 46%; transform: scale(0.1); opacity: 0; }
+  0%   { transform: translate(8vw, 2vh) scale(0.9); opacity: 0.6; }
+  100% { transform: translate(46vw, -42vh) scale(0.1); opacity: 0; }
 }
 @keyframes tron-cycle-out4 {
-  0%   { bottom: 105%; left: 54%; transform: scale(0.1); opacity: 0; }
-  100% { bottom: -5%; left: 92%; transform: scale(0.9); opacity: 0.6; }
+  0%   { transform: translate(54vw, -42vh) scale(0.1); opacity: 0; }
+  100% { transform: translate(92vw, 2vh) scale(0.9); opacity: 0.6; }
 }
 [data-theme="grid"] .tron-c1 {
   background: #18a0fb;
@@ -1747,21 +1763,21 @@ html:not([data-theme]),
 
 /* ── 2. Lightcycles — horizontal AND vertical, traveling on grid lines ── */
 @keyframes tron-cycle-right {
-  0%   { left:-8%; opacity:0; }
+  0%   { transform:translateX(-8vw); opacity:0; }
   5%   { opacity:1; }
   95%  { opacity:1; }
-  100% { left:108%; opacity:0; }
+  100% { transform:translateX(108vw); opacity:0; }
 }
 @keyframes tron-cycle-left {
-  0%   { right:-8%; opacity:0; }
+  0%   { transform:translateX(8vw); opacity:0; }
   5%   { opacity:1; }
   95%  { opacity:1; }
-  100% { right:108%; opacity:0; }
+  100% { transform:translateX(-108vw); opacity:0; }
 }
 
 /* Horizontal cycle 1 — travels right, upper grid */
 [data-theme="grid"] body::before {
-  content:''; position:fixed; bottom:38%; left:-8%;
+  content:''; position:fixed; bottom:38%; left:0; transform:translateX(-8vw);
   width:3px; height:1px;
   background:#18a0fb;
   box-shadow:
@@ -1776,7 +1792,7 @@ html:not([data-theme]),
 }
 /* Horizontal cycle 2 — travels left, mid grid */
 [data-theme="grid"] body::after {
-  content:''; position:fixed; bottom:30%; right:-8%;
+  content:''; position:fixed; bottom:30%; right:0; transform:translateX(8vw);
   width:3px; height:1px;
   background:rgba(24,160,251,0.9);
   box-shadow:
@@ -1790,7 +1806,7 @@ html:not([data-theme]),
 }
 /* Horizontal cycle 3 — travels right, lower grid */
 [data-theme="grid"] .app-view-content::before {
-  content:''; position:fixed; bottom:22%; left:-8%;
+  content:''; position:fixed; bottom:22%; left:0; transform:translateX(-8vw);
   width:2px; height:1px;
   background:rgba(0,229,255,0.8);
   box-shadow:
@@ -1804,7 +1820,7 @@ html:not([data-theme]),
 }
 /* Horizontal cycle 4 — travels left, near bottom */
 [data-theme="grid"] .app-view-content::after {
-  content:''; position:fixed; bottom:15%; right:-8%;
+  content:''; position:fixed; bottom:15%; right:0; transform:translateX(8vw);
   width:2px; height:1px;
   background:rgba(0,229,255,0.7);
   box-shadow:
@@ -1818,7 +1834,7 @@ html:not([data-theme]),
 }
 /* Horizontal cycle 5 — fast, travels right, top of grid */
 [data-theme="grid"] .app-main::after {
-  content:''; position:fixed; bottom:44%; left:-6%;
+  content:''; position:fixed; bottom:44%; left:0; transform:translateX(-8vw);
   width:2px; height:1px;
   background:rgba(0,229,255,0.6);
   box-shadow:
@@ -3802,7 +3818,7 @@ html.nice-call-mode .hud-alert-container { visibility:hidden; }
     transparent, transparent 2px,
     rgba(255,45,111,0.015) 2px, rgba(255,45,111,0.015) 4px
   );
-  animation:cp-scanline-drift 8s linear infinite;
+  animation:cp-scanline-drift 8s steps(200) infinite;
 }
 @keyframes cp-scanline-drift {
   0%   { background-position:0 0; }
@@ -4085,7 +4101,7 @@ html.nice-call-mode .hud-alert-container { visibility:hidden; }
   border-image:repeating-linear-gradient(
     -45deg, #ff2d6f 0 4px, transparent 4px 8px
   ) 3;
-  animation:cp-hazard-scroll 1s linear infinite;
+  animation:cp-hazard-scroll 1s steps(20) infinite;
 }
 /* Hazard bar under sidebar header.
    Positioned absolutely so it doesn't become a flex child of .side-header
@@ -4096,7 +4112,7 @@ html.nice-call-mode .hud-alert-container { visibility:hidden; }
 [data-theme="cyberpunk"] .side-header::after {
   content:''; position:absolute; left:0; right:0; bottom:-3px; height:3px;
   background:repeating-linear-gradient(-45deg, #ff2d6f 0 4px, rgba(255,45,111,0.15) 4px 8px);
-  animation:cp-hazard-scroll 1.5s linear infinite;
+  animation:cp-hazard-scroll 1.5s steps(20) infinite;
 }
 
 /* ── 15. Circuit-Line Sidebar + Wet Reflection ── */

@@ -499,6 +499,10 @@ const Theme = (() => {
         if (want !== current()) set(want);
       });
     }
+    // With another window in front, what moves behind the page rests (app.css).
+    const away = () => document.documentElement.toggleAttribute('data-away', !document.hasFocus());
+    window.addEventListener('blur', away);
+    window.addEventListener('focus', away);
     // Populate any `data-term` elements that rendered before set() ran.
     if (typeof Terminology !== 'undefined' && Terminology.applyDOM) Terminology.applyDOM();
   }

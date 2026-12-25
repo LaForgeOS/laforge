@@ -1486,6 +1486,12 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
    computer rest: moved on every frame it kept a quarter of a processor core busy. */
 @keyframes side-ring-drift { to { background-position:-200% 0; } }
 @media (prefers-reduced-motion:reduce) { .side-conductor::before, .side-voice::before, .te-app-nice::before { animation:none; } }
+/* With another window in front (Theme), it rests, and so does what moves
+   behind The Grid and Cyberpunk: they kept half a processor core at work. */
+[data-away] :is(.side-conductor, .side-voice, .te-app-nice)::before,
+[data-away]:is([data-theme="grid"], [data-theme="cyberpunk"]) :is(body, .bg-grid, .app-main, .app-view-content, #tron-grid, #tron-city, #tron-cycles)::before,
+[data-away]:is([data-theme="grid"], [data-theme="cyberpunk"]) :is(body, .bg-grid, .app-main, .app-view-content, .side-header, #tron-cycles)::after,
+[data-away] .tron-dot { animation-play-state:paused; }
 /* Out of sight, it stands still. */
 .app-sidebar:not(.open) :is(.side-conductor, .side-voice)::before { animation:none; }
 /* Its mark is the ink of its name, at full strength in every theme: the outline is what sets it apart. */
@@ -3289,13 +3295,13 @@ html:not([data-theme]) .app-main,
 }
 .auth-accept a { color:var(--accent); text-decoration:none; white-space:nowrap; }
 .auth-accept a:hover { text-decoration:underline; }
+.auth-sub a { color:var(--link, var(--accent)); }
 /* The page's foot: Privacy and Terms, and the open-source line under them. */
 .auth-foot { flex:none; padding-top:20px; text-align:center; font-family:var(--font-b); font-size:var(--text-xs); line-height:var(--lh-snug); color:var(--text-muted); }
 .auth-foot p { margin:0 0 8px; text-wrap:balance; }
 .auth-foot-links { display:flex; justify-content:center; gap:24px; }
 .auth-foot-link { color:inherit; text-decoration:none; }
 .auth-foot-link:hover { color:var(--text); text-decoration:underline; text-underline-offset:2px; }
-.auth-sub a { color:var(--link, var(--accent)); }
 .auth-foot-link:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:4px; }
 .auth-error { font-family:var(--font-b); font-size:var(--text-xs); color:var(--color-error); }
 /* An empty message takes no room, so the card's gaps stay even. */
@@ -9361,13 +9367,13 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 
 /* ── High contrast mode ── */
 [data-contrast="high"] {
+  color-scheme:dark !important;
   --bg:#000 !important; --bg-alt:#111 !important;
   --text:#fff !important; --text-muted:#ccc !important;
   --prose:#fff !important; --link:#ffff00 !important; --diff-add:#00ff00 !important; --diff-del:#ff9999 !important;
   --accent:#ffff00 !important; --accent2:#00ffff !important;
   --border:#fff !important; --border-hi:#ffff00 !important;
   --panel-bg:#000 !important; --panel-border:#fff !important;
-  color-scheme:dark !important;
   --glow:none !important; --glow-hi:none !important;
   --nav-bg:rgba(0,0,0,.98) !important;
 }
@@ -10262,15 +10268,15 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
    the chosen one outlined in ink. */
 .wallet-packs .wallet-pack.btn { background:var(--tint, var(--bg-alt)); color:var(--text-muted); }
 .wallet-packs .wallet-pack.btn.active { border-color:var(--accent); color:var(--text); font-weight:var(--fw-medium); }
+/* LCARS buttons are filled, with no edge: these are not, and need one. */
+[data-theme="lcars"] .wallet-packs .wallet-pack.btn { border:2px solid #666688; }
+[data-theme="lcars"] .wallet-packs .wallet-pack.btn.active { border-color:var(--accent); }
 .wallet-buys-intro { margin:0 0 8px; }
 .wallet-buys { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; margin-bottom:16px; }
 .wallet-buys-item { display:flex; flex-direction:column; gap:2px; padding:10px 12px; border-radius:var(--radius, 10px); background:var(--tint, var(--bg-alt)); }
 .wallet-buy { width:100%; }
 .wallet-task-pick { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
 .wallet-task-pick select { flex:1 1 200px; min-width:0; }
-/* LCARS buttons are filled, with no edge: these are not, and need one. */
-[data-theme="lcars"] .wallet-packs .wallet-pack.btn { border:2px solid #666688; }
-[data-theme="lcars"] .wallet-packs .wallet-pack.btn.active { border-color:var(--accent); }
 .wallet-task-out { display:flex; align-items:baseline; gap:8px; }
 .wallet-prices { display:grid; grid-template-columns:minmax(0, 1fr) auto minmax(0, 1fr); column-gap:12px; }
 /* Each row takes the table's columns (subgrid), so every cell lines up. */
@@ -13654,6 +13660,12 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
 .side-group-list { display:flex; flex-direction:column; gap:2px; }
 .side-group-list[hidden] { display:none; }
 .side-chat-row > .side-link { padding-left:40px; }
+/* Thousands of chats start as quickly as a few: a row out of sight is not
+   laid out. The margin leaves room for the focus ring round a row in sight,
+   and Safari, which knows no such margin, lays every row out. */
+@supports (overflow-clip-margin:4px) {
+  .side-chat-row { content-visibility:auto; contain-intrinsic-size:auto 36px; overflow-clip-margin:4px; }
+}
 .side-archived .side-link { color:var(--nav-text-muted, var(--text-muted)); }
 .side-ship-row.is-renaming > .side-link,
 .side-ship-row.is-renaming > .side-ship-more { display:none; }

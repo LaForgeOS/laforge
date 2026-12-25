@@ -1,5 +1,5 @@
 import { test, expect, setTheme } from './test.js';
-import { SIZES, form, onlyAt } from './devices.js';
+import { SIZES, form, onlyAt, chromiumOnly } from './devices.js';
 
 /**
  * What the readiness test of 24 Dec 2026 found wrong in one theme or
@@ -10,7 +10,9 @@ import { SIZES, form, onlyAt } from './devices.js';
  *   - an alert that something failed is not the color of "Saved",
  *   - a list you open has its arrow, and "Add credit" its color,
  *   - in 16-BIT a name is as large as the line it is in, the code in the
- *     Theme Editor lies where it is typed, and a time has room on a phone.
+ *     Theme Editor lies where it is typed, and a time has room on a phone,
+ *   - what moves behind the page rests while another window is in front, and
+ *     a long list of chats does not slow the start.
  */
 test.beforeEach(async ({ page }) => {
   await page.route(/supabase\.co\//, (route) => route.abort());
@@ -117,4 +119,38 @@ test('16-BIT gives a time a line of its own on a phone', async ({ page }) => {
   });
   expect(at.top).toBeGreaterThanOrEqual(repeats.bottom);
   expect(at.width).toBeGreaterThan(200);
+});
+
+test('what moves behind the page rests while another window is in front', async ({ page }) => {
+  chromiumOnly('asks the browser for the animations it runs, the same in each');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await start(page);
+  const moving = () => page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running').map(a => a.animationName));
+  for (const id of ['nice-dark', 'grid', 'cyberpunk']) {
+    await setTheme(page, id);
+    await expect.poll(async () => (await moving()).length, id).toBeGreaterThan(0);
+    await page.evaluate(() => { document.hasFocus = () => false; window.dispatchEvent(new Event('blur')); });
+    await expect.poll(moving, id).toEqual([]);
+    await page.evaluate(() => { document.hasFocus = () => true; window.dispatchEvent(new Event('focus')); });
+    await expect.poll(async () => (await moving()).length, id).toBeGreaterThan(0);
+  }
+  // The Grid's cycles are slid, not laid out again on every frame.
+  await setTheme(page, 'grid');
+  const how = await page.evaluate(() => [...new Set(document.getAnimations().filter(a => /^tron/.test(a.animationName)).flatMap(a => a.effect.getKeyframes().flatMap(k => Object.keys(k))))]);
+  expect(how).toContain('transform');
+  expect(how.filter(k => /^(left|right|top|bottom|backgroundPosition)/.test(k))).toEqual([]);
+});
+
+test('a chat out of sight is not laid out, and one in sight keeps its whole focus ring', async ({ page }) => {
+  await start(page);
+  const margin = await page.evaluate(() => {
+    State.set('user', { id: 'theme-e2e', email: 'theme@e2e.test' }); State.set('guestMode', false);
+    for (let i = 0; i < 60; i++) { const c = ChatStore.createChat(); ChatStore.addMessage(c.id, { role: 'user', text: `Question ${i}` }); }
+    return CSS.supports('overflow-clip-margin', '4px');
+  });
+  const row = page.locator('.side-chat-row').first();
+  await row.waitFor();
+  const [skips, room] = await row.evaluate((e) => { const c = getComputedStyle(e); return [c.contentVisibility, c.overflowClipMargin]; });
+  if (margin) expect([skips, room]).toEqual(['auto', '4px']);
+  else expect(skips || 'visible').toBe('visible');
 });
