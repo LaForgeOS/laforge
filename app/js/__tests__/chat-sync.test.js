@@ -166,6 +166,17 @@ describe('ChatSync', () => {
       const read = vi.spyOn(table.client, 'from');
       await hide();
       expect(read).not.toHaveBeenCalled();
+      // One made while a round was on its way goes right after it.
+      seen = 'visible';
+      let go;
+      table.hold = () => new Promise(r => { go = r; });
+      const before = ChatStore.createChat({});
+      const round = ChatSync.sync();
+      await soon();
+      const during = ChatStore.createChat({});
+      await hide();
+      table.hold = null; go(); await round; await soon();
+      expect(table.writes.slice(1)).toEqual(['chat:' + before.id, 'chat:' + during.id]);
     } finally { ChatSync._reset(); vi.restoreAllMocks(); }
   });
 

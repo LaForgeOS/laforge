@@ -302,6 +302,23 @@ describe('RemoteView on the phone: a connection that ends without a word', () =>
     expect(q('#remote-thread').textContent).toContain('hi');
   });
 
+  it('leaves the box open to someone typing in it, and sends nothing until the computer is back', async () => {
+    await attachComputer();
+    await openPhone();
+    const input = q('#remote-input');
+    input.focus(); input.value = 'Half a sentence';
+    computer.link.close();
+    await pass(32000);
+    expect(statusText()).toBe("Your Mac isn't answering. Open La Forge there and keep it running.");
+    expect(input.disabled).toBe(false);
+    expect(document.activeElement).toBe(input);
+    q('#remote-prompt').dispatchEvent(new Event('submit', { cancelable: true }));
+    expect(input.value).toBe('Half a sentence');
+    input.blur();
+    await pass(6000);
+    expect(input.disabled).toBe(true);
+  });
+
   it('stays connected to a computer that has nothing to say, and asks it only while it is quiet and the page is in front', async () => {
     await attachComputer();
     await openPhone();

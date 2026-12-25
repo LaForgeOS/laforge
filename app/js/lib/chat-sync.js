@@ -641,7 +641,7 @@ const ChatSync = (() => {
     try { return await _running; }
     finally {
       _running = null;
-      if (_again) { _again = false; _soon(); }
+      if (_again) { _again = false; if (document.visibilityState === 'hidden') sync(); else _soon(); }
       document.dispatchEvent(new CustomEvent(EVENT));
     }
   }

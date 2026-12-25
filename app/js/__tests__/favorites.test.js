@@ -45,6 +45,13 @@ describe('Favorites.getAll', () => {
     }
   });
 
+  it('leaves out what is no favorite, and draws the others', () => {
+    document.body.innerHTML = '<div id="sidebar-favorites"></div>';
+    localStorage.setItem(KEY, '[null, 5, {"path":"/usage","label":"Usage"}]');
+    expect(() => Favorites.init()).not.toThrow();
+    expect([...document.querySelectorAll('.fav-link')].map(a => a.textContent.trim().split(/\s+/)[0])).toEqual(['Usage']);
+  });
+
   it('falls back to an empty array when the stored value parses to null', () => {
     localStorage.setItem(KEY, 'null');
     expect(Favorites.getAll()).toEqual([]);

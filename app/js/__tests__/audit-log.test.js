@@ -119,4 +119,10 @@ describe('AuditLog', () => {
       expect(AuditLog.count()).toBe(1);
     }
   });
+
+  it('leaves out what is no entry', () => {
+    AuditLog.log('navigation', { path: '/usage' });
+    localStorage.setItem(Utils.KEYS.auditLog, JSON.stringify([null, { action: 'navigation' }, ...JSON.parse(localStorage.getItem(Utils.KEYS.auditLog))]));
+    expect(AuditLog.getEntries({ action: 'navigation', search: 'usage' })).toHaveLength(1);
+  });
 });
