@@ -498,6 +498,24 @@ describe('VoiceView, when the microphone cannot be used', () => {
 });
 
 describe('VoiceView, its controls', () => {
+  it('puts the focus on the stage, so Space interrupts from the start', async () => {
+    await open();
+    const stage = el.querySelector('#voice-stage');
+    expect(document.activeElement).toBe(stage);
+    expect(stage.tabIndex).toBe(0);
+    stage.click(); // what Space does to a button in focus
+    expect(VoiceEngine.interrupt).toHaveBeenCalled();
+  });
+
+  it('says where the whole reply is, and when the voice broke off', async () => {
+    VoiceEngine.speakable = vi.fn((t) => t);
+    await open();
+    engine.opts.onSaid('A reply.');
+    expect(VoiceEngine.speakable).toHaveBeenCalledWith('A reply.', undefined, 'in the chat');
+    engine.opts.onError('voice-cut');
+    expect(el.querySelector('#voice-status').textContent).toBe('The voice stopped early. The reply is in the chat.');
+  });
+
   it('shows no name in its header, and gives it to a screen reader', async () => {
     await open();
     const head = el.querySelector('.voice-head');

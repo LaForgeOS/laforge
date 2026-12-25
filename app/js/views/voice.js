@@ -61,6 +61,7 @@ const VoiceView = (() => {
     'voice-credit': 'Not enough credit for the voice. The reply is on screen.',
     'voice-signed-out': 'The voice could not be played. The reply is on screen.',
     'voice-unavailable': 'The voice could not be played. The reply is on screen.',
+    'voice-cut': 'The voice stopped early. The reply is in the chat.',
     'voice-blocked': 'The browser is holding the sound back. Tap the screen once, then say it again. The reply is on screen.',
   };
 
@@ -101,7 +102,7 @@ const VoiceView = (() => {
           <h1 class="sr-only">${_esc(name)}</h1>
           <a class="voice-close" href="#/nice" aria-label="End the conversation" title="End">${Utils.icon('x', 'icon-sm')}</a>
         </header>
-        <button type="button" class="voice-stage" id="voice-stage" aria-label="Interrupt ${_attr(name)}" tabindex="-1">
+        <button type="button" class="voice-stage" id="voice-stage" aria-label="Interrupt ${_attr(name)}">
           ${own ? '' : `<span class="voice-orb" aria-hidden="true">${typeof DefaultCore !== 'undefined' ? DefaultCore.html() : ''}</span>`}
         </button>
         <div class="voice-words">
@@ -180,6 +181,9 @@ const VoiceView = (() => {
       }
     };
     document.addEventListener('keydown', _onKey);
+    // Space interrupts from the start: the focus is on the stage, not left
+    // on the button in the menu that opened this screen.
+    el.querySelector('#voice-stage').focus({ preventScroll: true });
 
     if (!can) { _say('Voice needs a browser with speech recognition, such as Chrome, Edge or Safari, or the La Forge desktop app.'); return; }
     if (!_signedIn()) { _say(ERRORS['signed-out']); _showStart(true); return; }
@@ -286,7 +290,7 @@ const VoiceView = (() => {
         // The user speaks again: what went wrong last turn has been read.
         if (text && _problem) { _problem = false; _say(STATUS.listening); }
       },
-      onSaid: (text) => { _text('#voice-said', VoiceEngine.speakable(text)); },
+      onSaid: (text) => { _text('#voice-said', VoiceEngine.speakable(text, undefined, 'in the chat')); },
       onLevel: (v) => { if (_el) _el.querySelector('.voice-view')?.style.setProperty('--voice-level', v.toFixed(3)); },
       onError: _onError,
     });

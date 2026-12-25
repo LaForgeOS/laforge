@@ -695,7 +695,21 @@ const NiceChatView = (() => {
     const m = ChatStore.messages(chatId).find(x => x.id === id);
     const text = m && m.role === 'assistant' ? _readable(m.text) : '';
     if (!text) return;
-    const now = _speaking = { id };
+    const now = _speaking = { id, wait: '', heard: false };
+    // A voice made on this device is fetched the first time it is wanted,
+    // which takes a while: the button says so, and how far along it is.
+    if (typeof CoreVoice !== 'undefined' && CoreVoice.canSpeak() && CoreVoice.isLocal && CoreVoice.isLocal()
+      && typeof LocalVoice !== 'undefined' && LocalVoice.loaded && !LocalVoice.loaded()) {
+      const wait = (pct) => {
+        if (_speaking !== now || now.heard) return;
+        const says = `Getting the voice ready… ${Math.round(pct)}%`;
+        if (now.wait === says) return;
+        now.wait = says;
+        _paintReading();
+      };
+      wait(0);
+      LocalVoice.load(wait).then(() => { if (_speaking === now) { now.wait = ''; _paintReading(); } }, () => {});
+    }
     _paintReading();
     const done = () => { if (_speaking === now) { _speaking = null; _paintReading(); } };
     const browser = () => {
@@ -711,11 +725,14 @@ const NiceChatView = (() => {
       let failed = null;
       if (CoreVoice.prime) CoreVoice.prime();
       CoreVoice.speak(text, {
+        onStart: () => { now.heard = true; if (now.wait) { now.wait = ''; _paintReading(); } },
         onError: (why) => { failed = why; },
         onEnd: () => {
           if (_speaking !== now) return;
+          now.wait = '';
           // The voice couldn't be had: the browser's reads it instead.
-          if ((failed === 'unavailable' || failed === 'signed-out' || failed === 'credit') && browser()) return;
+          if ((failed === 'unavailable' || failed === 'signed-out' || failed === 'credit' || (failed === 'cut' && !now.heard)) && browser()) { _paintReading(); return; }
+          if (failed === 'cut') _tell('The voice stopped early', 'Press Read aloud to hear it again.');
           if (failed === 'blocked') _tell('The browser kept it quiet', 'Press Read aloud again to hear it.');
           done();
         },
@@ -735,7 +752,8 @@ const NiceChatView = (() => {
   }
   function _readActHTML(m) {
     const on = !!(_speaking && _speaking.id === m.id);
-    return `<button type="button" class="nc-msg-act" data-act="speak" data-id="${_attr(m.id)}" aria-pressed="${on ? 'true' : 'false'}" title="${_attr(on ? 'Stop reading' : _readTitle())}">${Utils.icon(on ? 'x' : 'voice', 'icon-xs')}<span>${on ? 'Stop reading' : 'Read aloud'}</span></button>`;
+    const says = on ? _speaking.wait || 'Stop reading' : 'Read aloud';
+    return `<button type="button" class="nc-msg-act" data-act="speak" data-id="${_attr(m.id)}" aria-pressed="${on ? 'true' : 'false'}" title="${_attr(on ? 'Stop reading' : _readTitle())}">${Utils.icon(on ? 'x' : 'voice', 'icon-xs')}<span>${_esc(says)}</span></button>`;
   }
   function _paintReading() {
     if (!_el) return;
@@ -1838,9 +1856,7 @@ const NiceChatView = (() => {
             <span class="nc-effort" id="nc-effort-wrap">${_effortPickHTML(chat)}</span>
           </span>
           ${_speech() ? `<span class="nc-wave" id="nc-wave" aria-hidden="true" hidden>${'<i></i>'.repeat(WAVE_BARS)}</span><button type="button" class="nc-btn nc-mic" id="nc-mic" aria-label="Dictate" aria-pressed="false" title="Dictate">${Utils.icon('mic', 'icon-sm')}</button>` : ''}
-          ${busy
-            ? `<button type="button" class="nc-btn nc-stop" id="nc-stop" aria-label="Stop">${Utils.icon('x', 'icon-sm')}</button>`
-            : `${typeof VoiceEngine !== 'undefined' && VoiceEngine.supported() ? `<a href="#/voice" class="nc-btn nc-voice" id="nc-voice" aria-label="${_attr('Talk to ' + Conductor.name())}" title="${_attr('Talk to ' + Conductor.name())}">${Utils.icon('voice', 'icon-sm')}</a>` : ''}<button type="submit" class="nc-btn nc-send" id="nc-send" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg></button>`}
+          ${_sendHTML(busy)}
         </div>
       </form>
     </div>`;
@@ -2275,13 +2291,14 @@ const NiceChatView = (() => {
   }
 
   // The microphone's level while this recording runs, into rec.levels. With
-  // no way to read it (no access, an old browser) the bars stay dots.
+  // no way to read it (no access, an old browser) the bars stay dots. Gives
+  // back 'blocked' where the user, or the system, said no.
   async function _startWave(rec) {
     const media = typeof navigator !== 'undefined' && navigator.mediaDevices;
     const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
     if (!media || !media.getUserMedia || !AC || typeof requestAnimationFrame !== 'function') return;
     let stream = null;
-    try { stream = await media.getUserMedia({ audio: true }); } catch { return; }
+    try { stream = await media.getUserMedia({ audio: true }); } catch (e) { return e && e.name === 'NotAllowedError' ? 'blocked' : ''; }
     const drop = () => { try { stream.getTracks().forEach(t => t.stop()); } catch {} };
     // Ended while the browser was asking: nothing to listen for.
     if (_rec !== rec) { drop(); return; }
@@ -2332,21 +2349,28 @@ const NiceChatView = (() => {
     sr.lang = (typeof navigator !== 'undefined' && navigator.language) || 'en-US';
     sr.interimResults = true;
     sr.continuous = true;
-    const base = input.value.replace(/\s+$/, '');
-    const rec = _rec = { sr, send: false, levels: new Array(WAVE_BARS).fill(0), stopWave: null, frame: 0 };
+    const rec = _rec = { sr, send: false, started: false, wait: null, levels: new Array(WAVE_BARS).fill(0), stopWave: null, frame: 0 };
+    let base = input.value.replace(/\s+$/, ''); // the user's own text: what is said goes after it
+    let wrote = input.value;                    // the box as it was left here
+    let shown = [], kept = [];                  // each stretch of speech, as last shown, and as it is in base
     sr.onresult = (ev) => {
-      let said = '';
-      for (let i = 0; i < ev.results.length; i++) said += ev.results[i][0].transcript;
-      said = said.trim();
       const box = _el && _el.querySelector('#nc-input');
       if (!box) return;
-      box.value = base + (base && said ? ' ' : '') + said;
+      // Typed in, or put right by hand, since: that is the text now, with
+      // what had been said in it, and only what is said from here is added.
+      if (box.value !== wrote) { base = box.value.replace(/\s+$/, ''); kept = shown; }
+      shown = Array.from(ev.results, r => r[0].transcript);
+      const said = shown.map((words, i) => _saidSince(words, kept[i])).join('').trim();
+      const at = [box.selectionStart, box.selectionEnd], typing = at[1] < box.value.length;
+      wrote = box.value = base + (base && said ? ' ' : '') + said;
+      if (typing) box.setSelectionRange(at[0], at[1]);
       _setDraft(_place(), box.value);
       _grow(box);
     };
+    const blocked = () => _tell('Microphone blocked', 'Allow microphone access for La Forge to record.');
     sr.onerror = (ev) => {
       const why = ev && ev.error;
-      if (why === 'not-allowed' || why === 'service-not-allowed') _tell('Microphone blocked', 'Allow microphone access for La Forge to record.');
+      if (why === 'not-allowed' || why === 'service-not-allowed') blocked();
       else if (why === 'network') _tell('Recording didn\'t work', 'The speech service could not be reached.');
       else if (why !== 'no-speech' && why !== 'aborted') _tell('Recording didn\'t work', 'Try again.');
     };
@@ -2368,14 +2392,34 @@ const NiceChatView = (() => {
       // Ended by Enter or Send: its last words are in the box now, so it goes.
       if (live && rec.send) _submit();
     };
-    try { sr.start(); } catch { rec.done(); _rec = null; _markRec(); return; }
+    const over = () => { rec.done(); if (_rec === rec) _rec = null; _markRec(); };
+    rec.over = over;
+    const begin = () => {
+      rec.started = true;
+      try { sr.start(); return true; } catch { over(); return false; }
+    };
+    // Where the microphone may be asked for by one thing at a time (the
+    // Android app), the bars' question is answered before the recognizer's.
+    if (typeof VoiceEngine !== 'undefined' && VoiceEngine.oneQuestion && VoiceEngine.oneQuestion()) {
+      _startWave(rec).then((answer) => {
+        if (_rec !== rec) return;
+        if (answer === 'blocked') { blocked(); over(); } else begin();
+      });
+      _markRec();
+      return;
+    }
+    if (!begin()) return;
     // In the desktop app the words are made on the device by a model fetched
     // the first time: the box says how far along it is, and what is said
     // meanwhile is kept and written out once it is in.
     if (SR.local && typeof LocalHearing !== 'undefined' && !LocalHearing.loaded()) {
       const ready = (pct) => { if (_rec !== rec) return; rec.wait = `Getting ready to hear you… ${Math.round(pct)}%`; _markRec(); };
       ready(0);
-      LocalHearing.load(ready).then(() => { if (_rec === rec) { rec.wait = null; _markRec(); } }, () => {});
+      LocalHearing.load(ready).then(() => { if (_rec === rec) { rec.wait = null; _markRec(); } }, () => {
+        if (_rec !== rec) return;
+        try { sr.abort(); } catch {}
+        _tell('Recording didn\'t work', 'The speech model could not be downloaded. Check the connection, then try again.');
+      });
     }
     _markRec();
     _startWave(rec);
@@ -2385,7 +2429,24 @@ const NiceChatView = (() => {
   }
 
   function _stopRec() {
-    if (_rec) { try { _rec.sr.stop(); } catch {} }
+    const rec = _rec;
+    if (!rec) return;
+    // The microphone goes with the press; the last words may still come.
+    if (rec.stopWave) { rec.stopWave(); rec.stopWave = null; }
+    if (!rec.started) { rec.over(); return; }
+    // Its model is still being fetched, and nobody waits minutes for a
+    // microphone to stop: it ends now, unless it ends to send.
+    try { if (rec.wait && !rec.send) rec.sr.abort(); else rec.sr.stop(); } catch {}
+  }
+
+  // What of a stretch of speech is not in the user's own text yet: `had` is
+  // that stretch as it stood when they took to the keys. The recognizer may
+  // since have changed its mind about those words, so they are counted off.
+  function _saidSince(words, had) {
+    if (!had) return words;
+    if (words.startsWith(had)) return words.slice(had.length);
+    const rest = words.trim().split(/\s+/).slice(had.trim().split(/\s+/).length).join(' ');
+    return rest && ' ' + rest;
   }
 
   function _grow(input) {
@@ -2560,6 +2621,12 @@ const NiceChatView = (() => {
     while (inner.children.length > msgs.length) inner.lastElementChild.remove();
   }
 
+  // The end of the message box: Stop while a reply is written, else Voice and Send.
+  function _sendHTML(busy) {
+    if (busy) return `<button type="button" class="nc-btn nc-stop" id="nc-stop" aria-label="Stop">${Utils.icon('x', 'icon-sm')}</button>`;
+    return `${typeof VoiceEngine !== 'undefined' && VoiceEngine.supported() ? `<a href="#/voice" class="nc-btn nc-voice" id="nc-voice" aria-label="${_attr('Talk to ' + Conductor.name())}" title="${_attr('Talk to ' + Conductor.name())}">${Utils.icon('voice', 'icon-sm')}</a>` : ''}<button type="submit" class="nc-btn nc-send" id="nc-send" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg></button>`;
+  }
+
   function _paintSend(chat) {
     const toolbar = _el && _el.querySelector('.nc-toolbar');
     if (!toolbar) return;
@@ -2567,10 +2634,8 @@ const NiceChatView = (() => {
     _el.querySelector('#nc-thread')?.classList.toggle('is-busy', busy);
     const has = toolbar.querySelector(busy ? '#nc-stop' : '#nc-send');
     if (has) return;
-    toolbar.querySelector('#nc-stop, #nc-send')?.remove();
-    toolbar.insertAdjacentHTML('beforeend', busy
-      ? `<button type="button" class="nc-btn nc-stop" id="nc-stop" aria-label="Stop">${Utils.icon('x', 'icon-sm')}</button>`
-      : `<button type="submit" class="nc-btn nc-send" id="nc-send" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg></button>`);
+    toolbar.querySelectorAll('#nc-stop, #nc-voice, #nc-send').forEach(b => b.remove());
+    toolbar.insertAdjacentHTML('beforeend', _sendHTML(busy));
     toolbar.querySelector('#nc-stop')?.addEventListener('click', () => _stop(chat.id));
   }
 

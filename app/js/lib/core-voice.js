@@ -170,7 +170,8 @@ const CoreVoice = (() => {
     return null;
   }
 
-  function _wireAudioLifecycle(audio, abortCtrl, opts, direct) {
+  // `broke` ends a clip that did not come whole, and says it has.
+  function _wireAudioLifecycle(audio, abortCtrl, opts, direct, broke) {
     audio.onplay = () => {
       // Generation guard — same token speak()'s async steps use. The play
       // event is queued by play() and can fire AFTER a newer speak() or a
@@ -189,6 +190,7 @@ const CoreVoice = (() => {
       // speak() has taken over _audio / _abort.
       if (_abort && _abort !== abortCtrl) return;
       if (typeof CoreReactor !== 'undefined') CoreReactor.detachAnalyser();
+      if (broke && broke() !== false) return;
       _cleanup();
       const hook = _endHook; _endHook = null;
       if (hook) { try { hook(); } catch {} }
@@ -288,7 +290,8 @@ const CoreVoice = (() => {
     } catch (err) {
       // stop() ended it, or the browser refused it: its end has been told.
       if (failed) return;
-      if (err && err.name === 'AbortError') { _cleanup(); return; }
+      // Ended by a newer clip, what is here by now is that one's.
+      if (err && err.name === 'AbortError') { if (_abort === abortCtrl) _cleanup(); return; }
       if (typeof Notify !== 'undefined') {
         Notify.send({ title: 'Voice unavailable', message: 'The voice service could not be reached.', type: 'system' });
       }
@@ -308,7 +311,8 @@ const CoreVoice = (() => {
     // Safari hands a meter nothing but silence from a clip streamed this
     // way, and a clip sent through the meter is heard only through it. So
     // there the clip plays straight out, and the core moves without it.
-    _wireAudioLifecycle(_audio, abortCtrl, opts, path === 'managed');
+    let cut = false;
+    _wireAudioLifecycle(_audio, abortCtrl, opts, path === 'managed', () => cut && fail('cut'));
     _audio.src = _blobUrl;
 
     // Wait for the MediaSource to open before adding the source buffer.
@@ -378,12 +382,14 @@ const CoreVoice = (() => {
         pump();
       }
     } catch (err) {
-      if (err && err.name === 'AbortError') return;
-      // Body stream errored mid-play. Mark the source as decode-failed
-      // so the audio element fires onerror and the lifecycle finishes.
-      try { if (mse.readyState === 'open') mse.endOfStream('decode'); } catch {}
+      if (_abort !== abortCtrl || (err && err.name === 'AbortError')) return;
+      // The connection dropped part-way: what came is heard to its end, and
+      // then the caller is told that it broke off ('cut').
+      cut = true;
+      readerDone = true;
+      tryEndOfStream();
     } finally {
-      _reader = null;
+      if (_reader === reader) _reader = null;
     }
   }
 
@@ -405,7 +411,8 @@ const CoreVoice = (() => {
   function stop() {
     if (typeof LocalVoice !== 'undefined') LocalVoice.stop();
     if (_abort) { _abort.abort(); _abort = null; }
-    if (_reader) { try { _reader.cancel(); } catch {} _reader = null; }
+    // Its request is ended already, so this is refused: nothing to report.
+    if (_reader) { try { const p = _reader.cancel(); if (p && p.catch) p.catch(() => {}); } catch {} _reader = null; }
     if (_audio) {
       // The element is kept for the next clip. Its handlers go first, and it
       // is emptied without an error event (an empty src would raise one).

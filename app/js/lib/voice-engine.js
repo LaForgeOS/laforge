@@ -19,7 +19,7 @@
      onLevel(0..1)    the microphone's level, for a meter
      onError(code)    'mic-blocked' | 'mic-missing' | 'speech-unreachable' | 'no-reply'
                       | 'voice-credit' | 'voice-signed-out' | 'voice-blocked'
-                      | 'voice-unavailable'
+                      | 'voice-unavailable' | 'voice-cut'
                       | whatever opts.ask reported as its error
      stopAsk()        called to abandon a reply being thought of
 
@@ -69,10 +69,18 @@ const VoiceEngine = (() => {
 
   const _tell = (s, fn, arg) => { if (_s === s && s.opts[fn]) { try { s.opts[fn](arg); } catch {} } };
 
-  /* ── Speaking text: what a voice can say ── */
-  function speakable(text, max = SPEAK_MAX) {
+  /* ── Speaking text: what a voice can say ──
+     `where` is where the whole reply can be read: beside the button that
+     reads it aloud, or, on the voice screen, in the chat. */
+  function speakable(text, max = SPEAK_MAX, where = 'on screen') {
     let t = String(text == null ? '' : text)
-      .replace(/```[\s\S]*?```/g, ' (code, on screen) ')
+      .replace(/```[\s\S]*?```/g, ` (code, ${where}) `)
+      .replace(/[ \t]+/g, ' ')
+      // A table is read a row at a time, its cells apart. The line of dashes
+      // under its headings (and a rule across the page) is not a word.
+      .replace(/^ ?\|? ?:?-{2,}:? ?(\| ?:?-{2,}:? ?)*\|? ?$/gm, '')
+      .replace(/^ ?\|.*$/gm, (row) => row.split('|').map(c => c.trim()).filter(Boolean).join(', ') + '.')
+      .replace(/ ?\| ?/g, ', ')
       .replace(/`([^`]*)`/g, '$1')
       .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
       .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
@@ -85,10 +93,11 @@ const VoiceEngine = (() => {
     // Cut at the end of a sentence where one falls late enough.
     const cut = t.slice(0, max);
     const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('? '), cut.lastIndexOf('! '));
-    return (end > max * 0.5 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, '')) + ' The rest is on screen.';
+    return (end > max * 0.5 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, '')) + ` The rest is ${where}.`;
   }
 
-  /* ── The microphone's level: a meter, and the way to interrupt ── */
+  /* ── The microphone's level: a meter, and the way to interrupt ──
+     Gives back 'blocked' where the user, or the system, said no. */
   async function _openMic(s) {
     const media = typeof navigator !== 'undefined' && navigator.mediaDevices;
     const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
@@ -100,7 +109,7 @@ const VoiceEngine = (() => {
     let stream = null;
     // Echo cancelling keeps the speech coming out of the speakers from
     // reading as a voice coming in.
-    try { stream = await media.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); } catch { return; }
+    try { stream = await media.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); } catch (e) { return e && e.name === 'NotAllowedError' ? 'blocked' : ''; }
     const drop = () => { try { stream.getTracks().forEach(t => t.stop()); } catch {} };
     if (_s !== s || s.mic !== mine) { drop(); return; }
     let ctx = null, node = null;
@@ -146,6 +155,28 @@ const VoiceEngine = (() => {
   }
 
   /* ── Listening ── */
+  /**
+   * Whether the microphone may be asked for by one thing at a time. The
+   * Android app holds one such question: a second one asked before the
+   * first is answered (the meter's and the recognizer's, together) closes
+   * the app. Dictation in the prompt keeps to it too.
+   */
+  function oneQuestion() { return typeof NativeApp !== 'undefined' && !!NativeApp.platform && NativeApp.platform() === 'android'; }
+
+  // Opens the meter, and listens.
+  function _open(s) {
+    const level = _openMic(s);
+    if (!oneQuestion()) { _listen(s); return; }
+    const mine = s.mic;
+    _set(s, 'listening');
+    level.then((answer) => {
+      // Ended, turned off or opened anew while it was asked.
+      if (_s !== s || s.muted || s.mic !== mine) return;
+      if (answer === 'blocked') { _tell(s, 'onError', 'mic-blocked'); stop(); return; }
+      if (s.state === 'listening') _listen(s);
+    });
+  }
+
   function _dropSR(s) {
     clearTimeout(s.timer); s.timer = null;
     clearTimeout(s.again); s.again = null;
@@ -228,7 +259,7 @@ const VoiceEngine = (() => {
     s.loudSince = 0;
     const done = () => { if (_s === s && s.turn === turn && s.state === 'speaking') _listen(s); };
     if (typeof CoreVoice === 'undefined') { done(); return; }
-    CoreVoice.speak(speakable(res.text), {
+    CoreVoice.speak(speakable(res.text, SPEAK_MAX, 'in the chat'), {
       onError: (why) => _tell(s, 'onError', 'voice-' + why),
       onEnd: done,
     });
@@ -240,8 +271,7 @@ const VoiceEngine = (() => {
     if (_s) stop();
     if (!supported() || !opts || typeof opts.ask !== 'function') return false;
     const s = _s = { opts, state: 'off', sr: null, timer: null, again: null, heard: '', muted: false, turn: null, frame: 0, loudSince: 0, mic: null, closeMic: null };
-    _openMic(s);
-    _listen(s);
+    _open(s);
     return true;
   }
 
@@ -271,10 +301,8 @@ const VoiceEngine = (() => {
       _closeMic(s);
       _tell(s, 'onLevel', 0);
       if (s.state === 'listening') { _dropSR(s); _set(s, 'muted'); }
-    } else {
-      _openMic(s);
-      if (s.state === 'muted') _listen(s);
-    }
+    } else if (s.state === 'muted') _open(s);
+    else _openMic(s);
   }
 
   function muted() { return !!(_s && _s.muted); }
@@ -295,5 +323,5 @@ const VoiceEngine = (() => {
     if (onState) { try { onState('off'); } catch {} }
   }
 
-  return { supported, recognizer, hearsLocally, start, stop, interrupt, setMuted, muted, state, speakable, SILENCE_MS, BARGE_LEVEL, BARGE_MS, SPEAK_MAX };
+  return { supported, recognizer, hearsLocally, oneQuestion, start, stop, interrupt, setMuted, muted, state, speakable, SILENCE_MS, BARGE_LEVEL, BARGE_MS, SPEAK_MAX };
 })();

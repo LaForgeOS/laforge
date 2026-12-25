@@ -883,12 +883,18 @@ describe('NiceChatView', () => {
       beforeEach(() => {
         heard = []; ready = null;
         window.NiceDesktop = {};
-        class Recognition { constructor() { heard.push(this); } start() { this.started = true; } stop() { this.started = false; this.onend && this.onend(); } abort() {} }
+        class Recognition {
+          constructor() { heard.push(this); }
+          start() { this.started = true; }
+          // As LocalHearing's: the last words are written out first, once the model is in.
+          stop() { this.stopped = true; if (ready && !ready.done) return; this.started = false; this.onend && this.onend(); }
+          abort() { this.started = false; this.onerror && this.onerror({ error: 'aborted' }); this.onend && this.onend(); }
+        }
         Recognition.local = true;
         globalThis.LocalHearing = {
           supported: () => true, Recognition,
           loaded: vi.fn(() => !!ready && ready.done),
-          load: vi.fn((onProgress) => { ready = { onProgress, done: false }; return new Promise((res) => { ready.finish = () => { ready.done = true; res(); }; }); }),
+          load: vi.fn((onProgress) => { ready = { onProgress, done: false }; return new Promise((res, rej) => { ready.finish = () => { ready.done = true; res(); }; ready.fail = () => rej(new Error('503')); }); }),
         };
       });
       afterEach(() => { delete window.NiceDesktop; delete globalThis.LocalHearing; });
@@ -920,11 +926,130 @@ describe('NiceChatView', () => {
         expect(input.placeholder).toBe('Listening… press Enter to send');
       });
 
+      it('stops at once while its model is still being fetched, and lets the microphone go', () => {
+        mount('/');
+        const mic = el.querySelector('#nc-mic');
+        mic.click();
+        ready.onProgress(2);
+        mic.click();
+        expect(heard[0].started).toBe(false);
+        expect(mic.getAttribute('aria-label')).toBe('Dictate');
+        expect(el.querySelector('#nc-input').placeholder).toBe('Ask NICE…');
+        expect(mocks.Notify.send).not.toHaveBeenCalled();
+      });
+
+      it('keeps what was said for the model when it is Enter that ends it', () => {
+        mount('/');
+        el.querySelector('#nc-mic').click();
+        el.querySelector('#nc-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        expect(heard[0].stopped).toBe(true);
+        expect(heard[0].started).toBe(true);
+        // And a press of the button after that still ends it.
+        el.querySelector('#nc-mic').click();
+      });
+
+      it('says the model could not be fetched, and stops listening', async () => {
+        mount('/');
+        const mic = el.querySelector('#nc-mic');
+        mic.click();
+        ready.fail();
+        await settle();
+        expect(mocks.Notify.send).toHaveBeenCalledTimes(1);
+        expect(mocks.Notify.send).toHaveBeenCalledWith(expect.objectContaining({ title: 'Recording didn\'t work', message: 'The speech model could not be downloaded. Check the connection, then try again.' }));
+        expect(heard[0].started).toBe(false);
+        expect(mic.getAttribute('aria-label')).toBe('Dictate');
+      });
+
       it('is not offered where nothing can hear', () => {
         LocalHearing.supported = () => false;
         mount('/');
         expect(el.querySelector('#nc-mic')).toBeNull();
       });
+    });
+
+    describe('in the Android app, which can hold one microphone question', () => {
+      let answer;
+      const real = globalThis.VoiceEngine;
+      beforeEach(() => {
+        globalThis.VoiceEngine = { supported: () => true, recognizer: () => window.webkitSpeechRecognition, oneQuestion: () => true };
+        Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: () => new Promise((yes, no) => { answer = { yes: () => yes({ getTracks: () => [{ stop() {} }] }), no: () => no(Object.assign(new Error('no'), { name: 'NotAllowedError' })) }; }) } });
+        window.AudioContext = class { createAnalyser() { return { getByteTimeDomainData() {} }; } createMediaStreamSource() { return { connect() {} }; } close() {} };
+      });
+      afterEach(() => { globalThis.VoiceEngine = real; delete window.AudioContext; delete navigator.mediaDevices; });
+
+      it('starts to hear once the bars\' question is answered', async () => {
+        mount('/');
+        const mic = el.querySelector('#nc-mic');
+        mic.click();
+        expect(mic.classList.contains('is-rec')).toBe(true);
+        expect(made[0].started).toBe(false);
+        answer.yes(); await settle();
+        expect(made[0].started).toBe(true);
+        made[0].onresult(said('Hello'));
+        expect(el.querySelector('#nc-input').value).toBe('Hello');
+        mic.click();
+        expect(mic.classList.contains('is-rec')).toBe(false);
+      });
+
+      it('takes a no for a no', async () => {
+        mount('/');
+        el.querySelector('#nc-mic').click();
+        answer.no(); await settle();
+        expect(made[0].started).toBe(false);
+        expect(mocks.Notify.send).toHaveBeenCalledWith(expect.objectContaining({ title: 'Microphone blocked' }));
+        expect(el.querySelector('#nc-mic').classList.contains('is-rec')).toBe(false);
+      });
+
+      it('can be ended while the question is up, and starts nothing after', async () => {
+        mount('/');
+        const mic = el.querySelector('#nc-mic');
+        mic.click(); mic.click();
+        expect(mic.classList.contains('is-rec')).toBe(false);
+        answer.yes(); await settle();
+        expect(made[0].started).toBe(false);
+      });
+    });
+
+    it('keeps what is typed or put right by hand while it listens', () => {
+      mount('/');
+      const input = el.querySelector('#nc-input');
+      const mic = el.querySelector('#nc-mic');
+      mic.click();
+      made[0].onresult(said('Call Ana Smyth tomorrow'));
+      type('Call Anna Smith tomorrow At 555 0100.');
+      made[0].onresult(said('Call Ana Smyth tomorrow', ' and book a table'));
+      expect(input.value).toBe('Call Anna Smith tomorrow At 555 0100. and book a table');
+      // More of the same speech, with nothing typed since.
+      made[0].onresult(said('Call Ana Smyth tomorrow', ' and book a table for two'));
+      expect(input.value).toBe('Call Anna Smith tomorrow At 555 0100. and book a table for two');
+      mic.click();
+    });
+
+    it('adds only the new words of a sentence that was still being said when the text was changed', () => {
+      mount('/');
+      const input = el.querySelector('#nc-input');
+      const mic = el.querySelector('#nc-mic');
+      mic.click();
+      made[0].onresult(said('Call Ana'));
+      type('Ring Anna');
+      made[0].onresult(said('Call Ana Smith now'));
+      expect(input.value).toBe('Ring Anna Smith now');
+      // The recognizer changes its mind about the words already taken.
+      made[0].onresult(said('Call Anna Smith now please'));
+      expect(input.value).toBe('Ring Anna Smith now please');
+      mic.click();
+    });
+
+    it('leaves the caret where the user is typing', () => {
+      mount('/');
+      const input = el.querySelector('#nc-input');
+      el.querySelector('#nc-mic').click();
+      made[0].onresult(said('Call Ana tomorrow'));
+      input.setSelectionRange(5, 8);
+      made[0].onresult(said('Call Ana tomorrow', ' at noon'));
+      expect(input.value).toBe('Call Ana tomorrow at noon');
+      expect([input.selectionStart, input.selectionEnd]).toEqual([5, 8]);
+      el.querySelector('#nc-mic').click();
     });
 
     it('starts on one press and ends on the next, leaving what was said in the box', () => {
@@ -3458,6 +3583,53 @@ describe('NiceChatView, temporary chats and read aloud', () => {
       btn().click();
       ends.pop()();
       expect(btn().textContent).toBe('Read aloud');
+    });
+
+    it('says how far along the voice is while it is fetched the first time', async () => {
+      let tell, finish;
+      globalThis.LocalVoice = { loaded: () => false, load: vi.fn((fn) => { tell = fn; return new Promise(r => { finish = r; }); }) };
+      onTestFinished(() => { delete globalThis.LocalVoice; });
+      const c = ChatStore.createChat();
+      ChatStore.addMessage(c.id, { role: 'user', text: 'Hi' });
+      const r = ChatStore.addMessage(c.id, { role: 'assistant', text: 'Good afternoon.' });
+      mount('/chat/' + c.id, { id: c.id });
+      const btn = () => el.querySelector(`.nc-msg-assistant[data-id="${r.id}"] [data-act="speak"]`);
+      btn().click();
+      expect(btn().textContent).toBe('Getting the voice ready… 0%');
+      expect(btn().title).toBe('Stop reading');
+      tell(14.2);
+      expect(btn().textContent).toBe('Getting the voice ready… 14%');
+      finish(); await settle();
+      expect(btn().textContent).toBe('Stop reading');
+      // Stopped while it is fetched: the button goes back, and stays so.
+      btn().click(); btn().click();
+      tell(40);
+      btn().click();
+      tell(50);
+      expect(btn().textContent).toBe('Read aloud');
+    });
+
+    it('says when the voice stopped early, or lets the browser read what never started', async () => {
+      const c = ChatStore.createChat();
+      ChatStore.addMessage(c.id, { role: 'user', text: 'Hi' });
+      const r = ChatStore.addMessage(c.id, { role: 'assistant', text: 'Good afternoon.' });
+      mount('/chat/' + c.id, { id: c.id });
+      const btn = () => el.querySelector(`.nc-msg-assistant[data-id="${r.id}"] [data-act="speak"]`);
+      btn().click();
+      const opts = CoreVoice.speak.mock.calls.at(-1)[1];
+      opts.onStart(); opts.onError('cut'); opts.onEnd();
+      expect(mocks.Notify.send).toHaveBeenCalledWith(expect.objectContaining({ title: 'The voice stopped early', message: 'Press Read aloud to hear it again.' }));
+      expect(btn().textContent).toBe('Read aloud');
+      mocks.Notify.send.mockClear();
+      const read = [];
+      window.speechSynthesis = { cancel() {}, speak: (u) => read.push(u.text) };
+      globalThis.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
+      onTestFinished(() => { delete window.speechSynthesis; delete globalThis.SpeechSynthesisUtterance; });
+      btn().click();
+      const again = CoreVoice.speak.mock.calls.at(-1)[1];
+      again.onError('cut'); again.onEnd();
+      expect(read).toEqual(['Good afternoon.']);
+      expect(mocks.Notify.send).not.toHaveBeenCalled();
     });
 
     it('says a character voice comes from credit, offers nothing while a reply is on its way, and stops on leaving', async () => {
