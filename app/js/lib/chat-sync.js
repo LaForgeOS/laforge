@@ -660,7 +660,9 @@ const ChatSync = (() => {
     }
     const never = left.filter(it => _refused.get(_key(it)) === hash(it) || _bytes(JSON.stringify(it.data)) > ROW_BYTES);
     if (!never.length) return '';
-    const it = never[0], name = it.kind === 'memory' ? 'What NICE remembers' : `"${it.kind === 'project' ? it.data.name : it.data.chat.title}"`;
+    const it = never[0], chat = it.data.chat;
+    const name = it.kind === 'memory' ? 'What NICE remembers' : chat && chat.conductor ? 'Your chat with NICE'
+      : `"${chat ? chat.title || 'New chat' : it.data.name}"`;
     return never.length === 1 ? `${name} can't be copied to your account, so it is only on this device.`
       : `${name} and ${never.length - 1} more can't be copied to your account, so they are only on this device.`;
   }
