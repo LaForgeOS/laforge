@@ -172,6 +172,8 @@ describe('Settings → Memory', () => {
   it('adds and forgets notes, and turns memory off', async () => {
     const { el } = await mountView(SettingsView, { state: { user: { id: 'u1', email: 'u@e.test' } } });
     expect(el.querySelector('#memory-list').textContent).toBe('Nothing yet.');
+    // Not every chat has them, as it said: not a temporary one, nor one that runs by itself.
+    expect(el.querySelector('#settings-memory .settings-row-desc').textContent).toMatch(/^Your chats know these notes about you, except temporary and scheduled ones\. /);
     const input = el.querySelector('#memory-text');
     input.value = 'Prices in pounds';
     el.querySelector('#memory-add').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));

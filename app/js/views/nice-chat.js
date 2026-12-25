@@ -212,6 +212,7 @@ const NiceChatView = (() => {
     el.addEventListener('submit', _onSubmit);
     el.addEventListener('input', _onAddressInput);
     el.addEventListener('keydown', _onAddressKey);
+    for (const t of DRAGS) el.addEventListener(t, _onDrag);
     _onStore = (e) => _storeChanged(e.detail || {});
     document.addEventListener(ChatStore.EVENT, _onStore);
     _show();
@@ -312,8 +313,9 @@ const NiceChatView = (() => {
      it is kept on this device too (Utils.KEYS.chatUnsent, one record per
      account, by place) until it is sent or emptied. It is the device's
      alone: a backup leaves it out (DataIO). */
-  const UNSENT_MAX = 20000;   // characters: one longer is not kept, as half a message would be worse
-  const UNSENT_PLACES = 20;   // the places typed in longest ago go first
+  const UNSENT_MAX = 200000;  // characters: one longer is not kept, as half a message would be worse
+  const UNSENT_ALL = 400000;  // of every place together, and
+  const UNSENT_PLACES = 20;   // so many places: those typed in longest ago go first
   const _unsentKey = () => { const u = State.get('user'); return Utils.KEYS.chatUnsent(u && u.id); };
   const _dk = (place) => _unsentKey() + ' ' + place;
   function _readUnsent(key) {
@@ -344,7 +346,11 @@ const NiceChatView = (() => {
     const keep = !!t.trim() && t.length <= UNSENT_MAX && !temporary;
     if (keep ? (all[place] && all[place].text === t) : !all[place]) return;
     if (keep) all[place] = { text: t, at: Date.now() }; else delete all[place];
-    for (const old of Object.keys(all).sort((a, b) => all[b].at - all[a].at).slice(UNSENT_PLACES)) delete all[old];
+    let size = 0;
+    Object.keys(all).sort((a, b) => all[b].at - all[a].at).forEach((p, i) => {
+      size += all[p].text.length;
+      if (i >= UNSENT_PLACES || size > UNSENT_ALL) delete all[p];
+    });
     try {
       if (Object.keys(all).length) localStorage.setItem(key, JSON.stringify(all));
       else localStorage.removeItem(key);
@@ -1173,11 +1179,13 @@ const NiceChatView = (() => {
     else if (m.status === 'error') body = `<p class="nc-note"><span class="status-dot dot-r" aria-hidden="true"></span>${_esc(m.text || 'Something went wrong.')}</p>${retry}`;
     else if ((m.images || []).length) body = `${_imagesHTML(m)}${String(m.text || '').trim() ? `<div class="nc-md" dir="auto">${_md(m.text)}</div>` : ''}`;
     else body = `<div class="nc-md" dir="auto">${_codeActs(_md(m.text), m, pane)}</div>${_searchHTML(m)}`;
-    // Read aloud, under a finished reply in words.
-    const done = !m.status || m.status === 'stopped';
-    const read = done && String(m.text || '').trim() && _canRead() ? _readActHTML(m) : '';
+    // Copy and Read aloud, under a finished reply in words. A narrow window
+    // has Copy in Details.
+    const said = (!m.status || m.status === 'stopped') && !!String(m.text || '').trim();
+    const copy = said ? `<button type="button" class="nc-msg-act" data-act="copy-reply" data-id="${_attr(m.id)}" title="Copy this reply">${Utils.icon('file', 'icon-xs')}<span>Copy</span></button>` : '';
+    const read = said && _canRead() ? _readActHTML(m) : '';
     const more = pane || m.status === 'pending' ? '' : `<button type="button" class="nc-msg-act nc-msg-more" data-act="details" data-id="${_attr(m.id)}" aria-haspopup="dialog" aria-label="Details: model, tokens and cost" title="Details">${Utils.icon('more', 'icon-sm')}</button>`;
-    const acts = read || more ? `<div class="nc-msg-acts nc-reply-acts">${read}${more}</div>` : '';
+    const acts = copy || more ? `<div class="nc-msg-acts nc-reply-acts">${copy}${read}${more}</div>` : '';
     const used = pane ? [] : _usedRows(m);
     const state = m.status === 'pending' ? ' is-pending' + (used.some(u => u.state === 'live') ? ' is-asking' : '') : '';
     return `<div class="nc-msg nc-msg-assistant${state}" data-id="${_attr(m.id)}">${who}${steps}${_usedHTML(used)}${body}${acts}</div>`;
@@ -1259,16 +1267,13 @@ const NiceChatView = (() => {
       d.remove();
       _el?.querySelector(`.nc-msg[data-id="${CSS.escape(id)}"] [data-act="details"]`)?.focus({ preventScroll: true });
     });
-    d.addEventListener('click', async (e) => {
+    d.addEventListener('click', (e) => {
       // The dialog itself is what is pressed outside its sheet.
       const btn = e.target.closest('[data-do]');
       if (e.target === d || (btn && btn.dataset.do === 'close')) { d.close ? d.close() : _closeDetails(); return; }
       if (!btn) return;
       if (btn.dataset.do === 'read') { d.close?.(); _readAloud(chatId, id); return; }
-      try {
-        await navigator.clipboard.writeText(m.text);
-        btn.querySelector('span').textContent = 'Copied';
-      } catch { _tell('The reply could not be copied', 'Try again.'); }
+      _copyText(m.text, btn, 'reply');
     });
     document.body.appendChild(d);
     _details = d;
@@ -1514,16 +1519,27 @@ const NiceChatView = (() => {
     _paintArtifactState();
     if (ready) frame.contentWindow.postMessage({ type: 'nice-artifact', html: _artifactPage(_artifact) }, '*');
   }
-  async function _copyCode(chatId, msgId, i, btn) {
+  function _copyCode(chatId, msgId, i, btn) {
     const b = _blockOf(chatId, msgId, i);
-    if (!b) return;
+    if (b) _copyText(b.code, btn, 'code');
+  }
+  function _copyReply(chatId, id, btn) {
+    const m = ChatStore.messages(chatId).find(x => x.id === id);
+    if (m) _copyText(m.text, btn, 'reply');
+  }
+  /** Copies `text`; its button says so a moment. `what` names it if it can't be. */
+  async function _copyText(text, btn, what) {
     try {
-      await navigator.clipboard.writeText(b.code);
-      const label = btn && btn.querySelector('span');
-      if (label) { label.textContent = 'Copied'; setTimeout(() => { if (label.isConnected) label.textContent = 'Copy'; }, 1500); }
+      await navigator.clipboard.writeText(text);
     } catch {
-      _tell('The code could not be copied', 'Try again.');
+      _tell(`The ${what} could not be copied`, 'Try again.');
+      return;
     }
+    const label = btn && btn.querySelector('span');
+    if (!label || label.textContent === 'Copied') return;
+    const was = label.textContent;
+    label.textContent = 'Copied';
+    setTimeout(() => { if (label.isConnected) label.textContent = was; }, 1500);
   }
   const EXTS = { javascript: 'js', typescript: 'ts', python: 'py', bash: 'sh', shell: 'sh', markdown: 'md', yml: 'yaml' };
   function _downloadArtifact() {
@@ -2036,18 +2052,6 @@ const NiceChatView = (() => {
     form.addEventListener('focusout', settle);
     input.addEventListener('input', () => form.classList.toggle('is-open', isOpen()));
     picker?.addEventListener('change', () => { const list = [...picker.files]; picker.value = ''; _addFiles(list); });
-    form.addEventListener('dragover', (e) => {
-      if (![...(e.dataTransfer?.types || [])].includes('Files')) return;
-      e.preventDefault();
-      form.classList.add('is-drop');
-    });
-    form.addEventListener('dragleave', (e) => { if (!form.contains(e.relatedTarget)) form.classList.remove('is-drop'); });
-    form.addEventListener('drop', (e) => {
-      form.classList.remove('is-drop');
-      if (!e.dataTransfer?.files?.length) return;
-      e.preventDefault();
-      _addFiles([...e.dataTransfer.files]);
-    });
     input.addEventListener('paste', (e) => {
       const data = e.clipboardData;
       const list = [...(data?.files || [])];
@@ -2221,6 +2225,7 @@ const NiceChatView = (() => {
     else if (btn.dataset.act === 'temp') _toggleTemp();
     else if (btn.dataset.act === 'connectors') { const more = btn.closest('#nc-menu') && _el.querySelector('#nc-more'); if (more) _setMenu(false); _toggleConnMenu(btn, more || null); }
     else if (btn.dataset.act === 'speak') _readAloud(chatId, btn.dataset.id);
+    else if (btn.dataset.act === 'copy-reply') _copyReply(chatId, btn.dataset.id, btn);
     else if (btn.dataset.act === 'details') _openDetails(chatId, btn.dataset.id);
     else if (btn.dataset.act === 'about') { const msg = btn.closest('.nc-msg'); _setAbout(msg, !msg.classList.contains('is-open')); }
     else if (btn.dataset.act === 'edit') _startEdit(_route.id, btn.dataset.id);
@@ -2293,6 +2298,21 @@ const NiceChatView = (() => {
     }
     if (_el && _route && _place() === place) _paintFiles();
     await Promise.all(reads);
+  }
+
+  // Files dropped anywhere on the page go in the message box, which shows
+  // it. A picture dragged out of a page (a reply's, by a slip of the hand)
+  // goes in at the box itself alone.
+  const DRAGS = ['dragover', 'dragleave', 'drop'];
+  function _onDrag(e) {
+    const form = _el && _el.querySelector('#nc-prompt');
+    const types = [...(e.dataTransfer?.types || [])];
+    if (!form || !types.includes('Files')) return;
+    const takes = e.type !== 'dragleave' && (form.contains(e.target) || !types.includes('text/html'));
+    form.classList.toggle('is-drop', takes && e.type === 'dragover');
+    if (!takes) return;
+    e.preventDefault();
+    if (e.type === 'drop') _addFiles([...e.dataTransfer.files]);
   }
 
   // What the user picked or marked in the browser goes with the next
@@ -4478,7 +4498,7 @@ const NiceChatView = (() => {
     if (_webPane) { _webPane.unmount(); _webPane = null; }
     if (_onModels && typeof OwnKeys !== 'undefined' && OwnKeys.EVENT) document.removeEventListener(OwnKeys.EVENT, _onModels);
     if (LLMConfig.KIND_EVENT) document.removeEventListener(LLMConfig.KIND_EVENT, _onKindChange);
-    if (_el) { _el.removeEventListener('input', _onAddressInput); _el.removeEventListener('keydown', _onAddressKey); _el.removeEventListener('submit', _onSubmit); _el.removeEventListener('click', _onClick); _el.classList.remove('view-no-scroll'); }
+    if (_el) { for (const t of DRAGS) _el.removeEventListener(t, _onDrag); _el.removeEventListener('input', _onAddressInput); _el.removeEventListener('keydown', _onAddressKey); _el.removeEventListener('submit', _onSubmit); _el.removeEventListener('click', _onClick); _el.classList.remove('view-no-scroll'); }
     _onStore = null;
     _onModels = null;
     _shown = null;

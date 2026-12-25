@@ -247,6 +247,27 @@ describe('NiceChatView', () => {
     expect(Utils.KEYS.chatUnsent('u1')).toBe('nice-chat-unsent-u1');
   });
 
+  it('keeps a long one too, and lets the oldest go when they come to too much', () => {
+    const again = (at, params) => { NiceChatView.destroy(); el.remove(); NiceChatView._resetForTest(); mount(at, params); return el.querySelector('#nc-input').value; };
+    const pasted = (n, ch) => (ch + ' ').repeat(n / 2);
+    let now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    onTestFinished(() => clock.mockRestore());
+    mount('/');
+    type(pasted(150000, 'a'));
+    expect(again('/')).toBe(pasted(150000, 'a'));
+    const [one, two] = ['One', 'Two'].map(name => ChatStore.createProject(name));
+    now += 1000;
+    again('/project/' + one.id, { id: one.id });
+    type(pasted(150000, 'b'));
+    now += 1000;
+    again('/project/' + two.id, { id: two.id });
+    type(pasted(150000, 'c'));
+    expect(again('/project/' + two.id, { id: two.id })).toBe(pasted(150000, 'c'));
+    expect(again('/project/' + one.id, { id: one.id })).toBe(pasted(150000, 'b'));
+    expect(again('/')).toBe('');
+  });
+
   // Typed signed out and not sent: it follows the chats to the account
   // that signs in, where the account has nothing typed of its own.
   it('gives a message typed signed out to the account that signs in', () => {
@@ -783,6 +804,30 @@ describe('NiceChatView', () => {
   it('says so when the chat is gone', () => {
     mount('/chat/nope', { id: 'nope' });
     expect(el.querySelector('.app-empty h2').textContent).toBe('This chat is gone');
+  });
+
+  it('takes files dropped anywhere on the page, and a picture dragged out of a page at the box alone', async () => {
+    mount('/');
+    const box = el.querySelector('#nc-prompt');
+    const drag = (on, type, name, types = ['Files']) => {
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      e.dataTransfer = { types, files: name ? [new File(['x'], name, { type: 'text/plain' })] : [] };
+      on.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    const picture = ['text/uri-list', 'text/html', 'Files'];
+    const page = el.querySelector('.nc');
+    expect(drag(page, 'dragover')).toBe(true);
+    expect(box.classList.contains('is-drop')).toBe(true);
+    drag(page, 'dragleave');
+    expect(box.classList.contains('is-drop')).toBe(false);
+    expect(drag(page, 'drop', 'beside.txt')).toBe(true);
+    expect(drag(page, 'dragover', '', picture)).toBe(false);
+    drag(page, 'drop', 'a slip.txt', picture);
+    drag(box, 'drop', 'a picture.txt', picture);
+    expect(drag(page, 'dragover', '', ['text/plain'])).toBe(false); // words, not a file
+    await flush(); await flush();
+    expect([...el.querySelectorAll('#nc-files .nc-file-name')].map(n => n.textContent)).toEqual(['beside.txt', 'a picture.txt']);
   });
 
   it('sends files added with + and saves only their names', async () => {
@@ -3688,6 +3733,34 @@ describe('NiceChatView, the conductor (#/nice)', () => {
     more.click();
     NiceChatView.destroy();
     expect(document.querySelector('dialog.nc-details')).toBeNull();
+  });
+
+  it('copies a reply from the button under it', async () => {
+    const c = ChatStore.createChat();
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Hi' });
+    ChatStore.addMessage(c.id, { role: 'assistant', text: '**Hello**' });
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Again' });
+    ChatStore.addMessage(c.id, { role: 'assistant', text: 'The model could not be reached.', status: 'error' });
+    mount('/chat/' + c.id, { id: c.id });
+    const [copy, ...more] = el.querySelectorAll('[data-act="copy-reply"]');
+    expect(more).toEqual([]); // what failed is nothing to copy
+    expect(copy.textContent).toBe('Copy');
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    vi.useFakeTimers();
+    onTestFinished(() => { vi.useRealTimers(); });
+    copy.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(writeText).toHaveBeenCalledWith('**Hello**');
+    expect(copy.textContent).toBe('Copied');
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(copy.textContent).toBe('Copy');
+    // Refused, it says so instead.
+    writeText.mockRejectedValue(new Error('no'));
+    copy.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(copy.textContent).toBe('Copy');
+    expect(mocks.Notify.send).toHaveBeenCalledWith(expect.objectContaining({ title: 'The reply could not be copied' }));
   });
 
   it('names a reply\'s model quietly until another model answers', () => {

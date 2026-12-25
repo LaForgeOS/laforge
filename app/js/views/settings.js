@@ -113,7 +113,7 @@ const SettingsView = (() => {
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Use memory in chats</span>
-              <span class="settings-row-desc">Every chat knows these notes about you. They're kept on this device, and in your account if you sync chats. Ask NICE to remember or forget one, or add your own.</span>
+              <span class="settings-row-desc">Your chats know these notes about you, except temporary and scheduled ones. They're kept on this device, and in your account if you sync chats. Ask NICE to remember or forget one, or add your own.</span>
             </div>
             <label class="settings-switch">
               <input type="checkbox" id="set-memory" ${MemoryStore.enabled() ? 'checked' : ''} aria-label="Use memory in chats" />
