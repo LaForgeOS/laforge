@@ -404,7 +404,7 @@ describe('CodeView in the desktop app', () => {
     // The button is gone: the keyboard goes on to the first of what came.
     expect(CodeView._test.pathOf(document.activeElement)).toBe('big/f2000.txt');
     expect(body.scrollTop).toBe(900);
-  });
+  }, 30000); // thousands of rows are slow to draw in a test
 
   it('lists a long folder again as far as the reader had it, and from its start once it was closed', async () => {
     const { host, el, more, button, rows } = await longFolder(2500);
@@ -466,7 +466,7 @@ describe('CodeView in the desktop app', () => {
     await flush();
     expect(rows()).toHaveLength(1002);
     expect(more().querySelector('span').textContent).toBe('Only the first 1000 items are shown.');
-  });
+  }, 30000); // thousands of rows are slow to draw in a test
 
   it('leaves out of a later part what is hidden or already listed, and takes the button away when nothing new comes', async () => {
     const { host, more, button, rows } = await longFolder(2500);

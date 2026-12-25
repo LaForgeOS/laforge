@@ -364,7 +364,7 @@ const IntegrationsView = (() => {
     }
     // Not disabled: that would drop the focus. Another press does nothing.
     if (_starting.has(mcp.id)) {
-      return `<button class="btn ${sizeCls} mcp-connect-btn" data-catalog-id="${mcp.id}" aria-disabled="true">Connecting…</button>`;
+      return `<button class="btn ${sizeCls} mcp-connect-btn" data-catalog-id="${mcp.id}" aria-label="Connecting ${mcp.name}" aria-disabled="true">Connecting…</button>`;
     }
     if (conn && conn.status === 'error') {
       const baseTip = 'The OAuth token for this connection was rejected by the provider. Click to re-authorize.';
