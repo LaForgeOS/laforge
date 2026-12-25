@@ -35,19 +35,30 @@ const AlertsView = (() => {
     document.getElementById('alerts-mark-all')?.addEventListener('click', () => {
       if (typeof Notify !== 'undefined') Notify.markAllRead();
       render(el);
+      // The button is gone: the keyboard goes to the page, not to nothing.
+      document.getElementById('app-view')?.focus({ preventScroll: true });
     });
 
-    // A click opens a long alert in full and marks it read. The list isn't
-    // drawn again, so the alert stays open.
+    // A click, Enter or Space opens a long alert in full and marks it read.
+    // The list isn't drawn again, so the alert stays open.
     el.querySelectorAll('.alerts-item').forEach(item => {
       const msg = item.querySelector('.alerts-item-msg');
-      if (msg && msg.scrollHeight > msg.clientHeight + 1) item.classList.add('alerts-item--long');
-      item.addEventListener('click', () => {
-        if (item.classList.contains('alerts-item--long')) item.classList.toggle('open');
+      const long = msg && msg.scrollHeight > msg.clientHeight + 1;
+      if (long) { item.classList.add('alerts-item--long'); item.setAttribute('aria-expanded', 'false'); }
+      if (long || item.classList.contains('unread')) { item.tabIndex = 0; item.setAttribute('role', 'button'); }
+      const press = () => {
+        if (item.classList.contains('alerts-item--long')) item.setAttribute('aria-expanded', String(item.classList.toggle('open')));
         if (!item.classList.contains('unread')) return;
         item.classList.remove('unread');
+        item.querySelector('.alerts-item-top .sr-only')?.remove();
         if (typeof Notify !== 'undefined') Notify.markRead(item.dataset.id);
         if (!el.querySelector('.alerts-item.unread')) document.getElementById('alerts-mark-all')?.remove();
+      };
+      item.addEventListener('click', press);
+      item.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        press();
       });
     });
   }
@@ -62,7 +73,7 @@ const AlertsView = (() => {
         </div>
         <div class="alerts-item-body">
           <div class="alerts-item-top">
-            <span class="alerts-item-title">${Utils.esc(n.title || '')}</span>
+            ${n.read ? '' : '<span class="sr-only">Unread. </span>'}<span class="alerts-item-title">${Utils.esc(n.title || '')}</span>
             <span class="alerts-item-time">${time}</span>
           </div>
           <p class="alerts-item-msg">${Utils.esc(n.message || '')}</p>

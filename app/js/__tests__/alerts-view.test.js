@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
 
 installViewMocks();
@@ -52,5 +52,58 @@ describe('AlertsView', () => {
     expect(item.classList.contains('open')).toBe(true);
     item.click();
     expect(item.classList.contains('open')).toBe(false);
+  });
+
+  describe('without a mouse', () => {
+    const at = new Date().toISOString();
+    const key = (el, k) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    // jsdom does no layout: a message over 100 characters stands for a long one.
+    let tall;
+    beforeEach(() => {
+      tall = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function () { return this.textContent.length > 100 ? 200 : 0; });
+      document.body.innerHTML = '<main id="app-view" tabindex="-1"></main>';
+      el = document.getElementById('app-view');
+    });
+    afterEach(() => tall.mockRestore());
+
+    it('opens a long alert, and marks an unread one read, with Enter or Space', () => {
+      State.set('notifications', [
+        { id: 'long', type: 'system', read: true, title: 'Long', message: 'x '.repeat(100), created_at: at },
+        { id: 'new', type: 'system', read: false, title: 'New', message: 'm', created_at: at },
+        { id: 'old', type: 'system', read: true, title: 'Old', message: 'm', created_at: at },
+      ]);
+      AlertsView.render(el);
+      const [long, fresh, old] = el.querySelectorAll('.alerts-item');
+      expect([long, fresh, old].map(i => [i.tabIndex, i.getAttribute('role'), i.getAttribute('aria-expanded')])).toEqual([[0, 'button', 'false'], [0, 'button', null], [-1, null, null]]);
+      expect(key(long, 'Enter')).toBe(false);
+      expect([long.classList.contains('open'), long.getAttribute('aria-expanded')]).toEqual([true, 'true']);
+      key(long, ' ');
+      expect([long.classList.contains('open'), long.getAttribute('aria-expanded')]).toEqual([false, 'false']);
+      expect(key(fresh, 'Tab')).toBe(true);
+      expect(Notify.markRead).not.toHaveBeenCalled();
+      key(fresh, ' ');
+      expect(Notify.markRead).toHaveBeenCalledWith('new');
+      expect(fresh.classList.contains('unread')).toBe(false);
+    });
+
+    it('says in words which ones are unread', () => {
+      State.set('notifications', [{ id: 'a', type: 'system', read: false, title: 'New', message: 'm', created_at: at }, { id: 'b', type: 'system', read: true, title: 'Old', message: 'm', created_at: at }]);
+      AlertsView.render(el);
+      const said = () => [...el.querySelectorAll('.alerts-item-title')].map(t => t.parentElement.textContent.trim().split('\n')[0].trim());
+      expect(said()).toEqual(['Unread. New', 'Old']);
+      el.querySelector('.alerts-item').click();
+      expect(said()).toEqual(['New', 'Old']);
+    });
+
+    it('stays on the page after Mark all read, whose button goes', () => {
+      State.set('notifications', [{ id: 'a', type: 'system', read: false, title: 'New', message: 'm', created_at: at }]);
+      AlertsView.render(el);
+      const all = document.getElementById('alerts-mark-all');
+      Notify.markAllRead.mockImplementation(() => State.set('notifications', State.get('notifications').map(n => ({ ...n, read: true }))));
+      all.focus();
+      all.click();
+      expect(document.getElementById('alerts-mark-all')).toBeNull();
+      expect(document.activeElement).toBe(el);
+    });
   });
 });
