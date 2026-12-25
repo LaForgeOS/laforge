@@ -249,6 +249,26 @@ describe('ScheduledView', () => {
     ScheduledView.destroy();
   });
 
+  it('adds up all of the month, and knows the last run of one that ran long ago', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-20T12:00:00Z') });
+    const realCost = LLMConfig.cost;
+    LLMConfig.cost = () => 1;
+    const one = (id) => ({ id, title: id, prompt: 'p', model: 'gemini-2-5-flash', cron: '0 8 * * *', tz: 'UTC', connectors: [], monthly_cap_micros: 5000000, enabled: true });
+    const ran = (id, day, cost = 200000) => { const at = new Date(Date.now() - day * 86400000).toISOString(); return { id: `${id}-${day}`, schedule_id: id, status: 'done', cost_micros: cost, queued_at: at, finished_at: at }; };
+    const daily = Array.from({ length: 18 }, (_, i) => 'daily' + i);
+    schedules = [...daily, 'weekly', 'old'].map(one);
+    // More runs than one read holds, the weekly one's behind them, and one
+    // from before the month, which is not added.
+    runs = [...daily.flatMap(id => Array.from({ length: 19 }, (_, d) => ran(id, d))), ran('daily0', 25), ran('weekly', 18, 990000), ran('old', 70)];
+    try {
+      await mount();
+      const lines = Object.fromEntries([...el.querySelectorAll('.sched-item')].map(r => [r.dataset.id, r.querySelector('.sched-run').textContent]));
+      expect(lines.daily0).toContain('$3.80 of $5.00 this month');
+      expect(lines.weekly).toContain('Ran 18d ago for $0.99 · $0.99 of $5.00 this month');
+      expect(lines.old).toMatch(/^Ran .* · \$0(\.00)? of \$5\.00 this month$/);
+    } finally { LLMConfig.cost = realCost; vi.useRealTimers(); ScheduledView.destroy(); }
+  });
+
   it('makes a schedule in the device\'s time zone, with the connectors picked', async () => {
     await mount();
     el.querySelector('[data-act="new"]').click();

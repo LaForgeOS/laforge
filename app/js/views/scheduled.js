@@ -61,7 +61,8 @@ const ScheduledView = (() => {
   async function _load() {
     if (!_signedIn() || typeof ChatSchedules === 'undefined') { _loaded = true; _paint(); return; }
     try {
-      const [items, runs] = await Promise.all([ChatSchedules.list(), ChatSchedules.runs(200)]);
+      const items = await ChatSchedules.list();
+      const runs = await ChatSchedules.runs(items.map(s => s.id));
       _items = items; _runs = runs; _error = '';
     } catch (e) {
       _error = e.message || 'Scheduled chats could not load.';
@@ -135,8 +136,7 @@ const ScheduledView = (() => {
   }
 
   function _monthSpend(id) {
-    const now = new Date();
-    const from = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
+    const from = ChatSchedules.monthStart();
     return _runs.filter(r => r.schedule_id === id && new Date(r.queued_at).getTime() >= from).reduce((n, r) => n + (Number(r.cost_micros) || 0), 0);
   }
 

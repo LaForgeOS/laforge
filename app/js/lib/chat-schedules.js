@@ -25,9 +25,10 @@ const ChatSchedules = (() => {
   const DELIVER_EVERY = 120000;
   const LOOKBACK_DAYS = 30;
   const SEEN_MAX = 2000;
-  const PAGE = 200;              // finished runs asked for in one read
+  const PAGE = 200;              // runs asked for in one read
   const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const RUN_FIELDS = 'id,schedule_id,status,manual,prompt,model,reply,error,steps,cost_micros,tokens_in,tokens_out,queued_at,finished_at';
+  const LINE_FIELDS = 'id,schedule_id,status,error,cost_micros,queued_at,finished_at'; // what the page says of a run
 
   let _timer = 0;
   let _started = false;
@@ -136,13 +137,31 @@ const ChatSchedules = (() => {
     return data;
   }
 
-  /** The account's latest runs, newest first. */
-  async function runs(limit = 100) {
+  /** When this month began, as the server counts what a schedule spent in it. */
+  function monthStart() {
+    const now = new Date();
+    return Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
+  }
+
+  /** All the runs of this month, newest first, then the last one of each of
+   *  `ids` that has none in it. */
+  async function runs(ids = []) {
     const c = _client();
     if (!c || !_userId()) return [];
-    const { data, error } = await c.from(RUNS).select(RUN_FIELDS).order('queued_at', { ascending: false }).limit(limit);
-    if (error) throw _err(error, 'Runs could not load.');
-    return data || [];
+    const read = async (which) => {
+      const { data, error } = await which(c.from(RUNS).select(LINE_FIELDS).order('queued_at', { ascending: false }).order('id', { ascending: false }));
+      if (error) throw _err(error, 'Runs could not load.');
+      return data || [];
+    };
+    const since = new Date(monthStart()).toISOString(), got = new Map();
+    for (let from = 0, last = PAGE; last === PAGE; from += PAGE) {
+      const some = await read(q => q.gte('queued_at', since).range(from, from + PAGE - 1));
+      // By id: a run that starts meanwhile moves the rest on by one.
+      some.forEach(r => got.set(r.id, r));
+      last = some.length;
+    }
+    const now = [...got.values()], none = ids.filter(id => !now.some(r => r.schedule_id === id));
+    return now.concat(...await Promise.all(none.map(id => read(q => q.eq('schedule_id', id).limit(1)))));
   }
 
   /* ── Answers into chats ── */
@@ -213,7 +232,7 @@ const ChatSchedules = (() => {
 
   return {
     MAX, TITLE_MAX, PROMPT_MAX, CAP_DEFAULT, CAP_MAX, DAYS,
-    timeZone, cronFor, whenOf, describe, timeLabel,
+    timeZone, cronFor, whenOf, describe, timeLabel, monthStart,
     list, save, remove, runNow, runs, deliver, start, _reset,
   };
 })();
