@@ -91,6 +91,14 @@ describe('McpBridge.loadTools — short-name resolution for agents', () => {
     SB.functions.invoke.mockReset();
   });
 
+  it('says which app a tool is from, for two of one name', () => {
+    State.set('mcp_connections', [
+      { id: '4f1c2a9e-0000-4000-8000-000000000000', name: 'My notes', catalog_id: null, status: 'connected', available_tools: ['search'] },
+      { id: 'conn-linear-1', name: 'Linear', catalog_id: 'linear', status: 'connected', available_tools: ['search'] },
+    ]);
+    expect(McpBridge.loadTools().map(id => ToolRegistry.get(id).source)).toEqual(['My notes', 'Linear']);
+  });
+
   it('registers tools with the bare short name as display name', () => {
     McpBridge.loadTools();
     const tool = ToolRegistry.resolve('gmail_create_draft');

@@ -573,8 +573,9 @@ const NiceChatView = (() => {
     const ids = [], byTool = new Map();
     for (const c of conns) {
       for (const name of _toolsOn(c)) {
-        ids.push(`mcp:${c.catalog_id || c.id}:${name}`);
-        if (!byTool.has(name)) byTool.set(name, _connLabel(c));
+        const id = `mcp:${c.catalog_id || c.id}:${name}`;
+        ids.push(id);
+        byTool.set(id, _connLabel(c));
       }
     }
     return { ids: ids.slice(0, CONNECTOR_TOOLS_MAX), byTool, names: conns.map(_connLabel) };
@@ -588,7 +589,7 @@ const NiceChatView = (() => {
   // How a tool's name reads: gmail_search_messages → "gmail search messages".
   const _toolWords = (name) => String(name || '').replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().trim();
   function _connectorStep(linked, step) {
-    const where = linked.byTool.get(step.action);
+    const where = linked.byTool.get(step.toolId);
     if (!where) return null;
     const failed = step.observation && /^(Error|Action blocked)/i.test(String(step.observation));
     return { kind: 'connector', title: `${where}: ${_toolWords(step.action)}${failed ? ' (not done)' : ''}` };
@@ -601,7 +602,7 @@ const NiceChatView = (() => {
   async function _approveTool(chatId, model, linked, ask, turn) {
     if (turn.stop || typeof Confirm === 'undefined') return false;
     const name = String(ask.tool || '');
-    const where = linked.byTool.get(name) || 'A connector';
+    const where = linked.byTool.get(ask.toolId) || 'A connector';
     const input = ask.input && typeof ask.input === 'object' ? (ask.input.input && typeof ask.input.input === 'object' ? ask.input.input : ask.input) : {};
     const fields = Object.entries(input);
     const lines = fields.slice(0, APPROVE_FIELDS).map(([k, v]) => {

@@ -613,7 +613,7 @@ describe('AgentExecutor', () => {
       ]);
     });
 
-    it('dedupes tools by bare name so Gemini does not reject duplicate function declarations', async () => {
+    it('offers both of two tools of one name, the second with its app\'s name in front', async () => {
       // Two MCPs both expose a tool literally named "search" — Replicate
       // and Atlassian on prod. The IDs are unique (mcp:replicate:search vs
       // mcp:atlassian:search) but the LLM-facing name collides. Gemini
@@ -621,8 +621,9 @@ describe('AgentExecutor', () => {
       // whole call fails with no useful response.
       const REP_ID = 'mcp:replicate:search';
       const ATL_ID = 'mcp:atlassian:search';
-      ToolRegistry.deregister(REP_ID);
-      ToolRegistry.deregister(ATL_ID);
+      const OWN_ID = 'mcp:4f1c2a9e-0000-4000-8000-000000000000:search';
+      const LOCAL_ID = 'local-search';
+      [REP_ID, ATL_ID, OWN_ID, LOCAL_ID].forEach(id => ToolRegistry.deregister(id));
       ToolRegistry.register({
         id: REP_ID, name: 'search',
         description: 'Replicate search',
@@ -633,29 +634,44 @@ describe('AgentExecutor', () => {
         id: ATL_ID, name: 'search',
         description: 'Atlassian search',
         schema: { type: 'object', properties: { q: { type: 'string' } } },
+        sideEffect: true,
         execute: async () => ({ source: 'atlassian' }),
       });
+      // A server a person added is known by a row's id, so by its own name.
+      ToolRegistry.register({ id: OWN_ID, name: 'search', source: 'My notes (home)', execute: async () => ({ source: 'own' }) });
+      // La Forge's own tool of that name is left out, as it always was.
+      ToolRegistry.register({ id: LOCAL_ID, name: 'search', execute: async () => ({ source: 'local' }) });
 
       _scriptedResponses.push({
-        content: 'Final Answer: nothing to do.',
+        content: [
+          { type: 'tool_use', id: 't1', name: 'atlassian_search', input: { q: 'a' } },
+          { type: 'tool_use', id: 't2', name: 'My_notes_home_search', input: { q: 'b' } },
+          { type: 'tool_use', id: 't3', name: 'search', input: { q: 'c' } },
+        ],
+        stop_reason: 'tool_use',
+        usage: { input_tokens: 10, output_tokens: 5 },
+      }, {
+        content: 'Final Answer: done.',
         stop_reason: 'end_turn',
         usage: { input_tokens: 10, output_tokens: 5 },
       });
 
+      const steps = [], asked = [];
+      const ids = [REP_ID, ATL_ID, OWN_ID, LOCAL_ID];
       const controller = AgentExecutor.converse(
-        { id: 'agent-dup-1', name: 'Dup tester', config: { role: 'Assistant', tools: [REP_ID, ATL_ID] } },
-        { tools: [REP_ID, ATL_ID], spaceshipId: 'ship-1' },
+        { id: 'agent-dup-1', name: 'Dup tester', config: { role: 'Assistant', tools: ids } },
+        { tools: ids, spaceshipId: 'ship-1', approvalMode: 'review', onApprovalNeeded: async (ask) => { asked.push(ask); return true; }, onStep: (s) => steps.push(s) },
       );
       await controller.send('go');
 
-      const req = _capturedRequests[0];
-      const searchTools = req.tools.filter(t => t.name === 'search');
-      expect(searchTools.length).toBe(1); // exactly one survives dedup
-      // First-registration wins, mirroring ToolRegistry.resolve('search').
-      expect(searchTools[0].description).toBe('Replicate search');
+      expect(_capturedRequests[0].tools.map(t => t.name)).toEqual(['search', 'atlassian_search', 'My_notes_home_search']);
+      // Each call reaches the tool it names, and says which that was.
+      expect(steps.filter(s => s.action).map(s => [s.action, s.toolId, JSON.parse(s.observation).source])).toEqual([
+        ['search', ATL_ID, 'atlassian'], ['search', OWN_ID, 'own'], ['search', REP_ID, 'replicate'],
+      ]);
+      expect(asked.map(a => [a.tool, a.toolId])).toEqual([['search', ATL_ID]]);
 
-      ToolRegistry.deregister(REP_ID);
-      ToolRegistry.deregister(ATL_ID);
+      ids.forEach(id => ToolRegistry.deregister(id));
     });
 
     const toolTurn = (id, n = 1) => ({

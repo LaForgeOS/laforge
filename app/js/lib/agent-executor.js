@@ -239,13 +239,11 @@ const AgentExecutor = (() => {
     // Provider-agnostic tools schema for nice-ai. LLM sees the bare tool
     // name (the same one ToolRegistry auto-aliases), not the mcp:prefix.
     //
-    // Dedup by name: Gemini's function_declarations API rejects duplicate
-    // names with `Duplicate function declaration found: <name>` and the
+    // No two may share a name: Gemini's function_declarations API rejects
+    // duplicates with `Duplicate function declaration found: <name>` and the
     // whole call fails. Multiple MCPs can expose tools with the same bare
-    // name (Replicate.search + Atlassian.search, etc.). ToolRegistry's
-    // alias map is first-registration-wins, so the second tool was already
-    // unreachable via name resolution — dropping it from the schema just
-    // tells the LLM the truth instead of hiding an unusable declaration.
+    // name (GitHub's and Linear's list_issues), so the second goes out with
+    // its app's name in front (_offeredName).
     //
     // The model sees each tool under a function name every provider takes
     // (_callName): letters, digits, _ and - only, so "Web Search" goes out
@@ -256,9 +254,9 @@ const AgentExecutor = (() => {
     const dedupedTools = [];
     const callNames = new Map();
     for (const t of availableTools) {
-      const name = _callName(t);
-      if (seenNames.has(name)) {
-        console.warn('[AgentExecutor] Duplicate tool name dropped from LLM schema:', name, '(kept earlier registration; this one was', t.id + ')');
+      const name = _offeredName(t, seenNames);
+      if (!name) {
+        console.warn('[AgentExecutor] Duplicate tool name dropped from LLM schema:', t.name, '(kept earlier registration; this one was', t.id + ')');
         continue;
       }
       seenNames.add(name);
@@ -285,10 +283,9 @@ const AgentExecutor = (() => {
 
     // The only tools _runReactLoop will run: the ones this agent was given,
     // reachable by id or by the name toolsSchema showed the model.
-    const allowedTools = {
-      ids: new Set(availableTools.map(t => t.id)),
-      byName: new Map(dedupedTools.flatMap(t => [[t.name, t.id], [callNames.get(t), t.id]])),
-    };
+    const byName = new Map(dedupedTools.map(t => [callNames.get(t), t.id]));
+    for (const t of dedupedTools) if (!byName.has(t.name)) byName.set(t.name, t.id);
+    const allowedTools = { ids: new Set(availableTools.map(t => t.id)), byName };
 
     return { availableTools, toolsSchema, systemPrompt, allowedTools };
   }
@@ -303,6 +300,21 @@ const AgentExecutor = (() => {
     };
     const name = clean(tool.name);
     return (name && name !== '_' ? name : '') || clean(tool.id) || 'tool';
+  }
+
+  // The name a tool goes out under: _callName's, or when another tool has
+  // it, that with the tool's own app in front (linear_list_issues). Null for
+  // a tool of La Forge's own, which has no app.
+  function _offeredName(tool, taken) {
+    const name = _callName(tool);
+    if (!taken.has(name)) return name;
+    const app = /^mcp:([^:]+):/.exec(tool.id);
+    if (!app) return null;
+    const who = _callName({ name: String(tool.source || app[1]).slice(0, 24) }).replace(/_+$/, '');
+    for (let n = 1; ; n++) {
+      const own = `${who}${n > 1 ? n : ''}_${name}`.slice(0, 64);
+      if (!taken.has(own)) return own;
+    }
   }
 
   /* The id of the tool a reply asks for, or null when this agent was not
@@ -570,6 +582,7 @@ const AgentExecutor = (() => {
             index: stepIdx,
             thought: combinedText,
             action: label,
+            ...(toolId ? { toolId } : {}),
             actionInput: block.input || {},
             observation,
             ...(stepImages.length ? { images: stepImages } : {}),
@@ -704,6 +717,7 @@ const AgentExecutor = (() => {
           index: stepIdx,
           thought: parsed.thought || '',
           action: textLabel,
+          ...(textToolId ? { toolId: textToolId } : {}),
           actionInput: parsed.actionInput,
           observation,
           finalAnswer: null,

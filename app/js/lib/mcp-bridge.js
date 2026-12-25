@@ -162,6 +162,7 @@ const McpBridge = (() => {
           ToolRegistry.register({
             id: toolId,
             name: toolName,
+            source: conn.name,
             description: def.description || `MCP tool "${toolName}" from ${conn.name}. Invoked via MCP gateway.`,
             schema: def.inputSchema || {
               type: 'object',
