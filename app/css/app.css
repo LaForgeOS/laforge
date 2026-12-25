@@ -13677,6 +13677,12 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
 .side-group-count { font-weight:var(--fw-regular); }
 .side-group-list { display:flex; flex-direction:column; gap:2px; }
 .side-group-list[hidden] { display:none; }
+/* A row out of sight is drawn when it is scrolled to: thousands of chats took
+   most of the start. Such a row cuts off what it draws outside itself, so the
+   margin leaves room for the focus ring; without one, every row is drawn. */
+@supports (overflow-clip-margin:4px) {
+  .side-group-list > .side-ship-row { content-visibility:auto; contain-intrinsic-size:auto 36px; overflow-clip-margin:4px; }
+}
 .side-chat-row > .side-link { padding-left:40px; }
 .side-archived .side-link { color:var(--nav-text-muted, var(--text-muted)); }
 .side-ship-row.is-renaming > .side-link,
