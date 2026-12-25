@@ -1262,8 +1262,7 @@ const NICE = (() => {
     const projects = ChatStore.projects();
     const loose = ChatStore.chats(null);
     _chatListShown = _chatListKey();
-    const refocus = _menuFocus('project') || _menuFocus('chat');
-    const onConductor = !!_menuFocus('conductor');
+    const refocus = _listPlace(el);
     _closeShipMenu();
     el.innerHTML = `${_conductorLinkHTML()}
       <section class="side-group${_folded('projects') ? '' : ' is-open'}" aria-labelledby="side-group-projects">
@@ -1280,8 +1279,7 @@ const NICE = (() => {
         ${loose.length ? '' : `<p class="side-empty">No ${Utils.esc(Terminology.named('chat', true).toLowerCase())} yet</p>`}
         </div>
       </section>${_archivedHTML()}`;
-    if (refocus) el.querySelector(`.side-ship-more[data-project="${CSS.escape(refocus)}"], .side-ship-more[data-chat="${CSS.escape(refocus)}"]`)?.focus();
-    if (onConductor) el.querySelector('.side-ship-more[data-conductor]')?.focus();
+    refocus();
     el.querySelectorAll('.side-group-toggle').forEach(t => t.addEventListener('click', () => {
       const id = t.dataset.group;
       _setFolded(id, !_folded(id));
@@ -1387,10 +1385,10 @@ const NICE = (() => {
     const esc = Utils.esc;
     // Folder names and paths come from disk, where a name may hold quotes.
     const attr = Utils.escAttr;
-    const refocus = _menuFocus('folder');
+    const refocus = _listPlace(el);
     _closeShipMenu();
     el.innerHTML = `
-      ${folders.map(f => `<div class="side-ship-row">
+      ${folders.map(f => `<div class="side-ship-row" data-row="folder:${attr(f.id)}">
           <a href="#/code?folder=${encodeURIComponent(f.id)}" class="side-link side-folder" data-folder="${attr(f.id)}" title="${attr(f.root)}">
             <b class="side-ship-mark" aria-hidden="true">${esc(Utils.initials(f.name))}</b>
             <span>${esc(f.name)}</span>
@@ -1405,7 +1403,7 @@ const NICE = (() => {
       </a>` : '<p class="side-empty">Your folders show here in the desktop app</p>'}`;
     _currentFolder = (folders.find(f => f.current) || {}).id || null;
     _highlightSidebarFolder();
-    if (refocus) el.querySelector(`.side-ship-more[data-folder="${CSS.escape(refocus)}"]`)?.focus();
+    refocus();
   }
 
   // Router clears links that carry a query on every route change, so the
@@ -1425,9 +1423,24 @@ const NICE = (() => {
   let _shipMenu = null;
   let _shipMenuBtn = null;
 
-  // The id of the row whose menu holds focus, when it is of this kind, so a
-  // redraw can put focus back on that row's new button.
-  const _menuFocus = (kind) => (_shipMenu && _shipMenu.dataset.kind === kind && _shipMenu.contains(document.activeElement)) ? _shipMenu.dataset.id : null;
+  // Where the keyboard is in the list, in the menu of a row or on the row, as
+  // a call that puts it back once the list is drawn again: on the same row,
+  // on the one that took its place, or on the heading when none is left.
+  function _listPlace(el) {
+    const on = _shipMenuBtn && _shipMenu.contains(document.activeElement) ? _shipMenuBtn : document.activeElement;
+    if (!on || !el.contains(on)) return () => {};
+    const rowsIn = (box) => [...box.querySelectorAll('.side-ship-row')];
+    const row = on.closest('.side-ship-row'), group = on.closest('.side-group'), id = group && group.getAttribute('aria-labelledby');
+    const nth = row ? rowsIn(group || el).indexOf(row) : -1;
+    const what = ['side-folder-open', 'side-link', 'side-voice', 'side-group-toggle', 'side-group-add'].find(c => on.classList.contains(c)) || 'side-ship-more';
+    return () => {
+      const box = id ? el.querySelector(`.side-group[aria-labelledby="${id}"]`) : el;
+      const rows = box ? rowsIn(box) : [];
+      const at = row ? rows.find(r => r.dataset.row === row.dataset.row) || rows[nth] || rows.at(-1) : box;
+      const heads = (box || el).querySelectorAll('.side-group-toggle, .side-folder-open');
+      ((at && at.querySelector('.' + what)) || heads[heads.length - 1])?.focus({ preventScroll: true });
+    };
+  }
 
   function _shipMenuEl() {
     if (_shipMenu) return _shipMenu;
@@ -1439,8 +1452,11 @@ const NICE = (() => {
     _shipMenu.addEventListener('click', (e) => {
       const item = e.target.closest('[data-act]');
       if (!item) return;
-      const { id, kind } = _shipMenu.dataset;
+      const { id, kind } = _shipMenu.dataset, btn = _shipMenuBtn;
+      // Back on the row first: a question goes back there when the answer is
+      // no, and the list knows whose place to keep when it is yes.
       _closeShipMenu();
+      btn?.focus();
       if (kind === 'folder') _folderAction(item.dataset.act, id);
       else _chatAction(kind, item.dataset.act, id);
     });

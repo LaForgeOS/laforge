@@ -88,6 +88,46 @@ test.describe('keyboard, in and out of the sidebar', () => {
     expect(await active(page)).toBe('#app-float-toggle');
   });
 
+  test('archiving or deleting something listed there goes on to what is next', async ({ page }) => {
+    onlyAt('desktop');
+    await page.route(/supabase\.co\//, route => route.abort());
+    await page.goto('./#/models');
+    await ready(page);
+    await page.evaluate(() => {
+      ChatStore.createProject('Garden');
+      ['One', 'Two', 'Three', 'Four'].forEach(name => ChatStore.renameChat(ChatStore.createChat().id, name));
+    });
+    const chats = () => page.locator('#side-group-chats-list .side-chat').allTextContents().then(all => all.map(t => t.trim()));
+    const on = () => page.evaluate(() => { const a = document.activeElement; return a === document.body ? 'nothing' : a.getAttribute('aria-label') || a.textContent.trim(); });
+    // Opens the row's menu and presses the item by its name.
+    const pick = async (name, item) => {
+      await page.getByRole('button', { name: `${name} options` }).focus();
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('End');
+      for (let i = 0; i < 4 && await on() !== item; i++) await page.keyboard.press('ArrowUp');
+      expect(await on()).toBe(item);
+      await page.keyboard.press('Enter');
+    };
+    const [a, b, c, d] = await chats();
+    // Said no to, the row it was asked about.
+    await pick(b, 'Delete');
+    await page.keyboard.press('Escape');
+    expect(await on()).toBe(`${b} options`);
+    await pick(b, 'Delete');
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(chats).toEqual([a, c, d]);
+    expect(await on()).toBe(`${c} options`);
+    // The last one: the one before it.
+    await pick(d, 'Archive');
+    await expect.poll(chats).toEqual([a, c]);
+    expect(await on()).toBe(`${c} options`);
+    // None left: the heading.
+    await pick('Garden', 'Archive');
+    await expect(page.locator('#side-group-projects-list .side-project')).toHaveCount(0);
+    expect(await on()).toBe('Projects');
+  });
+
   // With less motion asked for, the sidebar's own button could not take the
   // keyboard in the frame the sidebar opened in.
   test('opening it goes to its button, with less motion too', async ({ page }) => {

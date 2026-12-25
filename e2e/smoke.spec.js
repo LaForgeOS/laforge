@@ -907,6 +907,8 @@ test.describe('Dashboard', () => {
     await row.locator('.side-ship-more').click();
     await menu.getByRole('menuitem', { name: 'Remove from list' }).click();
     await expect(names).toHaveText(['site', 'x" onmouseover="window.__pwned=1 <b>']);
+    // The keyboard is on the folder that took its place.
+    await expect(page.locator('#side-ships .side-ship-more[data-folder="f3"]')).toBeFocused();
     expect(await page.evaluate(() => window.__pwned)).toBeUndefined();
     await navigateTo(page, '#/', 'Chat');
     await expect(page.locator('#side-ships .side-group-hdr h2')).toHaveText(['Projects', 'Chats']);
