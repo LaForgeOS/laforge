@@ -284,6 +284,15 @@ describe('Markdown code blocks with code blocks inside them', () => {
   });
 });
 
+describe('Markdown.render to-do items and pictures', () => {
+  it('draws the box of a to-do item, and a picture as the link it is', () => {
+    const items = (text) => { const div = document.createElement('div'); div.innerHTML = Markdown.render(text); return [...div.querySelectorAll('li')].map(li => li.textContent); };
+    expect(items('- [ ] Milk\n- [x] Eggs\n* [X] Tea\n1. [ ] Go')).toEqual(['\u2610 Milk', '\u2611 Eggs', '\u2611 Tea', '\u2610 Go']);
+    expect(items('- [x](https://a.example/) a link\n- [ ]\n- a [ ] b')).toEqual(['x a link', '[ ]', 'a [ ] b']);
+    expect(Markdown.render('See ![a fox](https://a.example/fox.png).')).toBe('<p>See <a href="https://a.example/fox.png" target="_blank" rel="noopener noreferrer" class="monitor-link">a fox</a>.</p>');
+  });
+});
+
 describe('Markdown.render numbered steps', () => {
   const lists = (text) => {
     const box = document.createElement('div');

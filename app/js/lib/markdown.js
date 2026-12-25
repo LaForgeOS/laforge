@@ -252,6 +252,9 @@ const Markdown = (() => {
     // its items are held the same way, after the >, for _quotes to draw.
     s = s.replace(QUOTED_ITEM, (m, q, ind, bullet, num) => q + '\x00LI' + (bullet ? 'u' : 'o') + ind.replace(/\t/g, '    ').length + (num ? ':' + num : '') + '\x00');
 
+    // A to-do item ("- [ ] Milk", "- [x] Eggs") is drawn with its box.
+    s = s.replace(/(\x00LI[uo]\d+(?::\d+)?\x00)\[([ xX])\][ \t]+(?=\S)/g, (m, item, x) => item + (x === ' ' ? '\u2610 ' : '\u2611 '));
+
     // Inline code: `text`. Held aside until the bold, italic and strike
     // passes are done, so what is in it stays as written (`__init__`,
     // `*args, **kwargs`).
@@ -270,10 +273,11 @@ const Markdown = (() => {
     s = s.replace(/\x00IC(\d+)\x00/g, (m, i) => inline[+i] || '');
     // Markdown links [text](https://…): http and https only. Held aside as
     // tokens so the bare-URL pass below doesn't link the address again.
+    // A picture, ![text](https://…), is a link too: none loads by itself.
     const mdLinks = [];
     {
       // The text may hold one level of brackets: a model's [[1]](https://…).
-      const re = /\[((?:[^[\]\n]|\[[^[\]\n]*\]){1,300})\]\((?=https?:\/\/)/g;
+      const re = /!?\[((?:[^[\]\n]|\[[^[\]\n]*\]){1,300})\]\((?=https?:\/\/)/g;
       let out = '', i = 0, m;
       while ((m = re.exec(s))) {
         const start = m.index + m[0].length, end = _urlEnd(s, start);

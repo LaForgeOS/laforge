@@ -324,6 +324,8 @@ describe('NiceChatView', () => {
     send();
     await flush();
     expect(calls[1].blueprint.config.system_prompt).not.toContain('project_instructions');
+    // The chat draws no LaTeX (markdown.js), so none is asked for.
+    expect(calls[1].blueprint.config.system_prompt).toContain('Write formulas in plain text');
   });
 
   it('adds text files to a project, sends them with its chats, and takes them away', async () => {
@@ -3011,7 +3013,7 @@ describe('NiceChatView effort', () => {
     mount('/chat/' + c.id, { id: c.id });
     el.querySelector(`.nc-msg-assistant[data-id="${r.id}"] [data-act="retry"]`).click();
     await flush();
-    expect(ask).toHaveBeenCalledWith({ title: 'Retry this long message?', message: 'It costs about $0.0876.', confirm: 'Retry' });
+    expect(ask).toHaveBeenCalledWith({ title: 'Retry this long message?', message: 'It costs about $0.0877.', confirm: 'Retry' });
     expect(calls).toHaveLength(1);
     expect(calls[0].opts.maxCharge).toBeUndefined();
     delete globalThis.Confirm;
