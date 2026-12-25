@@ -42,6 +42,12 @@ describe('the menu', () => {
 });
 
 describe('what the pages promise', () => {
+  it('a copy of your own is the desktop app, with your own models: the web app needs the live service', () => {
+    for (const p of PAGES) expect(words(doc(read(p + '.html')).querySelector('#panel-open .panel-lead'))).toContain('Run your own copy of the desktop app with your own models');
+    expect(words(doc(read('index.html')).querySelector('#open'))).toContain('Run your own copy of the desktop app with your own models');
+    expect(words(doc(read('open-source.html')).querySelector('#main'))).toContain('Run your own copy of the desktop app, change it and keep it.');
+  });
+
   it('says that you pay for what you use, not for tokens alone: a web search has its own fee', () => {
     for (const p of PAGES) expect(words(doc(read(p + '.html')).body)).not.toMatch(/only for the tokens/i);
   });
