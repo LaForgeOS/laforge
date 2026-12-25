@@ -631,6 +631,8 @@ describe('LLMConfig: the models this user can use', () => {
       expect(LLMConfig.cost('claude-4-6-sonnet')).toBe(6400);
       expect(LLMConfig.costLabel('claude-4-6-sonnet')).toBe('$4 / $20 per 1M tokens · about $0.0064 a short message');
       expect(LLMConfig.costLabel('gpt-5-mini')).toBe('$0.20 / $1 per 1M tokens · about $0.0003 a short message');
+      // Cards and Help say what a very long message costs too, where it is more.
+      expect(['claude-5-5-haiku', 'claude-4-6-sonnet', 'gemini-2-5-flash'].map(LLMConfig.longLabel)).toEqual(['$1 / $5 over 100K tokens', '', '']);
     });
 
     it('gives the price list La Forge\'s cost, and nothing for a free model', () => {

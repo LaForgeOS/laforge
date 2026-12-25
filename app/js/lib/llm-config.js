@@ -345,6 +345,10 @@ const LLMConfig = (() => {
     return `${TokenConfig.ratePair(id)} per 1M tokens · about ${TokenConfig.formatDollars(n)} a short message`;
   }
 
+  /* The line under it on cards and in Help: what a very long message costs
+     ('' where it costs no more, or on the user's own key). */
+  const longLabel = (id) => (!_own(id) && TokenConfig.longRate(id)) || '';
+
   /* The user can run the model: free models always, paid ones once signed
      in (they draw on the credit, which nice-ai holds per reply;
      an empty balance keeps the model, and the reply says so). */
@@ -407,5 +411,5 @@ const LLMConfig = (() => {
   }
 
   return { fromStats, forBlueprint, buildFallbackChain, canonicalize: _canonicalize, canonicalizeEnabledMap, CAPABILITY_CHAIN, MODEL_ALIASES, AUTO_ID,
-    available, planAllows, label, provider, poolLabel, cost, listCost, costLabel, effortChoices, resolve, KINDS, KIND_EVENT, kind, setKind, isOpen, fitsKind };
+    available, planAllows, label, provider, poolLabel, cost, listCost, costLabel, longLabel, effortChoices, resolve, KINDS, KIND_EVENT, kind, setKind, isOpen, fitsKind };
 })();

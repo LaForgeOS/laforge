@@ -317,7 +317,8 @@ describe('WalletView', () => {
       expect(rows[0].children[1].textContent).toBe('Free');
       expect(rows[0].children[2].textContent).toBe('');
       expect(rows.at(-1).children[1].textContent).toBe('$16 / $80');
-      expect(rows.at(-1).children[2].textContent).toBe(`about ${TokenConfig.formatDollars(25_600)} a short message`);
+      expect(rows.at(-1).children[2].innerHTML).toBe(`about ${TokenConfig.formatDollars(25_600)} a short message<span class="price-long">$32 / $120 over 272K tokens</span>`);
+      expect(rows.find(r => r.children[0].textContent === 'Claude Sonnet 5.5').children[2].textContent).toBe('about $0.0064 a short message');
       // Beside the tokens, what is charged by the piece.
       expect(el.querySelector('.wallet-prices').parentElement.textContent).toContain('Each web search on a paid model adds 1 to 3 cents. A picture is about 8 cents.');
       const costs = rows.map(r => {

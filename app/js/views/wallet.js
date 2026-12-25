@@ -211,12 +211,12 @@ const WalletView = (() => {
             <div class="wallet-card-head"><h3 class="wallet-section-title" aria-level="2">Prices</h3><span class="wallet-label">Per 1M text tokens, in and out</span></div>
             <div class="wallet-prices" role="table" aria-label="Price on each model">
               ${models.map(m => {
-                const pair = TokenConfig.ratePair(m.id);
+                const pair = TokenConfig.ratePair(m.id), long = TokenConfig.longRate(m.id);
                 return `
                 <div class="wallet-price-row" role="row">
                   <span role="cell">${_esc(m.name)}</span>
                   <span class="wallet-usage-num" role="cell">${_esc(pair || 'Free')}</span>
-                  <span class="wallet-usage-num wallet-label" role="cell">${m.cost ? 'about ' + _usd(m.cost) + ' a short message' : ''}</span>
+                  <span class="wallet-usage-num wallet-label" role="cell">${m.cost ? 'about ' + _usd(m.cost) + ' a short message' : ''}${long ? `<span class="price-long">${_esc(long)}</span>` : ''}</span>
                 </div>`;
               }).join('')}
             </div>

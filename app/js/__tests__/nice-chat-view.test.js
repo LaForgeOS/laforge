@@ -4791,7 +4791,7 @@ describe('NiceChatView, connectors', () => {
     const pdf = (pages) => new File(['%PDF-1.4\n' + Array.from({ length: pages }, (_, i) => `${i + 3} 0 obj\n<< /Type /Page >>\nendobj\n`).join('')], 'report.pdf', { type: 'application/pdf' });
     mount('/');
     // On a cheap model it costs little: no question.
-    await addFile(pdf(60));
+    await addFile(pdf(20));
     type('Sum this up');
     send();
     await settle();

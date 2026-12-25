@@ -22,9 +22,11 @@ const TokenConfig = (() => {
 
   /* ── Models ───────────────────────────────────────────────── */
   /* `pricing` is the provider's published rate in $ per 1M tokens for input
-     and output, as nice-ai's MODEL_PRICING has it. La Forge charges it
-     × MARKUP. Free models have no pool and cost nothing. Any model not
-     listed is treated as free by isFreeModel(). */
+     and output, as nice-ai's MODEL_PRICING has it, and `long` what the
+     maker asks instead for the whole of a message that sends more than
+     `over` tokens (LONG_PRICING). La Forge charges it × MARKUP. Free models
+     have no pool and cost nothing. Any model not listed is treated as free
+     by isFreeModel(). */
   const MARKUP = 2;
   const MODELS = {
     // ── Free
@@ -32,23 +34,22 @@ const TokenConfig = (() => {
     'gemma-4-31b':        { pool: null,       tier: 'free',     pricing: { input: 0,     output: 0      } },
 
     // ── Paid: all draw on the one balance.
-    'gpt-5-mini':         { pool: 'standard', tier: 'standard', pricing: { input: 0.10,  output: 0.50   } },
-    'gpt-oss-120b':       { pool: 'standard', tier: 'standard', pricing: { input: 0.15,  output: 0.60   } },
-    'grok-4-3':           { pool: 'standard', tier: 'standard', pricing: { input: 2.00,  output: 6.00   } },
+    'gpt-5-mini':         { pool: 'standard', tier: 'standard', pricing: { input: 0.10,  output: 0.50, long: { over: 272_000, input: 0.20, output: 0.75 } } },
+    'gpt-oss-120b':       { pool: 'standard', tier: 'standard', pricing: { input: 0.33,  output: 0.71   } },
+    'grok-4-3':           { pool: 'standard', tier: 'standard', pricing: { input: 2.00,  output: 6.00, long: { over: 199_999, input: 4.00, output: 12.00 } } },
     'deepseek-v4-flash':  { pool: 'standard', tier: 'standard', pricing: { input: 0.15,  output: 0.60   } },
-    'kimi-k2-6':          { pool: 'standard', tier: 'standard', pricing: { input: 0.24,  output: 8.40   } },
+    'kimi-k2-6':          { pool: 'standard', tier: 'standard', pricing: { input: 2.00,  output: 10.00  } },
     'nemotron-3-super':   { pool: 'standard', tier: 'standard', pricing: { input: 0.09,  output: 0.45   } },
     'mistral-large-4':    { pool: 'standard', tier: 'standard', pricing: { input: 0.70,  output: 2.10   } },
     'mistral-small-4':    { pool: 'standard', tier: 'standard', pricing: { input: 0.15,  output: 0.60   } },
-    // Haiku's rate for prompts up to 100K tokens.
-    'claude-5-5-haiku':   { pool: 'standard', tier: 'standard', pricing: { input: 0.10,  output: 0.50   } },
-    'gpt-6-1-terra':      { pool: 'standard', tier: 'standard', pricing: { input: 1.00,  output: 5.00   } },
+    'claude-5-5-haiku':   { pool: 'standard', tier: 'standard', pricing: { input: 0.10,  output: 0.50, long: { over: 100_000, input: 0.50, output: 2.50 } } },
+    'gpt-6-1-terra':      { pool: 'standard', tier: 'standard', pricing: { input: 1.00,  output: 5.00, long: { over: 272_000, input: 2.00, output: 7.50 } } },
     'claude-4-6-sonnet':  { pool: 'standard', tier: 'standard', pricing: { input: 2.00,  output: 10.00  } },
     'claude-4-7-opus':    { pool: 'standard', tier: 'standard', pricing: { input: 4.00,  output: 20.00  } },
     'claude-5-2-fable':   { pool: 'standard', tier: 'standard', pricing: { input: 8.00,  output: 40.00  } },
     // These ids run GPT-6.2 Astra, GPT-6.2 Sol and Gemini 4 Carbon (nice-ai's model maps).
-    'gpt-5-4-pro':        { pool: 'standard', tier: 'standard', pricing: { input: 8.00,  output: 40.00  } },
-    'openai-o3':          { pool: 'standard', tier: 'standard', pricing: { input: 2.00,  output: 10.00  } },
+    'gpt-5-4-pro':        { pool: 'standard', tier: 'standard', pricing: { input: 8.00,  output: 40.00, long: { over: 272_000, input: 16.00, output: 60.00 } } },
+    'openai-o3':          { pool: 'standard', tier: 'standard', pricing: { input: 2.00,  output: 10.00, long: { over: 272_000, input: 4.00, output: 15.00 } } },
     'gemini-2-5-pro':     { pool: 'standard', tier: 'standard', pricing: { input: 4.00,  output: 20.00  } },
   };
 
@@ -114,22 +115,26 @@ const TokenConfig = (() => {
      and sent (shown_rates) from then on. */
   const _raised = {};
   function raiseRate(modelId, rates) {
-    const input = Number(rates && rates.input), output = Number(rates && rates.output);
-    if (rateFor(modelId) && input > 0 && output > 0) _raised[modelId] = { input, output };
+    const of = (r) => { const input = Number(r && r.input), output = Number(r && r.output); return input > 0 && output > 0 ? { input, output } : null; };
+    const now = of(rates), long = of(rates && rates.long), over = Number(long && rates.long.over);
+    if (rateFor(modelId) && now) _raised[modelId] = { ...now, ...(over > 0 ? { long: { over, ...long } } : {}) };
   }
 
-  /** La Forge's rates in $ per 1M tokens (the provider's × MARKUP), or null for a free model. */
+  /** La Forge's rates in $ per 1M tokens (the provider's × MARKUP), with
+      `long` where a very long message costs more; null for a free model. */
   function rateFor(modelId) {
     if (isFreeModel(modelId)) return null;
     if (_raised[modelId]) return { ..._raised[modelId] };
     const p = pricingFor(modelId);
-    return p ? { input: p.input * MARKUP, output: p.output * MARKUP } : null;
+    const ours = (r) => ({ input: r.input * MARKUP, output: r.output * MARKUP });
+    return p ? { ...ours(p), ...(p.long ? { long: { over: p.long.over, ...ours(p.long) } } : {}) } : null;
   }
 
   /** What `input` and `output` tokens cost on a model, in micros (rounded up). */
   function costMicros(modelId, input, output) {
-    const r = rateFor(modelId);
-    if (!r) return 0;
+    const all = rateFor(modelId);
+    if (!all) return 0;
+    const r = all.long && input > all.long.over ? all.long : all;
     return Math.ceil(Math.max(0, input || 0) * r.input + Math.max(0, output || 0) * r.output);
   }
 
@@ -248,9 +253,13 @@ const TokenConfig = (() => {
   const _rate = (v) => '$' + (Number.isInteger(v) ? String(v) : v.toFixed(2));
 
   /** A model's rates in and out per 1M tokens: "$4 / $20", or null for a free model. */
-  function ratePair(modelId) {
-    const r = rateFor(modelId);
-    return r ? `${_rate(r.input)} / ${_rate(r.output)}` : null;
+  const _pair = (r) => (r ? `${_rate(r.input)} / ${_rate(r.output)}` : null);
+  function ratePair(modelId) { return _pair(rateFor(modelId)); }
+
+  /** What a very long message costs per 1M tokens, "$1 / $5 over 100K tokens", or null where it costs no more. */
+  function longRate(modelId) {
+    const long = rateFor(modelId)?.long;
+    return long ? `${_pair(long)} over ${formatTokens(long.over + 1)} tokens` : null;
   }
 
   /** A model's price per 1M tokens in words: "$4 in · $20 out per 1M tokens". */
@@ -353,7 +362,7 @@ const TokenConfig = (() => {
 
   return {
     POOLS, MODELS, MARKUP,
-    getModel, poolFor, isFreeModel, pricingFor, rateFor, raiseRate, costMicros, ratePair, rateLabel,
+    getModel, poolFor, isFreeModel, pricingFor, rateFor, raiseRate, costMicros, ratePair, longRate, rateLabel,
     EFFORT_LEVELS, effortLevels, effortDefault,
     availableMicros, defaultEnabledModels,
     charsPerToken, estimateInputTokens, estimateMicros, shortMessageMicros, formatDollars, formatTokens, summarizeUsage, tokensFor, IN_SHARE,

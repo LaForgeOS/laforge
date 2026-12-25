@@ -44,7 +44,9 @@ describe('TokenConfig — prices by real tokens', () => {
     expect(TokenConfig.MARKUP).toBe(2);
     for (const [id, m] of Object.entries(TokenConfig.MODELS)) {
       if (m.tier === 'free') continue;
-      expect(TokenConfig.rateFor(id), id).toEqual({ input: m.pricing.input * 2, output: m.pricing.output * 2 });
+      const { long, ...rate } = TokenConfig.rateFor(id);
+      expect(rate, id).toEqual({ input: m.pricing.input * 2, output: m.pricing.output * 2 });
+      expect(long, id).toEqual(m.pricing.long && { over: m.pricing.long.over, input: m.pricing.long.input * 2, output: m.pricing.long.output * 2 });
     }
     expect(TokenConfig.rateFor('claude-4-7-opus')).toEqual({ input: 8, output: 40 });
   });
@@ -55,6 +57,22 @@ describe('TokenConfig — prices by real tokens', () => {
     expect(TokenConfig.costMicros('claude-4-7-opus', 1e6, 0)).toBe(8_000_000);
     expect(TokenConfig.costMicros('nemotron-3-super', 1, 0)).toBe(1); // 0.18 micros rounds up
     expect(TokenConfig.costMicros('claude-4-7-opus', -5, undefined)).toBe(0);
+  });
+
+  // The makers' own steps, as nice-ai charges them (its LONG_PRICING).
+  it('costs a very long message its higher rate, all of it, and says so', () => {
+    const says = Object.fromEntries(Object.keys(TokenConfig.MODELS).map(id => [id, TokenConfig.longRate(id)]).filter(([, l]) => l));
+    expect(says).toEqual({
+      'claude-5-5-haiku': '$1 / $5 over 100K tokens', 'grok-4-3': '$8 / $24 over 200K tokens',
+      'gpt-5-mini': '$0.40 / $1.50 over 272K tokens', 'gpt-6-1-terra': '$4 / $15 over 272K tokens',
+      'openai-o3': '$8 / $30 over 272K tokens', 'gpt-5-4-pro': '$32 / $120 over 272K tokens',
+    });
+    expect(TokenConfig.costMicros('claude-5-5-haiku', 100_000, 1000)).toBe(21_000);
+    expect(TokenConfig.costMicros('claude-5-5-haiku', 100_001, 1000)).toBe(105_001);
+    expect(TokenConfig.costMicros('grok-4-3', 200_000, 1000)).toBe(1_624_000);
+    // Before it goes, too: 360,000 characters are 120,000 tokens, and 150,000 with the margin.
+    const long = TokenConfig.estimateMicros('claude-5-5-haiku', [{ role: 'user', content: 'x'.repeat(360_000 - 150) }]);
+    expect(long).toBe(150_000 + 1000 * 5);
   });
 
   it('names the rate per 1M tokens', () => {
@@ -123,16 +141,20 @@ describe('TokenConfig — prices by real tokens', () => {
 
   // A page left open, or an app not updated, when a model got dearer.
   it('shows the price nice-ai says a model has now, once it says a higher one', () => {
-    TokenConfig.raiseRate('kimi-k2-6', { input: 4, output: 20 });
-    expect(TokenConfig.rateFor('kimi-k2-6')).toEqual({ input: 4, output: 20 });
-    expect(TokenConfig.ratePair('kimi-k2-6')).toBe('$4 / $20');
-    expect(TokenConfig.costMicros('kimi-k2-6', 1000, 1000)).toBe(24_000);
+    TokenConfig.raiseRate('kimi-k2-6', { input: 6, output: 30 });
+    expect(TokenConfig.rateFor('kimi-k2-6')).toEqual({ input: 6, output: 30 });
+    expect(TokenConfig.ratePair('kimi-k2-6')).toBe('$6 / $30');
+    expect(TokenConfig.costMicros('kimi-k2-6', 1000, 1000)).toBe(36_000);
     // Nothing that is no price, and none for a free model.
     TokenConfig.raiseRate('grok-4-3', { input: 'x' });
     TokenConfig.raiseRate('grok-4-3', null);
     TokenConfig.raiseRate('gemma-4-31b', { input: 4, output: 20 });
-    expect([TokenConfig.rateFor('grok-4-3'), TokenConfig.rateFor('gemma-4-31b')]).toEqual([{ input: 4, output: 12 }, null]);
-    TokenConfig.raiseRate('kimi-k2-6', { input: 0.48, output: 16.8 });
+    expect([TokenConfig.ratePair('grok-4-3'), TokenConfig.rateFor('gemma-4-31b')]).toEqual(['$4 / $12', null]);
+    TokenConfig.raiseRate('kimi-k2-6', { input: 4, output: 20 });
+    // The price of a very long message goes up with it.
+    TokenConfig.raiseRate('grok-4-3', { input: 5, output: 12, long: { over: 100_000, input: 10, output: 24 } });
+    expect([TokenConfig.ratePair('grok-4-3'), TokenConfig.longRate('grok-4-3')]).toEqual(['$5 / $12', '$10 / $24 over 100K tokens']);
+    TokenConfig.raiseRate('grok-4-3', { input: 4, output: 12, long: { over: 199_999, input: 8, output: 24 } });
   });
 
   it('shows an estimate above 5 cents', () => {

@@ -399,6 +399,8 @@ const VaultView = (() => {
     const lockedCls = available || /data-pay=/.test(pay) ? '' : 'vault-model-locked';
     const tierClass = isFree ? 'tier-free' : `tier-${pool}`;
     const weightLabel = typeof LLMConfig !== 'undefined' && LLMConfig.costLabel ? LLMConfig.costLabel(model.id) : '';
+    const long = weightLabel && LLMConfig.longLabel ? LLMConfig.longLabel(model.id) : '';
+    const costHTML = _esc(weightLabel) + (long ? `<span class="price-long">${_esc(long)}</span>` : '');
 
     // The Connectors card (mcp-catalog-*), so the two pages match in every
     // theme: the maker's logo, the name over a short line, a footer.
@@ -420,7 +422,7 @@ const VaultView = (() => {
         <span class="intg-list-name vault-model-row-name">${_esc(model.name)}${open ? ' <span class="vault-model-open">Open</span>' : ''}</span>
         <span class="vault-model-row-maker">${_esc(model.provider)}</span>
         <span class="intg-list-desc">${_esc(model.desc)}</span>
-        <span class="intg-list-transport vault-model-row-cost vault-model-cost">${_esc(weightLabel)}</span>
+        <span class="intg-list-transport vault-model-row-cost vault-model-cost">${costHTML}</span>
         ${docs ? `<a class="vault-model-docs" href="${Utils.escAttr(docs)}" target="_blank" rel="noopener noreferrer" aria-label="${Utils.escAttr(model.provider + ' docs for ' + model.name)}">Docs <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-external"/></svg></a>` : ''}
         ${toggle}
         ${pay ? `<div class="vault-model-row-pay">${pay}</div>` : ''}
@@ -449,7 +451,7 @@ const VaultView = (() => {
           <span class="vault-model-bar"><span class="vault-model-bar-label">Quality</span> <span class="vault-model-quality">${_bars(QUALITY_BARS[model.quality])}</span></span>
         </div>
         <div class="mcp-catalog-footer">
-          <span class="mcp-catalog-transport vault-model-cost">${_esc(weightLabel)}</span>
+          <span class="mcp-catalog-transport vault-model-cost">${costHTML}</span>
           ${docs ? `<a class="vault-model-docs" href="${Utils.escAttr(docs)}" target="_blank" rel="noopener noreferrer">${_esc(model.provider)} docs <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-external"/></svg></a>` : ''}
         </div>
       </div>
