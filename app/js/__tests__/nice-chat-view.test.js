@@ -4966,15 +4966,16 @@ describe('NiceChatView, letting go of files no chat uses', () => {
   });
 
   it('waits for sync to bring the account\'s chats, and leaves it when that fails', async () => {
-    let done;
-    globalThis.ChatSync = { enabled: () => true, sync: () => new Promise(r => { done = r; }) };
+    // A page an earlier test opened may tidy up meanwhile: it waits for good.
+    const waits = [];
+    globalThis.ChatSync = { enabled: () => true, sync: () => new Promise(r => { waits.push(r); }) };
     const first = NiceChatView._tidyFiles();
     await settle();
     expect(prune).not.toHaveBeenCalled();
-    done(true); await first;
+    waits[0](true); await first;
     expect(prune).toHaveBeenCalledTimes(1);
     const second = NiceChatView._tidyFiles();
-    done(false); await second;
+    waits.at(-1)(false); await second;
     expect(prune).toHaveBeenCalledTimes(1);
   });
 
