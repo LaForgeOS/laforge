@@ -198,7 +198,7 @@ const Router = (() => {
       _el.innerHTML = '';
       _el.scrollTop = 0;
       _currentView = view;
-      _drawHead(view, title);
+      _drawHead(view);
       _draw(view, params, p, back);
     } else {
       // Animated transition
@@ -210,7 +210,7 @@ const Router = (() => {
         _el.scrollTop = 0;
         _el.classList.remove('view-exit');
         _currentView = view;
-        _drawHead(view, title);
+        _drawHead(view);
         _draw(view, params, p, back);
         requestAnimationFrame(() => {
           _el.classList.add('view-enter');
@@ -241,11 +241,11 @@ const Router = (() => {
   /* The page's header row: its name, and an empty actions slot the view
      fills (headActions). Drawn with the view, not before it, so the old
      page keeps its header while it fades out. */
-  function _drawHead(view, title) {
+  function _drawHead(view) {
     const head = document.getElementById('app-page-head');
     if (head) head.hidden = !!view.ownHead;
     const titleEl = document.getElementById('app-page-head-title');
-    if (titleEl) titleEl.textContent = title;
+    if (titleEl) titleEl.textContent = view.title || 'La Forge';
     document.getElementById('app-page-actions')?.replaceChildren();
   }
 

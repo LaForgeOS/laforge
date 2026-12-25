@@ -30,10 +30,9 @@ const DocsView = (() => {
 
     // Read section from URL (?s=models). An address without one is given the
     // section shown, so Back can return to it.
-    const params = new URLSearchParams(location.hash.split('?')[1] || '');
-    const urlSection = params.get('s');
-    if (urlSection && SECTIONS.find(s => s.id === urlSection)) {
-      _activeSection = urlSection;
+    const asked = _asked();
+    if (asked) {
+      _activeSection = asked.id;
     } else {
       history.replaceState(null, '', _address(_activeSection));
     }
@@ -66,6 +65,8 @@ const DocsView = (() => {
   }
 
   const _address = (id) => '#/docs?s=' + encodeURIComponent(id);
+  const _asked = () => SECTIONS.find(s => s.id === new URLSearchParams(location.hash.split('?')[1] || '').get('s'));
+  const nameOf = () => `${title}: ${(_asked() || SECTIONS.find(s => s.id === _activeSection)).label}`;
 
   function _markChosen() {
     document.querySelectorAll('.docs-nav-btn').forEach(b => {
@@ -84,6 +85,7 @@ const DocsView = (() => {
     const searchInput = document.getElementById('docs-search');
     if (searchInput) searchInput.value = '';
     _markChosen();
+    Router.retitle();
     const content = document.getElementById('docs-content');
     if (content) {
       content.innerHTML = _renderSection(id);
@@ -212,5 +214,5 @@ const DocsView = (() => {
     _searchQuery = '';
   }
 
-  return { render, destroy, title };
+  return { render, destroy, title, nameOf };
 })();

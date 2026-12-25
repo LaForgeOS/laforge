@@ -151,8 +151,8 @@
       <h1>Connectors</h1>
       <p class="docs-lead">Connect the services you use through MCP (Model Context Protocol). Each connection belongs to your account, and you sign in once, at the service itself.</p>
 
-      <h2>Wired integrations</h2>
-      <p>The services below are ready to connect today, and we add more over time. All run through <code>mcp-gateway</code>, which refreshes OAuth tokens before every tool call.</p>
+      <h2>What you can connect</h2>
+      <p>The services below are ready to connect today, and we add more over time. La Forge renews each sign-in by itself. When a service wants you to sign in again, its card says Reconnect.</p>
 
       <h3>Workspace &amp; communications</h3>
       <ul>

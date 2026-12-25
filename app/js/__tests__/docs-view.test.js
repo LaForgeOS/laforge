@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
 import { createRequire } from 'module';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
 
@@ -145,6 +145,16 @@ describe('DocsView, from article to article', () => {
     expect(location.hash).toBe('#/');
   });
 
+  it('has the article\'s name for the tab, from its address or a press', () => {
+    const retitle = vi.spyOn(Router, 'retitle');
+    window.location.hash = '#/docs?s=models';
+    expect(DocsView.nameOf()).toBe('Documentation: AI models');
+    DocsView.render(el);
+    open('tokens');
+    expect([retitle.mock.calls.length, DocsView.nameOf()]).toEqual([1, 'Documentation: Pricing']);
+    retitle.mockRestore();
+  });
+
   it('opens a search result as an article of its own, with the search put away', async () => {
     window.location.hash = '#/docs?s=keyboard';
     DocsView.render(el);
@@ -179,7 +189,7 @@ describe('DocsView, what it says', () => {
   });
 
   it('speaks of nothing the app does not have', () => {
-    for (const words of ['globe', 'hover the line', 'configure authentication', 'missions', 'palette']) {
+    for (const words of ['globe', 'hover the line', 'configure authentication', 'missions', 'palette', 'mcp-gateway', 'OAuth']) {
       expect(find(words), words).toEqual([]);
     }
   });
