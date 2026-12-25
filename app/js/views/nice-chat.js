@@ -413,12 +413,13 @@ const NiceChatView = (() => {
     }
     return out.slice(0, CONNECTOR_TOOLS_MAX);
   }
+  const _schemaTokens = (tools) => TokenConfig.estimateSendTokens([], { tools }) - TokenConfig.estimateSendTokens([]);
   // What those descriptions come to, in tokens and on the picked model, for
   // the foot of the menu: "" when none are on.
   function _connCostLine(chat) {
     const tools = _connectorSchemas(chat);
     if (!tools.length || typeof TokenConfig === 'undefined' || !TokenConfig.estimateSendTokens) return '';
-    const tokens = TokenConfig.estimateSendTokens([], { tools }) - TokenConfig.estimateSendTokens([]);
+    const tokens = _schemaTokens(tools);
     const model = _pickedModel();
     const size = `Their tool descriptions go with each step of a reply: about ${typeof ContextMeter !== 'undefined' && ContextMeter.short ? ContextMeter.short(tokens) : tokens} tokens`;
     if (TokenConfig.isFreeModel && TokenConfig.isFreeModel(model)) return `${size}, free on ${_label(model)}.`;
@@ -2716,11 +2717,14 @@ const NiceChatView = (() => {
     if (cant) { _tell(`${_label(model)} can't read ${cant}`, 'Pick a model that can, or remove the file.'); return; }
     let chatId = _route.kind === 'chat' ? _route.id : null;
     const here = chatId ? ChatStore.chat(chatId) : null;
-    if (!_isConductor(here) && _pickedConnectors(here).length && typeof Confirm !== 'undefined' && Confirm.ask) {
+    // A picture uses no tools.
+    if (!_isConductor(here) && !_imageOn(here) && _pickedConnectors(here).length && typeof Confirm !== 'undefined' && Confirm.ask) {
       const key = place + '\n' + text;
       const micros = _quoteOn(model, chatId ? _history(chatId, null, null, model) : [], text, files, chatId);
       if (micros && micros > TokenConfig.ESTIMATE_LINE_MICROS && _quoteOk !== key) {
-        Confirm.ask({ title: 'Send with connectors on?', message: `Each step costs about ${TokenConfig.formatDollars(micros)}, most of it their tool descriptions. A reply that uses its tools often takes two or three steps.`, confirm: 'Send' })
+        // On a dear model it can be the reply that costs, not the descriptions.
+        const mostly = TokenConfig.costMicros(model, _schemaTokens(_connectorSchemas(here)), 0) * 2 > micros ? ', most of it their tool descriptions' : '';
+        Confirm.ask({ title: 'Send with connectors on?', message: `Each step costs about ${TokenConfig.formatDollars(micros)}${mostly}. A reply that uses its tools often takes two or three steps.`, confirm: 'Send' })
           .then((ok) => { if (!ok || !_el || _place() !== place) return; _quoteOk = key; _submit(); });
         return;
       }

@@ -3970,6 +3970,27 @@ describe('NiceChatView, connectors', () => {
     expect(calls[1].prompt).toBe('Hi again');
   });
 
+  it('blames the tool descriptions only when they are most of a step, and never asks before a picture', async () => {
+    localStorage.setItem('nice-chat-model', 'gpt-5-4-pro');
+    const ask = vi.fn(async () => false);
+    globalThis.Confirm = { ask };
+    onTestFinished(() => { delete globalThis.Confirm; });
+    const c = ChatStore.createChat({ model: 'gpt-5-4-pro' });
+    ChatStore.setChatConnectors(c.id, ['c-gmail']);
+    mount('/chat/' + c.id, { id: c.id });
+    // Two small tools on a dear model: the reply is what costs.
+    type('Hi');
+    send();
+    await flush();
+    expect(ask.mock.calls[0][0].message).toMatch(/^Each step costs about \$0\.\d+\. A reply that uses its tools often takes two or three steps\.$/);
+    // A picture uses no tools.
+    ChatStore.setChatImage(c.id, true);
+    send();
+    await flush();
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(el.querySelector('#nc-input').value).toBe('');
+  });
+
   it('shows what each tool did, and asks before one that changes something', async () => {
     const c = ChatStore.createChat();
     ChatStore.setChatConnectors(c.id, ['c-gmail']);
