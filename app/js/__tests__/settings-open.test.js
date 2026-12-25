@@ -23,7 +23,7 @@ describe('Settings, before the account has been read', () => {
   it('waits for a sign-in that is kept here, then opens', async () => {
     localStorage.setItem('nice-auth', '{"user":{"id":"u1"}}');
     const { el } = await mountView(SettingsView);
-    expect(el.textContent.trim()).toBe('');
+    expect(el.textContent.trim()).toBe('Loading…');
     State.set('user', USER);
     expect(el.querySelector('#btn-settings-done')).toBeTruthy();
     expect(el.textContent).not.toContain('Sign in to open Settings');
