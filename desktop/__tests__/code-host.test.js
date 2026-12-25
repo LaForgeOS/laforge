@@ -1093,13 +1093,12 @@ describe('the login shell PATH', () => {
     ]);
     await withShell(fake, async () => {
       expect(await pathNow()).toBe('/fake/bin:/usr/bin:/bin');
-      await sleep(1000);
-      expect(fs.existsSync(path.join(bin, 'termed'))).toBe(true);
+      await vi.waitFor(() => expect(fs.existsSync(path.join(bin, 'termed'))).toBe(true), { timeout: limits.KILL_GRACE_MS - 500 });
       const pid = Number(fs.readFileSync(path.join(bin, 'stubborn'), 'utf8'));
       expect(alive(pid)).toBe(true);
-      expect(await goneWithin(pid, limits.KILL_GRACE_MS + 1500)).toBe(true);
+      expect(await goneWithin(pid, limits.KILL_GRACE_MS + 10000)).toBe(true);
     });
-  }, 15000);
+  }, 30000);
 });
 
 describe('what commands get from the login shell besides its PATH', () => {

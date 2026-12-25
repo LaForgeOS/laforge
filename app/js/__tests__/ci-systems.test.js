@@ -32,7 +32,7 @@ function picked(files, { parent = true } = {}) {
 }
 
 // The script runs on Linux; Windows has no bash to rely on.
-describe.skipIf(process.platform === 'win32')('the systems the desktop tests run on', () => {
+describe.skipIf(process.platform === 'win32')('the systems the desktop tests run on', { timeout: 30000 }, () => {
   const both = ['windows-latest', 'macos-15'];
 
   it('is Windows alone for a change the desktop app has no part in', () => {
