@@ -355,7 +355,7 @@ const RemoteView = (() => {
   }
 
   function _msgHTML(m) {
-    if (m.role === 'user') return `<div class="code-msg code-msg-user">${_esc(m.text)}</div>`;
+    if (m.role === 'user') return `<div class="code-msg code-msg-user" dir="auto">${_esc(m.text)}</div>`;
     if (m.role === 'note') {
       return m.error
         ? `<div class="code-msg code-msg-note code-msg-error"><span class="status-dot dot-r" aria-hidden="true"></span><span>${_esc(m.text)}</span></div>`
@@ -367,7 +367,7 @@ const RemoteView = (() => {
       return `<details class="code-msg code-step" data-status="${_attr(m.status || 'ok')}"><summary><span class="status-dot ${dot}" aria-hidden="true"></span><span class="code-step-title">${_esc(label || '')}</span></summary>${m.detail ? `<pre class="code-step-out">${_esc(m.detail)}</pre>` : ''}</details>`;
     }
     const md = typeof Markdown !== 'undefined' && Markdown.render ? Markdown.render(m.text || '') : _esc(m.text || '');
-    return `<div class="code-msg code-msg-assistant">${md}</div>`;
+    return `<div class="code-msg code-msg-assistant" dir="auto">${md}</div>`;
   }
 
   // The console is drawn once; each change repaints only what changed, so
@@ -383,7 +383,7 @@ const RemoteView = (() => {
         </div>
         <div class="code-thread remote-thread" id="remote-thread" aria-live="polite"></div>
         <form class="remote-prompt" id="remote-prompt">
-          <textarea id="remote-input" rows="2" aria-label="Message to Code"></textarea>
+          <textarea id="remote-input" dir="auto" rows="2" aria-label="Message to Code"></textarea>
           <span class="remote-prompt-btn"></span>
         </form>
       </div>`;

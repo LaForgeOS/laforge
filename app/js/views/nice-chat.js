@@ -1098,14 +1098,14 @@ const NiceChatView = (() => {
       const files = (m.files || []).length
         ? `<div class="nc-msg-files">${m.files.map(f => `<span class="nc-file">${_fileIcon(f.kind)}<span class="nc-file-name">${_esc(f.name)}</span></span>`).join('')}</div>`
         : '';
-      const bubble = m.text ? `<div class="nc-bubble">${_esc(m.text)}</div>` : '';
+      const bubble = m.text ? `<div class="nc-bubble" dir="auto">${_esc(m.text)}</div>` : '';
       // Written by the conductor, not typed here: it says so.
       if (m.from === 'conductor' && typeof Conductor !== 'undefined') {
         return `<div class="nc-msg nc-msg-user nc-msg-conductor" data-id="${_attr(m.id)}"><div class="nc-from">${Utils.icon('sparkle', 'icon-xs')}<span>${_esc(Conductor.name())} asked</span></div>${bubble}</div>`;
       }
       if (!pane && _editing && _editing.chatId === chat.id && _editing.id === m.id) {
         return `<div class="nc-msg nc-msg-user nc-msg-editing" data-id="${_attr(m.id)}">${files}
-          <textarea class="nc-edit-text" aria-label="Edit your message" rows="3">${_esc(_editing.text)}</textarea>
+          <textarea class="nc-edit-text" dir="auto" aria-label="Edit your message" rows="3">${_esc(_editing.text)}</textarea>
           <div class="nc-edit-acts"><button type="button" class="btn btn-sm" data-act="edit-cancel">Cancel</button><button type="button" class="btn btn-sm btn-primary" data-act="edit-send">Send</button></div>
         </div>`;
       }
@@ -1125,17 +1125,17 @@ const NiceChatView = (() => {
     const steps = shown.length ? `<ul class="nc-steps" aria-label="What it looked at">${shown.map(_stepHTML).join('')}</ul>` : '';
     const retry = pane ? '' : `<button type="button" class="nc-retry" data-act="retry" data-id="${_attr(m.id)}">Retry</button>`;
     let body;
-    if (m.status === 'pending' && _liveText(m.id)) body = `<div class="nc-md is-live">${_md(_liveText(m.id))}</div>`;
+    if (m.status === 'pending' && _liveText(m.id)) body = `<div class="nc-md is-live" dir="auto">${_md(_liveText(m.id))}</div>`;
     else if (m.status === 'pending') body = `<p class="nc-working"><span class="status-dot dot-a" aria-hidden="true"></span>Thinking…</p>`;
     else if (m.status === 'stopped') {
       // Stopped by the user, or (cut) by a connection that broke part-way.
       body = String(m.text || '').trim()
-        ? `<div class="nc-md">${_md(m.text)}</div><p class="nc-note nc-stopped">${m.cut ? _esc(BROKE_NOTE) : 'Stopped'}</p>${retry}`
+        ? `<div class="nc-md" dir="auto">${_md(m.text)}</div><p class="nc-note nc-stopped">${m.cut ? _esc(BROKE_NOTE) : 'Stopped'}</p>${retry}`
         : `<p class="nc-note">${m.cut ? _esc(BROKE_NOTE) : 'Stopped.'}</p>${retry}`;
     }
     else if (m.status === 'error') body = `<p class="nc-note"><span class="status-dot dot-r" aria-hidden="true"></span>${_esc(m.text || 'Something went wrong.')}</p>${retry}`;
-    else if ((m.images || []).length) body = `${_imagesHTML(m)}${String(m.text || '').trim() ? `<div class="nc-md">${_md(m.text)}</div>` : ''}`;
-    else body = `<div class="nc-md">${_codeActs(_md(m.text), m, pane)}</div>${_searchHTML(m)}`;
+    else if ((m.images || []).length) body = `${_imagesHTML(m)}${String(m.text || '').trim() ? `<div class="nc-md" dir="auto">${_md(m.text)}</div>` : ''}`;
+    else body = `<div class="nc-md" dir="auto">${_codeActs(_md(m.text), m, pane)}</div>${_searchHTML(m)}`;
     // Read aloud, under a finished reply in words.
     const done = !m.status || m.status === 'stopped';
     const read = done && String(m.text || '').trim() && _canRead() ? _readActHTML(m) : '';
@@ -1871,7 +1871,7 @@ const NiceChatView = (() => {
       <form class="nc-prompt${_draftText(_place()) || (_files[_place()] || []).length ? ' is-open' : ''}" id="nc-prompt" autocomplete="off">
         <div class="nc-files" id="nc-files">${_filesHTML()}</div>
         <label class="sr-only" for="nc-input">Message</label>
-        <textarea class="nc-input" id="nc-input" rows="1" placeholder="${_attr(where)}">${_esc(_draftText(_place()))}</textarea>
+        <textarea class="nc-input" id="nc-input" dir="auto" rows="1" placeholder="${_attr(where)}">${_esc(_draftText(_place()))}</textarea>
         <div class="nc-toolbar">
           <input type="file" id="nc-file" multiple hidden>
           <button type="button" class="nc-btn nc-more" id="nc-more" aria-haspopup="true" aria-expanded="false" aria-controls="nc-menu" aria-label="Add files and tools" title="Add files and tools">${Utils.icon('plus', 'icon-sm')}</button>

@@ -1296,6 +1296,8 @@ describe('CodeView in the desktop app', () => {
     expect(send).toHaveBeenCalledWith('what is this?');
     expect(el.querySelector('.code-msg-user').textContent).toBe('what is this?');
     expect(el.querySelector('.code-msg-assistant strong').textContent).toBe('the');
+    // Each follows its own writing: Arabic from the right.
+    expect(['.code-msg-user', '.code-msg-assistant', '#code-input'].map(q => el.querySelector(q).getAttribute('dir'))).toEqual(['auto', 'auto', 'auto']);
     expect(sendLabel(el)).toBe('Send');
   });
 
