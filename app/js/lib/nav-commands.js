@@ -42,8 +42,9 @@ const NavCommands = (() => {
   function _cycleTheme() {
     if (typeof Theme === 'undefined') return;
     const themes = Theme.list().map(t => t.id);
-    const idx = themes.indexOf(Theme.current());
-    Theme.set(themes[(idx + 1) % themes.length]);
+    const next = themes[(themes.indexOf(Theme.current()) + 1) % themes.length];
+    // One the user made may be hard to read: that asks whether to keep it.
+    if (typeof CustomThemes !== 'undefined') CustomThemes.use(next); else Theme.set(next);
   }
 
   function _navigate(hash) {

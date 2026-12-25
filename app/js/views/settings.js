@@ -60,7 +60,7 @@ const SettingsView = (() => {
     const user = State.get('user');
     if (!user) {
       // Neither page while a sign-in kept here is still being read.
-      if (user === undefined && Utils.hasAuthSession()) el.innerHTML = '';
+      if (user === undefined && Utils.hasAuthSession()) el.innerHTML = '<div class="settings-wrap"><p class="settings-sub">Loading…</p></div>';
       else _authPrompt(el);
       return;
     }

@@ -312,6 +312,15 @@ describe('a theme that is hard to read', () => {
     expect(Theme.current()).toBe('nice-dark');
   });
 
+  // Toggle Theme, in search, comes to it like to any other.
+  it('asks when it is the next theme', () => {
+    CustomThemes.save(blind());
+    Theme.set(Theme.THEMES.at(-1).id);
+    NavCommands.COMMANDS.find(c => c.id === 'cycle-theme').run();
+    expect(Theme.current()).toBe('my-harbor');
+    expect(document.querySelector('.theme-keep')).toBeTruthy();
+  });
+
   it('asks nothing of one that can be read', () => {
     CustomThemes.save(harbor());
     CustomThemes.use('my-harbor');
