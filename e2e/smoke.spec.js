@@ -474,6 +474,21 @@ test.describe('Accessibility', () => {
     expect(critical).toHaveLength(0);
   });
 
+  // It painted white words on the light grey the light theme gives the page,
+  // and white on yellow where a theme's own ink on its accent is white.
+  test('high contrast can be read on a light theme', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await waitForApp(page);
+    await page.evaluate(() => document.documentElement.setAttribute('data-contrast', 'high'));
+    for (const [theme, hash, title] of [['nice', '#/', 'Chat'], ['nice', '#/docs', 'Documentation'], ['office', '#/models', 'Models']]) {
+      await setTheme(page, theme);
+      await navigateTo(page, hash, title);
+      await page.waitForFunction(() => !!Router.drawn());
+      const { violations } = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze();
+      expect(violations.flatMap(v => v.nodes.map(n => `${title}: ${n.target} ${n.any[0]?.message || ''}`))).toEqual([]);
+    }
+  });
+
   test('ARIA landmarks exist', async ({ page }) => {
     await waitForApp(page);
     expect(await page.locator('[role="navigation"], nav').count()).toBeGreaterThan(0);

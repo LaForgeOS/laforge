@@ -9339,10 +9339,12 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 
 /* ── High contrast mode ── */
 [data-contrast="high"] {
-  --bg:#000 !important; --bg-alt:#111 !important;
+  --bg:#000 !important; --bg-alt:#111 !important; --bg2:#000 !important;
+  --app-surface:#000 !important; --surface:#111 !important; --surface2:#222 !important;
   --text:#fff !important; --text-muted:#ccc !important;
   --prose:#fff !important; --link:#ffff00 !important; --diff-add:#00ff00 !important; --diff-del:#ff9999 !important;
-  --accent:#ffff00 !important; --accent2:#00ffff !important;
+  --accent:#ffff00 !important; --accent2:#00ffff !important; --on-accent:#000 !important;
+  --color-error:#ff9999 !important; --color-success:#00ff00 !important; --color-warning:#ffff00 !important; --color-info:#00ffff !important;
   --border:#fff !important; --border-hi:#ffff00 !important;
   --panel-bg:#000 !important; --panel-border:#fff !important;
   --glow:none !important; --glow-hi:none !important;
@@ -13642,7 +13644,7 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
 [data-theme="rx-78-2"] .bp-cselect-option[aria-selected="true"], [data-theme="rx-78-2"] .bp-cselect-option[aria-selected="true"] .bp-cselect-opt-label { color:#8fb0ea; }
 [data-theme="rx-78-2"] .app-sidebar :is(.side-group-hdr, .side-group-toggle, .side-empty, .side-group-add) { color:rgba(255,255,255,0.8); }
 /* The Office is the one light theme with coloured status inks: on white they need to be deeper. */
-[data-theme="office"] :is(.mcp-tool-pill--write, .mcp-scope-badge--write) { color:#92400e; border-color:rgba(146,64,14,0.4); background:rgba(146,64,14,0.08); }
+[data-theme="office"]:not([data-contrast="high"]) :is(.mcp-tool-pill--write, .mcp-scope-badge--write) { color:#92400e; border-color:rgba(146,64,14,0.4); background:rgba(146,64,14,0.08); }
 /* 16-BIT's green and red buttons: ink that reads on each. */
 [data-theme="16bit"] .btn-primary { color:#10131f; text-shadow:none; }
 [data-theme="16bit"] .btn-danger { color:#fff; }
