@@ -409,7 +409,7 @@ const Utils = (() => {
      the place of another can ask (secondPress). By the clock and the place
      too: an iPhone counts every press as the first. */
   let _press = {}, _second = null;
-  document.addEventListener('click', (e) => {
+  if (typeof document !== 'undefined') document.addEventListener('click', (e) => {
     const win = e.target.closest?.('dialog, [class*="modal-overlay"]') || null, { at, x, y, win: was } = _press;
     _second = e.detail > 1 || (e.detail && e.timeStamp - at < 400 && Math.hypot(e.clientX - x, e.clientY - y) < 25) ? e : null;
     if (!e.detail) return; // from a key, or the app itself
