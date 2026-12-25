@@ -57,6 +57,12 @@
 /site.js
   Cache-Control: public, max-age=3600
 
+/preflight.js
+  Cache-Control: public, max-age=3600
+
+/flight.js
+  Cache-Control: public, max-age=3600
+
 /theme-cores.css
   Cache-Control: public, max-age=3600
 

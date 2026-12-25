@@ -78,7 +78,7 @@ writeFileSync(page, appHtml.replace(/\?v=[\w.-]+/g, `?v=${stamp}`));
 // contents, so a deploy that changes one changes its address, and no
 // browser pairs a new page with an old stylesheet or script.
 const { createHash } = require('crypto');
-const SITE_ASSETS = ['style.css', 'home.js', 'site.js', 'theme-cores.css', 'theme-cores.js'];
+const SITE_ASSETS = ['style.css', 'home.js', 'site.js', 'preflight.js', 'flight.js', 'theme-cores.css', 'theme-cores.js'];
 const tags = {};
 for (const f of SITE_ASSETS) tags[f] = createHash('sha256').update(readFileSync(resolve(OUT, f))).digest('hex').slice(0, 12);
 for (const f of readdirSync(OUT).filter(n => n.endsWith('.html'))) {

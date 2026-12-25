@@ -87,12 +87,14 @@
   var parts = foot ? [page, foot] : [page], busy = false;
   var still = window.matchMedia('(prefers-reduced-motion: reduce)');
   var path = function (p) { return p.replace(/\/index\.html$/, '/').replace(/\.html$/, ''); };
+  // The front page's picture in light (flight.js) goes and comes with the words.
+  var sky = function () { return parts.concat(Array.prototype.slice.call(document.querySelectorAll('.sky'))); };
   var fade = function (to, ms, easing) {
-    return Promise.all(parts.map(function (part) {
+    return Promise.all(sky().map(function (part) {
       return part.animate({ opacity: [getComputedStyle(part).opacity, to] }, { duration: ms, easing: easing, fill: 'forwards' }).finished;
     }));
   };
-  var clear = function () { parts.forEach(function (part) { part.getAnimations().forEach(function (a) { a.cancel(); }); }); };
+  var clear = function () { sky().forEach(function (part) { part.getAnimations().forEach(function (a) { a.cancel(); }); }); };
   var arrive = function (target, hash) {
     target.scrollIntoView({ behavior: 'instant', block: 'start' });
     if (location.hash !== hash) history.pushState(null, '', hash);
