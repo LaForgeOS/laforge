@@ -880,10 +880,14 @@ const NICE = (() => {
         sidebar.classList.add('open');
         localStorage.removeItem(Utils.KEYS.sidebarCollapsed);
         // The mark hides as the sidebar opens: focus goes to its toggle. With
-        // less motion asked for, that can't be seen yet, nor take it.
-        const go = () => toggle?.focus({ preventScroll: true });
-        go();
-        if (document.activeElement !== toggle) requestAnimationFrame(() => requestAnimationFrame(go));
+        // less motion asked for, that can't be seen for a few frames (more on
+        // a busy computer), nor take it. Not once the user has moved on.
+        const go = (frames) => {
+          toggle?.focus({ preventScroll: true });
+          const on = document.activeElement;
+          if (frames && (on === document.body || on === floatBtn)) requestAnimationFrame(() => go(frames - 1));
+        };
+        go(60);
       });
       let wasOpen = sidebar.classList.contains('open');
       new MutationObserver(() => {
