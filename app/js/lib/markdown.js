@@ -87,10 +87,12 @@ const Markdown = (() => {
   // Tables: a row of cells, a row of dashes under it, then the rows. The
   // text is escaped and its inline markup made by now, so a cell keeps its
   // code and links; a | inside inline code, or written \|, is not a border.
+  // Nor is one in a link's address: it cut the <a> in two there, and what
+  // the next row said became the link's own style, over the whole page.
   const TABLE_RULE = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
   function _tables(s) {
     if (!s.includes('|')) return s;
-    s = s.replace(/<code class="monitor-inline-code">[^<]*<\/code>/g, (m) => m.replace(/\|/g, '\x00PIPE\x00')).replace(/\\\|/g, '\x00PIPE\x00');
+    s = s.replace(/<code class="monitor-inline-code">[^<]*<\/code>|<[^>]*>/g, (m) => m.replace(/\|/g, '\x00PIPE\x00')).replace(/\\\|/g, '\x00PIPE\x00');
     const cells = (line) => {
       let t = line.trim();
       if (t.startsWith('|')) t = t.slice(1);
@@ -167,10 +169,18 @@ const Markdown = (() => {
       '<span class="code-diff-' + (sign === '+' ? 'add' : 'del') + '">' + line + '</span>');
   }
 
+  // Every tag render() writes, whole. Whatever else would be read as a tag
+  // was cut or run together by a pass, and is shown as the text it is: no
+  // text of a reply can give the page an attribute of its own.
+  const _TAG = /^<(?:\/(?:p|strong|em|del|code|pre|a|[uo]l|li|h[34]|blockquote|table|thead|tbody|t[rhd]|div|span)|(?:p|br|hr|strong|em|del|code|pre|a|[uo]l|li|h[34]|blockquote|table|thead|tbody|t[rhd]|div|span)(?: (?:class|href|target|rel|start|data-lang)="[^"<>]*")*)>$/;
+  const _wholeTags = (s) => s.replace(/<[^>]*>?/g, (t) => (_TAG.test(t) ? t : '&lt;' + t.slice(1).replace(/</g, '&lt;')));
+
   function render(text) {
     // Extract fenced code blocks BEFORE escaping (preserve raw content)
     const codeBlocks = [];
-    text = String(text == null ? '' : text);
+    // \x00 is how the passes below mark a place, so none in the text may
+    // stay one (CommonMark draws it as \uFFFD too).
+    text = String(text == null ? '' : text).replace(/\x00/g, '\uFFFD');
     let s = '';
     let at = 0;
     for (const f of fences(text)) {
@@ -281,7 +291,7 @@ const Markdown = (() => {
       // replacement patterns (shell and PHP are full of them).
       s = s.replace('\x00CODE' + i + '\x00', () => block);
     });
-    return s;
+    return _wholeTags(s);
   }
 
   return { render, fences };
