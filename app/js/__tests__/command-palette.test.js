@@ -232,3 +232,17 @@ describe('Another page under an open search', () => {
     expect(el.classList.contains('open')).toBe(false);
   });
 });
+
+describe('The way out of search', () => {
+  it('is a button too: a phone has no Escape key', () => {
+    if (!document.querySelector('.cmd-palette')) CommandPalette.init();
+    const el = [...document.querySelectorAll('.cmd-palette')].pop();
+    CommandPalette.open();
+    const out = el.querySelector('.cmd-palette-input-wrap button');
+    expect(out).not.toBeNull();
+    expect(out.getAttribute('aria-label')).toBe('Close search');
+    expect(out.textContent.trim()).toBe('ESC');
+    out.click();
+    expect(el.classList.contains('open')).toBe(false);
+  });
+});

@@ -32,7 +32,7 @@ const CommandPalette = (() => {
         <div class="cmd-palette-input-wrap">
           <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-search"/></svg>
           <input type="text" class="cmd-palette-input" id="cmd-input" placeholder="Search chats, projects and actions…" autocomplete="off" />
-          <kbd class="cmd-palette-kbd">ESC</kbd>
+          <button type="button" class="cmd-palette-kbd" aria-label="Close search"><kbd>ESC</kbd>${Utils.icon('x')}</button>
         </div>
         <div class="cmd-palette-results" id="cmd-results"></div>
       </div>
@@ -48,8 +48,10 @@ const CommandPalette = (() => {
       if (e.key === 'Escape' && _isOpen) close();
     });
 
-    // Backdrop click
+    // Backdrop click, and the button: on a phone the box covers the backdrop
+    // and there is no Escape key.
     _el.querySelector('.cmd-palette-backdrop')?.addEventListener('click', close);
+    _el.querySelector('.cmd-palette-kbd')?.addEventListener('click', close);
 
     // Input
     const input = document.getElementById('cmd-input');

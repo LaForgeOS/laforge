@@ -6691,9 +6691,12 @@ body { display:flow-root; -webkit-font-smoothing:antialiased; -moz-osx-font-smoo
 #cmd-input, #cmd-input:focus { padding:0; border:0; border-radius:0; outline:none; box-shadow:none; background:none; }
 .cmd-palette-input::placeholder { color:var(--text-dim, var(--text-muted)); }
 .cmd-palette-kbd {
-  font-family:var(--font-b); font-size:var(--text-3xs); padding:2px 6px;
+  font-size:var(--text-3xs); padding:2px 6px; background:none; cursor:pointer;
   border:1px solid var(--border); border-radius:3px; color:var(--text-muted);
 }
+.cmd-palette-kbd kbd { font-family:var(--font-b); }
+.cmd-palette-kbd:hover { color:var(--text); }
+.cmd-palette-kbd .icon { display:none; }
 .cmd-palette-results { max-height:320px; overflow-y:auto; }
 .cmd-result {
   display:flex; align-items:center; gap:10px; padding:10px 16px;
@@ -7756,9 +7759,16 @@ h2 + .te-part { margin-top:0; }
     border-radius:0;
     max-height:100vh; max-height:100dvh;
     height:100vh; height:100dvh;
+    padding-top:env(safe-area-inset-top, 0px);
+    background-color:var(--bg); background-image:linear-gradient(var(--panel-bg), var(--panel-bg));
     display:flex; flex-direction:column;
   }
-  .cmd-palette-box .cmd-results { flex:1; overflow-y:auto; }
+  /* The way out, drawn as the X other windows have: a phone has no Escape. */
+  .cmd-palette-input-wrap { padding:4px 4px 4px 16px; }
+  .cmd-palette-kbd { flex:none; display:grid; place-items:center; width:44px; height:44px; padding:0; border:0; }
+  .cmd-palette-kbd kbd { display:none; }
+  .cmd-palette-kbd .icon { display:block; }
+  .cmd-palette-box .cmd-palette-results { flex:1; max-height:none; }
   #cmd-input { min-height:48px; }
   .cmd-result { min-height:48px; padding:12px 16px; }
 }

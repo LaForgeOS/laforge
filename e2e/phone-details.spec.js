@@ -10,7 +10,8 @@ import { SIZES, form, onlyAt } from './devices.js';
  *     buttons big enough for a thumb,
  *   - a quote in a reply has its bar,
  *   - the chat's menu shows no keyboard letters,
- *   - Documentation has room for its text beside an open menu.
+ *   - Documentation has room for its text beside an open menu,
+ *   - search, which fills a phone's screen, has a button that closes it.
  */
 test.beforeEach(async ({ page }) => {
   await page.route(/supabase\.co\//, (route) => route.abort());
@@ -107,4 +108,24 @@ test('Documentation has room for its text beside the menu', async ({ page }) => 
   await page.waitForFunction(() => !!Router.drawn() && !!document.querySelector('.docs-content p'));
   const text = await box(page, '.docs-content p');
   expect(text.width).toBeGreaterThan(400);
+});
+
+test('search has a button that closes it', async ({ page }) => {
+  await start(page, 'phone');
+  await page.evaluate(() => CommandPalette.open());
+  await expect(page.locator('#cmd-palette')).toHaveClass(/open/);
+  const close = page.locator('#cmd-palette').getByRole('button', { name: 'Close search' });
+  const r = await close.boundingBox();
+  expect(Math.round(Math.min(r.width, r.height))).toBeGreaterThanOrEqual(44);
+  expect(r.x + r.width).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
+  // The results have the rest of the screen, not a third of it.
+  const list = await box(page, '#cmd-results');
+  expect(list.y + list.height).toBeGreaterThan(await page.evaluate(() => innerHeight) - 20);
+  // A page of its own there: the one under it does not show through.
+  expect(await page.locator('.cmd-palette-box').evaluate(b => getComputedStyle(b).backgroundColor)).toMatch(/^rgb\(/);
+  // Drawn as the X every window has, not as the name of a key.
+  await expect(close.locator('.icon')).toBeVisible();
+  await expect(close.getByText('ESC')).toBeHidden();
+  await close.click();
+  await expect(page.locator('#cmd-palette')).not.toHaveClass(/open/);
 });
