@@ -239,6 +239,25 @@ describe('ScheduledView by keyboard', () => {
     expect(at()).toEqual(['new', undefined]);
   });
 
+  // While a chat runs the list is drawn again every few seconds, and each
+  // time the page went back up to what was pressed last.
+  it('does not scroll back to it when the list is drawn again', async () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    const still = () => { const [how] = focus.mock.lastCall; focus.mockClear(); return !!how?.preventScroll; };
+    await press(row('s2', 'toggle'));
+    expect([at()[0], still()]).toEqual(['toggle', true]);
+    // Closing the form goes to the row it was about, wherever that is.
+    await press(row('s3', 'edit'));
+    await press(el.querySelector('[data-act="cancel"]'));
+    expect([at()[1], still()]).toEqual(['s3', false]);
+    // The field being typed in, too.
+    await press(row('s3', 'edit'));
+    row('s2', 'toggle').click();
+    await flush();
+    expect([at()[0], still()]).toEqual(['title', true]);
+    focus.mockRestore();
+  });
+
   it('takes the keyboard from nothing outside the page', async () => {
     const other = document.createElement('button');
     document.body.appendChild(other);

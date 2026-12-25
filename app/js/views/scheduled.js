@@ -99,18 +99,19 @@ const ScheduledView = (() => {
   /* ── Painting ── */
   /* Every change draws the page again. The keyboard stays on the button it
      was on, or goes to the next best one: Edit in the same row, or in the
-     row that took its place, or New. */
+     row that took its place, or New. The page stays where it is scrolled to:
+     while a chat runs, the list is drawn again every few seconds. */
   function _at() {
     const on = document.activeElement;
     if (!_el.contains(on) || !on.dataset.act) return null;
     const row = on.closest('.sched-item');
     return { act: on.dataset.act, id: row ? row.dataset.id : '', nth: row ? [...row.parentNode.children].indexOf(row) : -1 };
   }
-  function _focus({ act, id, nth }) {
+  function _focus({ act, id, nth }, still) {
     const rows = [..._el.querySelectorAll('.sched-item')];
     const row = id ? rows.find(r => r.dataset.id === id) || rows[nth] || rows.at(-1) : null;
     const same = !row || row.dataset.id === id ? (row || _el).querySelector(`[data-act="${act}"]:not(:disabled)`) : null;
-    (same || (row || _el).querySelector(row ? '[data-act="edit"]' : '[data-act="new"]'))?.focus();
+    (same || (row || _el).querySelector(row ? '[data-act="edit"]' : '[data-act="new"]'))?.focus({ preventScroll: still });
   }
 
   function _paint(to) {
@@ -127,7 +128,7 @@ const ScheduledView = (() => {
         ${_listHTML()}
       </div>`;
     _wire();
-    if (at) _focus(at);
+    if (at) _focus(at, !to);
   }
 
   /* A redraw the user did not ask for (the list loading or refreshing, a
@@ -142,7 +143,7 @@ const ScheduledView = (() => {
     const fresh = open && _el ? _el.querySelector('#sched-form') : null;
     if (!fresh) return;
     fresh.replaceWith(open);
-    if (at) at.focus();
+    if (at) at.focus({ preventScroll: true });
   }
 
   function _listHTML() {
