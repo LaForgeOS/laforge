@@ -31,6 +31,9 @@ const FileSync = (() => {
   let _tidied = 0;
   let _tidying = null;
   const _sent = new Set(); // keys sent up this session
+  // Keys whose files did not all go up, and why: 'again' (it failed, and
+  // tidy() tries again), 'full' (the account) or 'large' (for the bucket).
+  let _left = { uid: null, why: new Map() };
 
   const _userId = () => { const u = typeof State !== 'undefined' ? State.get('user') : null; return (u && u.id) || null; };
   const _bucket = () => {
@@ -90,23 +93,45 @@ const FileSync = (() => {
     try { return new Map([...(await _listed()).keys].map(([key, k]) => [key, k.names.filter(Boolean).length])); } catch { return new Map(); }
   }
 
-  /** Sends a key's files up. Those too large for the bucket stay on this device. */
+  function _note(uid, key, why) {
+    if (_left.uid !== uid) _left = { uid, why: new Map() };
+    if ((_left.why.get(key) || '') === why) return;
+    if (why) _left.why.set(key, why); else _left.why.delete(key);
+    // Settings asks again what is behind.
+    if (typeof ChatSync !== 'undefined' && ChatSync.EVENT) document.dispatchEvent(new CustomEvent(ChatSync.EVENT));
+  }
+
+  /** What of the files is only on this device, though sync is on, in words
+      for Settings (ChatSync.behind). '' when all of them went up. */
+  function behind() {
+    if (!_left.why.size || _left.uid !== _userId()) return '';
+    const used = new Set(typeof ChatStore !== 'undefined' ? ChatStore.fileMessageIds() : []);
+    const why = [..._left.why].filter(([key]) => used.has(key)).map(([, w]) => w);
+    if (why.includes('again')) return 'Some of your files are only on this device so far. La Forge keeps trying.';
+    if (why.includes('full')) return 'Your account has no room for more files, so your newest ones are only on this device.';
+    return !why.length ? '' : why.length === 1 ? 'A file is too large to copy to your account, so it is only on this device.'
+      : 'Some of your files are too large to copy to your account, so they are only on this device.';
+  }
+
+  /** Sends a key's files up. Those too large for the bucket stay on this
+      device. The first goes last: a key without it is not all there yet. */
   async function upload(key, files) {
     if (!key || !Array.isArray(files) || !files.length || !on()) return false;
     const uid = _userId();
     const b = _bucket();
+    let why = '';
     try {
       const list = await _listed();
       let room = MAX_TOTAL - _total(list);
       const names = [];
       let size = 0;
-      for (let n = 0; n < files.length; n++) {
+      for (let n = files.length - 1; n >= 0; n--) {
         const f = _valid(files[n]);
         if (!f) continue;
         const body = JSON.stringify(f);
-        if (body.length > MAX_FILE || body.length > room) continue;
+        if (body.length > MAX_FILE || body.length > room) { why = body.length > MAX_FILE ? 'large' : 'full'; continue; }
         const { error } = await b.upload(`${uid}/${_name(key, n)}`, new Blob([body], { type: 'application/json' }), { upsert: true, contentType: 'application/json' });
-        if (error) return false;
+        if (error) { why = 'again'; return false; }
         room -= body.length;
         size += body.length;
         names[n] = _name(key, n);
@@ -114,7 +139,8 @@ const FileSync = (() => {
       if (_list && _list.uid === uid && names.length) _list.keys.set(key, { names, size, at: Date.now() });
       _sent.add(key);
       return names.length > 0;
-    } catch { return false; }
+    } catch { why = 'again'; return false; }
+    finally { _note(uid, key, why); }
   }
 
   /** The files of these keys kept in the account, by key, each kept on this device too. */
@@ -141,7 +167,8 @@ const FileSync = (() => {
           if (f) files.push(f);
         }
         if (!files.length || _userId() !== uid) return;
-        if (typeof FileStore !== 'undefined') await FileStore.put(key, files, { synced: true });
+        // Only a part so far (upload): shown, and asked for again next time.
+        if (typeof FileStore !== 'undefined' && k.names[0]) await FileStore.put(key, files, { synced: true });
         out.set(key, files);
       }));
     } catch { /* offline, or the bucket not there yet: next time */ }
@@ -165,7 +192,7 @@ const FileSync = (() => {
           if (error) break;
         }
         for (const p of gone) list.keys.delete(_parse(p.slice(uid.length + 1)).key);
-        const missing = [...keep].filter(k => !list.keys.has(k) && !_sent.has(k));
+        const missing = [...keep].filter(k => !(list.keys.has(k) && list.keys.get(k).names[0]) && !_sent.has(k));
         if (missing.length && typeof FileStore !== 'undefined') {
           const here = await FileStore.getMany(missing, { local: true });
           for (const [key, files] of here) { if (_userId() !== uid) break; await upload(key, files); }
@@ -202,11 +229,11 @@ const FileSync = (() => {
   }
 
   /** The account's files were taken out: the next tidy() sends them all again. */
-  function forget() { _list = null; _tidied = 0; _sent.clear(); }
+  function forget() { _list = null; _tidied = 0; _sent.clear(); _left.why.clear(); }
 
   function _reset() { forget(); _tidying = null; }
 
-  return { on, kept, upload, fetch, tidy, clear, forget, BUCKET, MAX_FILE, MAX_TOTAL, UNUSED_FOR, _reset };
+  return { on, kept, upload, fetch, tidy, behind, clear, forget, BUCKET, MAX_FILE, MAX_TOTAL, UNUSED_FOR, _reset };
 })();
 
 if (typeof window !== 'undefined') window.FileSync = FileSync;

@@ -653,13 +653,15 @@ const ChatSync = (() => {
     if (!uid || !enabled()) return '';
     const st = _held && _held.uid === uid ? _held.st : _readState(uid);
     const left = _items().filter(it => !_pending(it) && (it.kind !== 'memory' || it.data.items.length) && (st.items[_key(it)] || {}).hash !== hash(it));
-    if (!left.length) return '';
+    // The chats first. A chat's files go up apart from it.
+    const files = () => (typeof FileSync !== 'undefined' && FileSync.behind ? FileSync.behind() : '');
+    if (!left.length) return files();
     if (_failed || (SB.isOnline && !SB.isOnline())) {
       return st.at ? `Your newest chats are only on this device. The last copy was ${Utils.timeAgo(st.at)}, and La Forge keeps trying.`
         : 'Your chats are only on this device so far. La Forge keeps trying.';
     }
     const never = left.filter(it => _refused.get(_key(it)) === hash(it) || _bytes(JSON.stringify(it.data)) > ROW_BYTES);
-    if (!never.length) return '';
+    if (!never.length) return files();
     const it = never[0], chat = it.data.chat;
     const name = it.kind === 'memory' ? 'What NICE remembers' : chat && chat.conductor ? 'Your chat with NICE'
       : `"${chat ? chat.title || 'New chat' : it.data.name}"`;

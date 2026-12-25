@@ -291,6 +291,21 @@ describe('ChatSync', () => {
       expect(ChatSync.behind()).toMatch(/^"(Turned away|Too)" and 1 more can't be copied to your account, so they are only on this device\.$/);
     });
 
+    it('says it of files alone once the chats are all copied, and of the chats first', async () => {
+      const said = 'Some of your files are only on this device so far. La Forge keeps trying.';
+      globalThis.FileSync = { behind: () => said, tidy: () => {}, forget: () => {}, clear: async () => true };
+      try {
+        const bad = chat('Turned away');
+        table.refuse = (r) => r.item_id === bad.id;
+        await ChatSync.sync();
+        expect(ChatSync.behind()).toContain('"Turned away" can\'t be copied');
+        table.refuse = () => false;
+        ChatStore.addMessage(bad.id, { role: 'user', text: 'Again' });
+        await ChatSync.sync();
+        expect(ChatSync.behind()).toBe(said);
+      } finally { delete globalThis.FileSync; }
+    });
+
     it('has a name for NICE\'s own chat too, and for one with nothing in it yet', async () => {
       ChatStore.addMessage(ChatStore.conductorChat(true).id, { role: 'user', text: 'Hi' });
       table.refuse = (r) => r.item_id === 'conductor';
