@@ -2,7 +2,7 @@
  * Connectors for someone who hears the page: each button says which app it
  * is for, and each card has a heading to move by.
  */
-import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, onTestFinished } from 'vitest';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
 
 installViewMocks();
@@ -24,6 +24,14 @@ beforeEach(() => {
   IntegrationsView.render(el);
 });
 const grid = () => el.querySelector('#intg-mcp-grid');
+
+it('Connectors says which of a connector\'s tools are off', () => {
+  globalThis.McpBridge = { toolsOn: () => ['search'] };
+  onTestFinished(() => { delete globalThis.McpBridge; });
+  State.set('mcp_connections', [row(1, { catalog_id: 'notion', name: 'Notion', available_tools: ['get_page', 'search'] })]);
+  IntegrationsView.render(el);
+  expect([...el.querySelectorAll('#intg-mcp-grid .mcp-tool-pill--off, #intg-mcp-grid .mcp-tool-pill--read')].map(p => p.textContent)).toEqual(['search', 'get_page (off)']);
+});
 
 it('Connectors says whether its grid or its list is on', () => {
   const on = () => ['grid', 'list'].map(v => el.querySelector('#mcp-view-' + v).getAttribute('aria-pressed'));
