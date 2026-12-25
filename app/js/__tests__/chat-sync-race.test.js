@@ -13,7 +13,7 @@
  *     the account, and never sent as deletes,
  *   - sync can be turned on while the chats fill the storage.
  */
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi } from 'vitest';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
 import { syncTable } from './helpers/sync-table.js';
 
@@ -157,6 +157,33 @@ describe('ChatSync when two devices write at once', () => {
     ChatStore.addMessage(c.id, { role: 'user', text: 'still here' });
     await ChatSync.sync();
     expect(table.rows.get('chat:' + c.id).data.messages.map(m => m.text)).toEqual(['still here']);
+  });
+});
+
+describe('ChatSync after another device took the account\'s copy away', () => {
+  // It went on as if the account had it all, and only what changed went up.
+  it('sends all of it again, and brings back nothing deleted here', async () => {
+    let deleted;
+    const c = await shared(() => { ChatStore.createProject('Work'); deleted = ChatStore.createChat({ title: 'Deleted since' }); return ChatStore.createChat({ title: 'Shared' }); });
+    const all = [...table.rows.keys()].sort();
+    on('a');
+    ChatSync.setEnabled(false);
+    expect(await ChatSync.removeCopy()).toBe(true);
+    expect(table.rows.size).toBe(0);
+    on('b');
+    const forget = vi.fn();
+    vi.stubGlobal('FileSync', { tidy: () => {}, forget });
+    onTestFinished(() => { vi.unstubAllGlobals(); });
+    ChatStore.deleteChat(deleted.id);
+    await ChatSync.sync();
+    expect(forget).toHaveBeenCalledTimes(1);
+    expect([...table.rows.keys()].sort()).toEqual(all.filter(k => k !== 'chat:' + deleted.id));
+    expect(ChatStore.chats().map(x => x.id)).toEqual([c.id]);
+    // Once: then it is a copy like the first.
+    table.writes = [];
+    await ChatSync.sync(); await ChatSync.sync();
+    expect(table.writes).toEqual([]);
+    expect(forget).toHaveBeenCalledTimes(1);
   });
 });
 

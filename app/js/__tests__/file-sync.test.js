@@ -117,6 +117,16 @@ describe('FileSync', () => {
     expect([...objects.keys()].sort()).toEqual(['u1/mine.0.json', 'u2/theirs.0.json']);
   });
 
+  // Another device took them out: ChatSync says so.
+  it('sends up again at once what it sent before, when told that the account has it no more', async () => {
+    kept = ['mine']; local.set('mine', [PIC]);
+    await FileSync.tidy(true);
+    objects.clear();
+    FileSync.forget();
+    await FileSync.tidy();
+    expect([...objects.keys()]).toEqual(['u1/mine.0.json']);
+  });
+
   it('says when the files could not be taken out', async () => {
     objects.set('u1/m1.0.json', { body: '{}', at: Date.now() });
     const real = bucket();

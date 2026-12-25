@@ -596,6 +596,15 @@ const ChatSync = (() => {
         // another account's.
         const news = await _pullRows(c, st.pulled);
         if (gone()) return false;
+        // The rows seen last are always read again. One that is not there:
+        // another device took the account's copy away (removeCopy), and all
+        // that is here is new to it.
+        const read = new Set(news.map(r => r.kind + ':' + r.item_id));
+        if (Object.keys(st.items).some(k => st.items[k].at >= (st.pulled || '') && !read.has(k))) {
+          st.pulled = null;
+          for (const it of _items()) delete st.items[_key(it)];
+          if (typeof FileSync !== 'undefined') FileSync.forget();
+        }
         _take(news, st, round);
         if (gone() || reborn()) return false;
         for (let i = 1; ; i++) {
