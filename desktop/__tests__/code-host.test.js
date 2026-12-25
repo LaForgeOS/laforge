@@ -958,17 +958,20 @@ describe('search', () => {
   });
 
   it('refuses a glob over the length limit at once, and reads one at the limit in linear time', async () => {
-    const t0 = performance.now();
-    const err = await ws.search('x', { glob: '{['.repeat(2500) }).then(() => null, (e) => e);
+    // The quickest of three: a busy machine can hold up one of them.
+    const quickest = async (run) => {
+      const took = [];
+      for (let i = 0; i < 3; i++) { const t = performance.now(); await run(); took.push(performance.now() - t); }
+      return Math.min(...took);
+    };
+    let err;
+    expect(await quickest(async () => { err = await ws.search('x', { glob: '{['.repeat(2500) }).then(() => null, (e) => e); })).toBeLessThan(50);
     expect(err && err.code).toBe('EINVAL');
     expect(err.message).toMatch(new RegExp('limit is ' + limits.MAX_GLOB_CHARS));
-    expect(performance.now() - t0).toBeLessThan(50);
     const n = limits.MAX_GLOB_CHARS;
     for (const g of ['{['.repeat(n / 2), '[{'.repeat(n / 2), '{'.repeat(n), '{,'.repeat(n / 2), '['.repeat(n), '{'.repeat(n / 2) + '}'.repeat(n / 2), '{[!]'.repeat(n / 4)]) {
       expect(g.length).toBe(n);
-      const t = performance.now();
-      _globToRegExp(g);
-      expect(performance.now() - t, g.slice(0, 8)).toBeLessThan(50);
+      expect(await quickest(() => _globToRegExp(g)), g.slice(0, 8)).toBeLessThan(50);
     }
     expect(codeOf(() => _globToRegExp('a'.repeat(n + 1)))).toBe('EINVAL');
   });
