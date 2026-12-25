@@ -781,6 +781,33 @@ describe('IntegrationsView cards follow the loaded connections', () => {
     window.location.hash = before;
   });
 
+  it('says a connector is connected when the account has it, not because the address says so', async () => {
+    const back = async (service) => {
+      // Each return is a page load: the view starts afresh.
+      loadScriptGlobal('views/integrations.js');
+      window.location.hash = `#/connections?${service}_connected=true`;
+      Notify.send.mockClear();
+      IntegrationsView.render(el());
+      const soon = Notify.send.mock.calls.length;
+      await flush();
+      expect(window.location.hash).toBe('#/connections');
+      return [soon, Notify.send.mock.calls.map(c => c[0].title)];
+    };
+    const ours = IntegrationsView;
+    try {
+      // Signed out, and signed in with nothing of the kind: a link anyone can write.
+      expect(await back('google')).toEqual([0, []]);
+      signIn();
+      listImpl = async () => [{ id: UUID, name: 'Sentry', catalog_id: 'cf-builds', status: 'connected' }, { id: DB_UUID, name: 'Slack', catalog_id: 'slack', status: 'error' }];
+      expect(await back('google')).toEqual([0, []]);
+      expect(await back('slack')).toEqual([0, []]);
+      expect(await back('cf_builds')).toEqual([0, ['Cloudflare Builds connected']]);
+      // The rows were still to come.
+      State.set('mcp_connections', undefined);
+      expect(await back('cf_builds')).toEqual([0, ['Cloudflare Builds connected']]);
+    } finally { globalThis.IntegrationsView = ours; window.location.hash = ''; }
+  });
+
   it('stops redrawing a view that has left the page', () => {
     seed([]);
     const node = el();

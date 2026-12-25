@@ -90,19 +90,19 @@ const IntegrationsView = (() => {
   };
 
   let _oauthHandled = false;
+  let _returned = ''; // the connector a provider sent the user back from, until the rows are read
   let _bar = null; // where the toolbar is drawn: the page's header row, or the view
   function _handleOAuthReturn(el) {
     if (_oauthHandled) return;
     const hashParts = window.location.hash.split('?');
     const params = new URLSearchParams(hashParts[1] || window.location.search || '');
 
-    let toast = null;
-    for (const key of Object.keys(OAUTH_RETURN_TOASTS)) {
-      if (params.get(key) === 'true') { toast = OAUTH_RETURN_TOASTS[key]; break; }
-    }
-    if (!toast) return;
+    const key = Object.keys(OAUTH_RETURN_TOASTS).find(k => params.get(k) === 'true');
+    if (!key) return;
 
     _oauthHandled = true;
+    // Any link can carry it, so it is said once the account's rows have it so.
+    _returned = key.replace('_connected', '').replace(/_/g, '-');
     // Clean URL first so a re-render won't see the param a second time.
     const cleanHash = hashParts[0] || '#/connections';
     history.replaceState(null, '', cleanHash);
@@ -110,9 +110,13 @@ const IntegrationsView = (() => {
     // State subscription redraws the cards when it lands. With nothing
     // loaded yet, render() is about to fetch anyway.
     if (!_pending()) _loadMcps();
-    if (typeof Notify !== 'undefined') {
-      Notify.send({ title: toast.title, message: toast.message, type: 'system' });
-    }
+  }
+
+  function _sayConnected(service) {
+    const conn = _matchConnection(service, _conns());
+    const toast = OAUTH_RETURN_TOASTS[service.replace(/-/g, '_') + '_connected'];
+    if (!toast || !conn || conn.status === 'error' || typeof Notify === 'undefined') return;
+    Notify.send({ title: toast.title, message: toast.message, type: 'system' });
   }
 
   /* ── Render ───────────────────────────────────────────────────── */
@@ -747,7 +751,11 @@ const IntegrationsView = (() => {
     };
     return SB.db('mcp_connections').list({ userId: user.id }).then(rows => {
       if (!Array.isArray(rows)) throw new Error('No rows');
-      if (current()) State.set('mcp_connections', rows);
+      if (!current()) return;
+      State.set('mcp_connections', rows);
+      const service = _returned;
+      _returned = '';
+      if (service) _sayConnected(service);
     }).catch(() => {
       if (!current()) return;
       _loadFailed = true;
@@ -1056,10 +1064,7 @@ const IntegrationsView = (() => {
       }
     }
     try { await _loadMcps(); } catch (_) { return; }
-    const conn = _matchConnection(String(service), _conns());
-    if (!conn || conn.status === 'error') return;
-    const toast = OAUTH_RETURN_TOASTS[String(service).replace(/-/g, '_') + '_connected'];
-    if (toast && typeof Notify !== 'undefined') Notify.send({ title: toast.title, message: toast.message, type: 'system' });
+    _sayConnected(String(service));
   }
 
   function _initiateGoogleOAuth()     { _initiateOAuthGeneric('Google services', GOOGLE_OAUTH_URL); }
