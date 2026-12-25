@@ -90,7 +90,21 @@ const WalletView = (() => {
   };
 
   /* ── Render ─────────────────────────────────────────────────── */
-  async function render(el) {
+  const _who = () => { const u = State.get('user'); return u ? u.id : u; };
+
+  function render(el) {
+    // The account is read after a page opened by its address is drawn, and
+    // can change. Told of the same one again, the page stays as it is.
+    let who = _who();
+    State.onScoped('user', () => {
+      if (_who() === who) return;
+      who = _who();
+      _draw(el);
+    });
+    return _draw(el);
+  }
+
+  async function _draw(el) {
     // Nothing learnt from an earlier render carries over: it may have been
     // another account's, or a balance that has since moved.
     _personal = null; _low = false; _pace = null; _summary = null;
@@ -133,6 +147,8 @@ const WalletView = (() => {
               <span id="wallet-low-text"></span>
               <button type="button" class="btn btn-sm btn-primary" data-action="buy-more">Add credit</button>
             </div>
+            ` : user === undefined && Utils.hasAuthSession() ? `
+            <p class="wallet-empty">Loading…</p>
             ` : `
             <p class="wallet-signin">The free models need no credit. Sign in to add credit for the others and see your balance here.</p>
             <button type="button" class="btn btn-sm btn-primary" data-action="sign-in">Sign in</button>

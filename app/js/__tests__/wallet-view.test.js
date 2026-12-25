@@ -76,6 +76,40 @@ describe('WalletView', () => {
       expect(el.querySelector('.wallet-balance .wallet-big').textContent).toBe('$18.00');
     });
 
+    // A page opened by its address is drawn before the account has been read,
+    // and on a slow connection that takes longer than the page waits.
+    it('asks nobody to sign in while the account is read, and shows its credit once it is', async () => {
+      vi.useFakeTimers();
+      const el = document.createElement('div');
+      try {
+        State._reset();
+        localStorage.setItem('nice-auth', '{"user":{"id":"u1"}}');
+        WalletView.render(el);
+        await vi.advanceTimersByTimeAsync(3500);
+        const card = () => el.querySelector('.wallet-balance').textContent.trim();
+        expect(card()).toBe('Loading…');
+        State.set('token_balance', BAL(18_000_000));
+        State.set('user', USER);
+        await vi.advanceTimersByTimeAsync(100);
+        expect(el.querySelector('.wallet-balance .wallet-big').textContent).toBe('$18.00');
+        // The same account told again leaves the page, and an amount picked on it, alone.
+        const drawn = el.firstElementChild;
+        State.set('user', { ...USER });
+        await vi.advanceTimersByTimeAsync(100);
+        expect(el.firstElementChild).toBe(drawn);
+        // The sign-in is over.
+        localStorage.removeItem('nice-auth');
+        State.set('user', null);
+        await vi.advanceTimersByTimeAsync(100);
+        expect(card()).toContain('Sign in');
+      } finally {
+        localStorage.removeItem('nice-auth');
+        WalletView.destroy();
+        State.destroyScoped();
+        vi.useRealTimers();
+      }
+    });
+
     it('asks a guest to sign in, and says the free models need no credit', async () => {
       const { el } = await mountView(WalletView, { state: { token_balance: BAL() } });
       expect(el.querySelector('.wallet-signin').textContent).toContain('free models need no credit');
