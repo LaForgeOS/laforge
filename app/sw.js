@@ -178,8 +178,11 @@ function whose(request) {
 //    old chats back over newer ones;
 //  - connections, whose rows hold the keys to the user's other accounts.
 const NOT_KEPT = /^\/(?:rest\/v1\/(?:chat_sync_items|mcp_connections)|storage\/v1)(?:\/|$)/;
-// Where an API answer is kept: its address, and whose it is.
-const dataKey = (url, who) => url + (url.includes('?') ? '&' : '?') + 'sw-kept-for=' + encodeURIComponent(who);
+// Where an API answer is kept: its address, and whose it is. Without the
+// time in "since 30 days ago", which is another address a moment later: kept
+// with it, each look left one more copy that was never found again.
+const dataKey = (url, who) => url.replace(/\b(gte?|lte?)\.\d{4}-\d\d-\d\dT[^&]*/g, '$1.then')
+  + (url.includes('?') ? '&' : '?') + 'sw-kept-for=' + encodeURIComponent(who);
 
 // Fetch strategy:
 // - Supabase API: network-first; when the network fails, the copy kept for

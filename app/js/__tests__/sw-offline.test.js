@@ -334,6 +334,19 @@ describe('answers from the account\'s API', () => {
     expect(await offline(ROWS, nobody)).toBeUndefined();
   });
 
+  // "The last 30 days" is another address a moment later. Kept with its time,
+  // each look left one more copy, and offline none of them was found.
+  it('are one copy for a read since some time, and found again later', async () => {
+    const since = (time, more = '') => API + '/rest/v1/credit_transactions?select=*&' + new URLSearchParams({ created_at: 'gte.' + time }) + '&order=created_at.desc' + more;
+    await sw.get(since('2026-11-24T10:00:00.000Z'), 'cors', as('user-a'));
+    await sw.get(since('2026-11-24T10:05:30.123Z'), 'cors', as('user-a'));
+    expect(sw.data.size).toBe(1);
+    expect((await offline(since('2026-11-25T09:00:00.000Z'), as('user-a'))).body).toBe('answer for user-a');
+    // The rest of the address still counts, and whose it is.
+    expect(await offline(since('2026-11-25T09:00:00.000Z', '&offset=1000'), as('user-a'))).toBeUndefined();
+    expect(await offline(since('2026-11-24T10:00:00.000Z'), as('user-b'))).toBeUndefined();
+  });
+
   it('drops them all when the page says the account is out', async () => {
     await sw.get(ROWS, 'cors', as('user-a'));
     expect(sw.data.size).toBe(1);
