@@ -127,7 +127,9 @@ const AttachmentUtils = (() => {
       // Legacy attachments (pre-multi-type) had no `kind`; infer from shape.
       const kind = a.kind || (a.dataUrl ? 'image' : (a.text != null ? 'text' : null));
       if (kind === 'text') {
-        textPieces.push('Attached file `' + a.name + '`:\n```\n' + a.text + '\n```');
+        // The mark is longer than any in the file, or the first would end it.
+        const mark = '`'.repeat(1 + (String(a.text).match(/`+/g) || []).reduce((n, run) => Math.max(n, run.length), 2));
+        textPieces.push('Attached file `' + a.name + '`:\n' + mark + '\n' + a.text + '\n' + mark);
       } else if (kind === 'pdf') {
         mediaParts.push({ type: 'document', document: { url: a.dataUrl, name: a.name } });
       } else if (kind === 'audio' || kind === 'video') {
