@@ -183,6 +183,8 @@ const ThemesView = (() => {
     };
     return rows.length ? `<h2>${_tab === 'waiting' ? 'Can\'t be shown' : 'Yours, not on this device'}</h2><ul>${rows.map(row).join('')}</ul>` : '';
   }
+  // Chrome lets go of a button while it is disabled: the keyboard is given back.
+  const _hold = (b) => { if (document.activeElement === document.body) b.focus({ preventScroll: true }); };
   async function _takeOut(el, b) {
     const now = _shelf, row = now && now.away.find(r => r.id === b.dataset.away);
     if (!row) return;
@@ -190,6 +192,7 @@ const ThemesView = (() => {
     b.disabled = true;
     try { await (row.unreadable ? ThemeLibrary.decide(row, false, 'It could not be read') : ThemeLibrary.unshare(row.id)); } catch (err) {
       b.disabled = false;
+      _hold(b);
       Notify.toast('Nothing changed', err.message);
       return;
     }
@@ -559,6 +562,7 @@ const ThemesView = (() => {
     } catch (err) {
       Notify.toast('Nothing changed', err.message);
       all.forEach(x => { x.disabled = false; });
+      _hold(b);
     }
   }
 

@@ -238,10 +238,14 @@ describe('sharing one', () => {
     expect(Confirm.ask.mock.calls[1][0].title).toBe('Take #111 out of the library?');
     expect(says()).toEqual(['Other Waiting | Take it back', 'Dim Not accepted: Too dark | Forget it']);
     expect(document.activeElement.dataset.away).toBe('my-other');
-    db.library_theme_unshare = fail('X', 'down');
+    // Chrome lets go of a button that is disabled: a failure gives it back.
+    const down = fail('X', 'down');
+    db.library_theme_unshare = (x) => { const i = document.body.appendChild(document.createElement('input')); i.focus(); i.remove(); return down(x); };
+    $('[data-away="my-other"]').focus();
     $('[data-away="my-other"]').click();
     await tick(12);
     expect(Notify.toast).toHaveBeenCalledWith('Nothing changed', 'It could not be taken out. Try again.');
+    expect(document.activeElement.dataset.away).toBe('my-other');
     // Only the library's page has them, and nothing where there are none.
     await open('yours');
     expect($('.themes-away')).toBeNull();
