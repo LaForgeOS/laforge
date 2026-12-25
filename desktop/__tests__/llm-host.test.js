@@ -207,6 +207,94 @@ describe('chat', () => {
     expect(out.usage).toEqual({ input_tokens: 7, output_tokens: 3 });
   });
 
+  // A turn with one tool call in it: the second step sends the first one's answer back as it came.
+  async function twoSteps(provider, model, answer) {
+    const { fetch, host } = hostWith(() => json(200, { data: [], models: [] }));
+    await host.setKey(provider, 'sk-abcdefgh12345');
+    const sent = [];
+    fetch.mockImplementation(async (url, init) => { const body = JSON.parse(init.body); sent.push({ url, ...body }); return answer(url, body, sent.length); });
+    const ask = { role: 'user', content: 'fix it' };
+    const request = { model: 'byo:' + provider + ':' + model, tools, max_tokens: 1000, effort: 'high' };
+    const first = await host.chat({ ...request, messages: [messages[0], ask] });
+    const back = (content) => host.chat({ ...request, messages: [messages[0], ask, { role: 'assistant', content },
+      { role: 'user', content: content.filter(x => x.type === 'tool_use').map(x => ({ type: 'tool_result', tool_use_id: x.id, content: 'result of ' + x.id })) }] });
+    return { first, last: await back(first.content), sent, back };
+  }
+
+  // OpenAI's chat endpoint, for a model that can't turn its reasoning off, refuses tools.
+  const openAI = (url, body, n) => {
+    if (url.endsWith('/chat/completions')) return json(400, { error: { message: 'Function tools with reasoning are not supported in /v1/chat/completions.' } });
+    if (n > 1) return json(200, { model: body.model, status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: 'Done.' }] }], usage: { input_tokens: 30, output_tokens: 2 } });
+    return json(200, {
+      model: body.model, status: 'completed', usage: { input_tokens: 9, output_tokens: 40 },
+      output: [
+        { type: 'reasoning', id: 'rs_1', summary: [], encrypted_content: 'sealed' },
+        { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Reading.' }] },
+        { type: 'function_call', id: 'fc_1', call_id: 'call_1', name: 'read_file', arguments: '{"path":"a.js"}' },
+        { type: 'function_call', id: 'fc_2', call_id: 'call_2', name: 'read_file', arguments: '{"path":"b' },
+      ],
+    });
+  };
+
+  for (const model of ['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-5.6-terra']) {
+    it(`uses tools with ${model} on your own OpenAI key`, async () => {
+      const { first, last, sent, back } = await twoSteps('openai', model, openAI);
+      expect(sent[0]).toMatchObject({ url: 'https://api.openai.com/v1/responses', model, instructions: 'Be brief.', store: false, max_output_tokens: 1000, reasoning: { effort: 'high' } });
+      expect(sent[0].tools).toEqual([{ type: 'function', ...tools[0], strict: false }]);
+      expect(sent[0].input).toEqual([{ role: 'user', content: [{ type: 'input_text', text: 'fix it' }] }]);
+      expect(first).toMatchObject({ stop_reason: 'tool_use', usage: { input_tokens: 9, output_tokens: 40 } });
+      expect(first.content[0]).toEqual({ type: 'text', text: 'Reading.' });
+      expect(first.content[1]).toMatchObject({ type: 'tool_use', id: 'call_1', name: 'read_file', input: { path: 'a.js' } });
+      expect(first.content[2]).toEqual({ type: 'tool_use', id: 'call_2', name: 'read_file', input: {}, bad_input: '{"path":"b' });
+      expect(last).toMatchObject({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'Done.' }] });
+      expect(sent[1].input.slice(1)).toEqual([
+        { type: 'reasoning', id: 'rs_1', summary: [], encrypted_content: 'sealed' },
+        { role: 'assistant', content: 'Reading.' },
+        { type: 'function_call', call_id: 'call_1', name: 'read_file', arguments: '{"path":"a.js"}' },
+        { type: 'function_call', call_id: 'call_2', name: 'read_file', arguments: '{}' },
+        { type: 'function_call_output', call_id: 'call_1', output: 'result of call_1' },
+        { type: 'function_call_output', call_id: 'call_2', output: 'result of call_2' },
+      ]);
+      // What it kept on your credit is sealed for another account.
+      await back([{ ...first.content[1], signature: model + '|[{"type":"reasoning","encrypted_content":"other"}]' }]);
+      expect(sent[2].input.some(x => x.type === 'reasoning')).toBe(false);
+      // One a saved session cut short is left out, and the step still goes.
+      await back([{ ...first.content[1], signature: first.content[1].signature.slice(0, -9) }]);
+      expect(sent[3].input.some(x => x.type === 'reasoning')).toBe(false);
+    });
+  }
+
+  it('keeps the older OpenAI models, GPT-6 Luna and GPT-6.1 Terra on the chat endpoint', async () => {
+    for (const model of ['gpt-4.1', 'o3', 'gpt-5', 'gpt-5.2', 'gpt-6-luna', 'gpt-6.1-terra-2026-10-01']) {
+      const { url } = await chatWith('openai', { choices: [{ message: { content: 'ok' } }] }, { model: 'byo:openai:' + model });
+      expect(url, model).toBe('https://api.openai.com/v1/chat/completions');
+    }
+    // And any model, with no tools to use.
+    expect((await chatWith('openai', { choices: [{ message: { content: 'ok' } }] }, { model: 'byo:openai:gpt-6.2-astra', tools: [] })).url).toMatch(/chat\/completions$/);
+  });
+
+  it('says why OpenAI could not finish a step, and when it ran out of room', async () => {
+    const step = async (r) => (await chatWith('openai', r, { model: 'byo:openai:gpt-6.2-astra' })).out;
+    await expect(step({ status: 'failed', error: { message: 'The model is overloaded.' }, output: [] })).rejects.toThrow(/overloaded/);
+    expect(await step({ status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' }, output: [{ type: 'message', content: [{ type: 'output_text', text: 'Half' }] }] }))
+      .toMatchObject({ stop_reason: 'max_tokens', content: [{ type: 'text', text: 'Half' }] });
+  });
+
+  for (const [provider, model] of [['deepseek', 'deepseek-flash'], ['moonshot', 'kimi-k3.1-pro']]) {
+    it(`gives ${model} on your own key the reasoning behind its tool call back`, async () => {
+      const { first, last, sent, back } = await twoSteps(provider, model, (url, body, n) => {
+        const turn = body.messages.find(m => m.role === 'assistant');
+        if (provider === 'deepseek' && turn && !turn.reasoning_content) return json(400, { error: { message: 'The `reasoning_content` in the thinking mode must be passed back to the API.' } });
+        return json(200, { choices: [n > 1 ? { finish_reason: 'stop', message: { content: 'Done.' } } : { finish_reason: 'tool_calls', message: { content: '', reasoning_content: 'I need a.js | first.', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'read_file', arguments: '{"path":"a.js"}' } }] } }] });
+      });
+      expect(sent[1].messages.find(m => m.role === 'assistant').reasoning_content).toBe('I need a.js | first.');
+      expect(last.content).toEqual([{ type: 'text', text: 'Done.' }]);
+      // Another model's is not its own.
+      await back([{ ...first.content[0], signature: 'byo:' + provider + ':other|Something else.' }]).catch(() => {});
+      expect(sent[2].messages.find(m => m.role === 'assistant').reasoning_content).toBeUndefined();
+    });
+  }
+
   describe('a screenshot after a tool result', () => {
     const IMG = 'data:image/jpeg;base64,QUJD';
     const withShot = [...messages.slice(0, -1), { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', name: 'read_file', content: '{"content":"x"}' }, { type: 'image_url', image_url: { url: IMG } }] }];
@@ -473,7 +561,7 @@ describe('web search', () => {
     const { fetch, host } = hostWith(() => json(200, { data: [{ id: 'x' }] }));
     await host.setKey('openai', 'sk-abcdefgh12345');
     fetch.mockImplementation(async () => json(200, { choices: [{ finish_reason: 'stop', message: { content: 'Plain.' } }] }));
-    const out = await host.chat({ model: 'byo:openai:gpt-6', web_search: true, tools, messages });
+    const out = await host.chat({ model: 'byo:openai:gpt-5', web_search: true, tools, messages });
     expect(fetch.mock.calls.at(-1)[0]).toMatch(/chat\/completions$/);
     expect(out.web_search).toBeUndefined();
   });
