@@ -2250,6 +2250,15 @@ const NICE = (() => {
           });
         });
 
+        // The browser looks for a new version only when a page loads: a
+        // window left open for days looks when the person comes back to it.
+        let looked = Date.now();
+        document.addEventListener('visibilitychange', () => {
+          if (document.hidden || Date.now() - looked < 60 * 60 * 1000) return;
+          looked = Date.now();
+          reg.update().catch(() => { /* offline: next time */ });
+        });
+
         // Listen for SW messages
         navigator.serviceWorker.addEventListener('message', (e) => {
           if (e.data?.type === 'SYNC_READY' && typeof Notify !== 'undefined') {
