@@ -27,7 +27,7 @@ async function openVoice(page) {
     window.SpeechRecognition = window.webkitSpeechRecognition = class { constructor() { window.__srs.push(this); } start() { this.on = true; } stop() { this.on = false; if (this.onend) this.onend(); } abort() { this.on = false; } };
   });
   await page.goto('./#/');
-  await page.waitForFunction(() => typeof VoiceView !== 'undefined' && typeof Theme !== 'undefined' && !!document.querySelector('#app-view'), null, { timeout: 30000 });
+  await page.waitForFunction(() => typeof Router !== 'undefined' && typeof Theme !== 'undefined' && !!document.querySelector('#app-view'), null, { timeout: 30000 });
   await page.evaluate(() => {
     State.set('user', { id: 'voice-e2e', email: 'voice@e2e.test' });
     LocalVoice.supported = () => true; LocalVoice.loaded = () => true; LocalVoice.load = async () => {}; LocalVoice.voices = () => [];

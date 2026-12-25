@@ -32,6 +32,7 @@ const LAZY = {
   AlertsView: ['js/views/alerts.js'],
   UsageView: ['js/views/usage.js'],
   SharedChatView: ['js/views/shared-chat.js'],
+  VoiceView: ['js/views/voice.js'],
   DocsView: ['js/lib/docs-content.js', 'js/views/docs.js'],
   // Not a screen: the window Font.choose opens over one.
   FontPicker: ['js/lib/font-list.js', 'js/lib/font-picker.js'],

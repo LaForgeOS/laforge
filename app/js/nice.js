@@ -2069,9 +2069,10 @@ const NICE = (() => {
     Router.on('/project/:id', NiceChatView);         // A NICE project: its chats, start one in it
     Router.on('/chat/:id', NiceChatView);            // One NICE chat
     Router.on('/nice', NiceChatView);                // The conductor: NICE, or the name it was given
-    // A chat shared by link (ChatShare). Its title and button stand in for the page's header.
-    Router.on('/shared/:data', Object.assign(lazy('SharedChatView', 'Shared chat', () => typeof SharedChatView !== 'undefined' ? SharedChatView : null), { ownHead: true }));
-    if (typeof VoiceView !== 'undefined') Router.on('/voice', VoiceView); // A spoken conversation with it
+    // These two bring what stands in for the page's header.
+    const whole = (view) => Object.assign(view, { ownHead: true });
+    Router.on('/shared/:data', whole(lazy('SharedChatView', 'Shared chat', () => typeof SharedChatView !== 'undefined' ? SharedChatView : null))); // A chat shared by link (ChatShare)
+    Router.on('/voice', whole(lazy('VoiceView', 'Voice', () => typeof VoiceView !== 'undefined' ? VoiceView : null))); // A spoken conversation with it
     // Code: one agent on a folder (desktop app). In the iPhone and iPad
     // app, Code is the remote for Code on the user's computer.
     const appRemote = typeof RemoteView !== 'undefined' && typeof NativeApp !== 'undefined' && NativeApp.isApp();
