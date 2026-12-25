@@ -254,6 +254,7 @@ describe('WalletView', () => {
       expect(el.querySelector('#wallet-slider').value).toBe(at(10));
       expect(el.querySelector('#wallet-buy-price').textContent).toBe('$10.00');
       expect(el.querySelector('.wallet-pack.active').dataset.dollars).toBe('10');
+      expect([...el.querySelectorAll('.wallet-pack[aria-pressed="true"]')].map(b => b.dataset.dollars)).toEqual(['10']);
     });
 
     it('buys the slider\'s amount once per click', async () => {

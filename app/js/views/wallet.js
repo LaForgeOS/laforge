@@ -323,7 +323,7 @@ const WalletView = (() => {
       const total = x.total != null ? x.total : tokens != null ? tokens : count * x.tokens;
       return `<div class="wallet-buys-item"><span class="wallet-mid">${_esc(TokenConfig.formatTokens(total))} tokens</span><span class="wallet-label">on ${_esc(x.where)} \u00b7 about ${_esc(_about(count))} ${_esc(x.unit)}</span></div>`;
     }).join('');
-    el.querySelectorAll('.wallet-pack').forEach(b => b.classList.toggle('active', Number(b.dataset.dollars) === dollars));
+    el.querySelectorAll('.wallet-pack').forEach(b => b.setAttribute('aria-pressed', b.classList.toggle('active', Number(b.dataset.dollars) === dollars)));
   }
 
   /* ── What a task costs ─────────────────────────────────────── */
