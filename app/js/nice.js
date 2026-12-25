@@ -1660,7 +1660,7 @@ const NICE = (() => {
     // Photo if there is one, else the first letter of the name, else the outline icon.
     const avatar = document.getElementById('hdr-user');
     if (avatar) {
-      const url = user ? (meta.avatar_url || localStorage.getItem(Utils.KEYS.avatarUrl) || '') : '';
+      const url = user ? (meta.avatar_url || localStorage.getItem(Utils.KEYS.avatarUrl(user.id)) || '') : '';
       const letter = () => {
         if (name) avatar.textContent = (Array.from(name)[0] || '').toUpperCase();
         else avatar.innerHTML = '<svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-profile"/></svg>';
@@ -2892,6 +2892,8 @@ const NICE = (() => {
     if (typeof Keyboard !== 'undefined') Keyboard.init();
 
     // Header user info
+    // One photo for everybody who used this device, until each account got its own.
+    try { localStorage.removeItem('nice-avatar-url'); } catch { /* storage blocked */ }
     _updateHeaderUser();
     State.on('user', _updateHeaderUser);
     document.addEventListener('nice:theme-change', _updateHeaderUser);

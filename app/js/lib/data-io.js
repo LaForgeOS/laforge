@@ -34,7 +34,7 @@ const DataIO = (() => {
   // computer never shows one person's chats to another, so a file holds
   // the signed-in account's only (the signed-out record's when nobody is
   // signed in), and an import writes no other account's.
-  const ACCOUNT_KEYS = ['nice-chats-', 'nice-chat-drafts-', 'nice-memory-', 'nice-schedule-runs-'];
+  const ACCOUNT_KEYS = ['nice-chats-', 'nice-chat-drafts-', 'nice-memory-', 'nice-schedule-runs-', 'nice-avatar-url-'];
   const _userId = () => { const u = State.get('user'); return (u && u.id) || null; };
   const _others = (key) => { const p = ACCOUNT_KEYS.find(x => key.startsWith(x)); return !!p && key !== p + (_userId() || 'guest'); };
   const STATE_KEYS = ['notifications'];

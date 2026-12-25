@@ -169,13 +169,14 @@ describe('DataIO', () => {
     localStorage.setItem(Utils.KEYS.chatDrafts('other-222'), '{"d":{"text":"their half typed reply"}}');
     localStorage.setItem(Utils.KEYS.memory('other-222'), '{"on":true,"items":[{"id":"m1","text":"their note"}]}');
     localStorage.setItem('nice-schedule-runs-other-222', '["their-run"]');
+    localStorage.setItem(Utils.KEYS.avatarUrl('other-222'), 'data:their-photo');
     localStorage.setItem(Utils.KEYS.chats(null), record('Signed out', 'typed while signed out'));
     localStorage.setItem(Utils.KEYS.chatModel, 'gemini-2-5-flash');
     const { text, keys } = await exported();
     expect(keys).toEqual(expect.arrayContaining([Utils.KEYS.chats('me-111'), Utils.KEYS.chatDrafts('me-111'), Utils.KEYS.memory('me-111'), 'nice-schedule-runs-me-111', Utils.KEYS.chatModel]));
     expect(keys.filter(k => k.includes('other-222') || k.endsWith('-guest'))).toEqual([]);
     expect(text).toContain('my own words');
-    for (const theirs of ['their private words', 'their half typed reply', 'their note', 'their-run', 'typed while signed out']) expect(text).not.toContain(theirs);
+    for (const theirs of ['their private words', 'their half typed reply', 'their note', 'their-run', 'their-photo', 'typed while signed out']) expect(text).not.toContain(theirs);
   });
 
   it('exports the signed-out record only when nobody is signed in', async () => {

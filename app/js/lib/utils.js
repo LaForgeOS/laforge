@@ -160,7 +160,6 @@ const Utils = (() => {
     reactorModel: 'nice-reactor-model', // the model picked to draw reactors in the Theme Editor
     themeTrial: 'nice-theme-trial', // the theme to go back to while a hard-to-read one is tried
     quickNotes: 'nice-quick-notes',
-    avatarUrl: 'nice-avatar-url',
     highContrast: 'nice-high-contrast',
     sidebarOrder: 'nice-sidebar-order',
     sidebarCollapsed: 'nice-sidebar-collapsed',
@@ -187,6 +186,7 @@ const Utils = (() => {
     chatUnsent:      (userId) => 'nice-chat-unsent-' + (userId || 'guest'), // a message typed and not sent, by place (this device's only)
     memory:          (userId) => 'nice-memory-' + (userId || 'guest'),
     chatSync:        (userId) => 'nice-chat-sync-' + (userId || 'guest'),
+    avatarUrl:       (userId) => 'nice-avatar-url-' + (userId || 'guest'),
   };
 
   // Origin for links people share: the site's own, also from the desktop
