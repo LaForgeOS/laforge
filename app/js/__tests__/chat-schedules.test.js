@@ -8,12 +8,13 @@
  *   - a finished run goes into its schedule's chat once, with its prompt,
  *     answer, tools, cost and tokens; a failed one as an error; one still
  *     running waits; two devices' copies are one chat with one copy,
- *   - a run put in once isn't put back after its chat is deleted,
+ *   - a run put in once isn't put back after its chat is deleted, and one
+ *     there was no room to keep is put in again at the next start,
  *   - the page lists schedules with their last run, makes one with the
  *     device's time zone, runs one now, turns one off and deletes one.
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
 
 installViewMocks();
@@ -175,6 +176,49 @@ describe('ChatSchedules: answers into chats', () => {
     runs.push(doneRun('r2', 1));
     expect(await ChatSchedules.deliver()).toBe(1);
     expect(ChatStore.messages(ChatStore.scheduleChatId('s1')).map(m => m.id)).toEqual(['r2:q', 'r2:a']);
+  });
+
+  describe('with no room to keep an answer', () => {
+    const chatId = () => ChatStore.scheduleChatId('s1');
+    const inChat = () => ChatStore.messages(chatId()).map(m => m.id);
+    let full;
+    const keep = localStorage.setItem.bind(localStorage);
+    const fill = () => { full = vi.spyOn(localStorage, 'setItem').mockImplementation((k, v) => { if (k.startsWith('nice-chats-')) throw new Error('QuotaExceededError'); keep(k, v); }); };
+    const openAgain = () => { ChatStore._reset(); ChatSchedules._reset(); };
+    afterEach(() => full.mockRestore());
+
+    // It was marked as put in, and never seen again on this device.
+    it('puts it in again at the next start', async () => {
+      runs = [doneRun('r1', 10)];
+      fill();
+      expect(await ChatSchedules.deliver()).toBe(1);
+      expect(ChatStore.unsaved()).toBeTruthy();
+      expect(inChat()).toEqual(['r1:q', 'r1:a']);
+      // In this page it is there: nothing new, and not put back once deleted.
+      expect(await ChatSchedules.deliver()).toBe(0);
+      ChatStore.deleteChat(chatId());
+      expect(await ChatSchedules.deliver()).toBe(0);
+      expect(ChatStore.chat(chatId())).toBeFalsy();
+      full.mockRestore();
+      openAgain();
+      expect(await ChatSchedules.deliver()).toBe(1);
+      expect(inChat()).toEqual(['r1:q', 'r1:a']);
+      expect(await ChatSchedules.deliver()).toBe(0);
+    });
+
+    it('counts it as put in once there is room and it is kept', async () => {
+      runs = [doneRun('r1', 10)];
+      fill();
+      await ChatSchedules.deliver();
+      full.mockRestore();
+      ChatStore.renameChat(chatId(), 'Kept now');
+      expect(ChatStore.unsaved()).toBeFalsy();
+      await ChatSchedules.deliver();
+      ChatStore.deleteChat(chatId());
+      openAgain();
+      expect(await ChatSchedules.deliver()).toBe(0);
+      expect(ChatStore.chat(chatId())).toBeFalsy();
+    });
   });
 
   it('puts the newest answers in when there are more finished runs than one read holds', async () => {
