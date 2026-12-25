@@ -56,11 +56,12 @@ const MemoryStore = (() => {
   function list() { return _read().items; }
   function enabled() { return _read().on; }
 
+  /** False when the switch could not be saved (the user is told). */
   function setEnabled(on) {
     const d = _read();
-    if (d.on === !!on) return;
+    if (d.on === !!on) return true;
     d.on = !!on;
-    _write(d, { type: 'enabled' });
+    return _write(d, { type: 'enabled' });
   }
 
   /** Adds a note: { item } or { error: 'empty' | 'full' | 'storage' } ('storage':

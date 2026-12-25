@@ -5,12 +5,15 @@
  *   - Sound Effects: nothing in the app read it, so the row is gone, and
  *     Reset no longer names sounds among what it puts back.
  *   - System notices: off, it hid failures too, so that switch is gone.
+ *   - All of them, with storage full: each goes back to what is kept, and
+ *     says why in plain words.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { installViewMocks, loadModule, mountView } from './helpers/view-harness.js';
 
 installViewMocks();
+loadModule('lib/memory-store.js');
 loadModule('views/settings.js');
 
 const USER = { id: 'u1', email: 'founder@nicespaceship.com' };
@@ -92,5 +95,48 @@ describe('Settings: Sound Effects', () => {
     const asked = Confirm.ask.mock.calls[0][0];
     expect(asked.title + ' ' + asked.message).not.toMatch(/sound/i);
     expect(asked.message).toBe('Notifications, notice length and high contrast go back to their defaults.');
+  });
+});
+
+describe('Settings with storage full', () => {
+  const real = localStorage.setItem;
+  const full = () => { localStorage.setItem = () => { throw new DOMException("Failed to execute 'setItem' on 'Storage': exceeded the quota.", 'QuotaExceededError'); }; };
+  const flip = (box) => { box.checked = !box.checked; box.dispatchEvent(new Event('change')); };
+  const told = () => Notify.send.mock.calls.map(([n]) => [n.title, n.message, n.type]);
+  beforeEach(() => { localStorage.clear(); Notify.send.mockClear(); });
+  afterEach(() => { localStorage.setItem = real; document.documentElement.removeAttribute('data-contrast'); });
+
+  it('puts each control back to what is kept, and says it was not saved', async () => {
+    const { el } = await mountView(SettingsView, { state: { user: USER } });
+    full();
+    const push = el.querySelector('#set-notif'), was = push.checked;
+    flip(push);
+    expect(push.checked).toBe(was);
+    flip(el.querySelector('#set-high-contrast'));
+    expect(el.querySelector('#set-high-contrast').checked).toBe(false);
+    expect(document.documentElement.hasAttribute('data-contrast')).toBe(false);
+    const long = el.querySelector('#set-toast-duration');
+    long.value = '10';
+    long.dispatchEvent(new Event('change'));
+    expect(long.value).toBe('5');
+    const line = ['Setting not saved', 'This browser is out of storage, so the change was not kept.', 'error'];
+    expect(told()).toEqual([line, line, line]);
+    // Memory says so itself.
+    Notify.send.mockClear();
+    flip(el.querySelector('#set-memory'));
+    expect(el.querySelector('#set-memory').checked).toBe(true);
+    expect(told().map(t => t[0])).toEqual(['Memory not saved']);
+  });
+
+  it('keeps the change when La Forge can make room for it', async () => {
+    const { el } = await mountView(SettingsView, { state: { user: USER } });
+    localStorage.setItem('nice-mcp-defs-u1-c1', '{}');
+    let tight = true;
+    localStorage.setItem = function (k, v) { if (tight && localStorage.getItem('nice-mcp-defs-u1-c1')) throw new DOMException('full', 'QuotaExceededError'); return real.call(localStorage, k, v); };
+    flip(el.querySelector('#set-high-contrast'));
+    tight = false;
+    expect(el.querySelector('#set-high-contrast').checked).toBe(true);
+    expect(localStorage.getItem(Utils.KEYS.highContrast)).toBe('1');
+    expect(Notify.send).not.toHaveBeenCalled();
   });
 });

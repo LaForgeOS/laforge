@@ -322,9 +322,16 @@ const SettingsView = (() => {
     return { ...DEFAULTS };
   }
 
-  function _saveSettings(settings) {
-    localStorage.setItem(Utils.KEYS.settings, JSON.stringify(settings));
+  // Keeps one of the settings on this device. False when there is no room,
+  // even without what La Forge can do without: the user is told, and the
+  // control goes back to what is kept.
+  function _keep(key, value) {
+    const write = () => { try { localStorage.setItem(key, value); return true; } catch { return false; } };
+    if (write() || (Utils.makeRoom() && write())) return true;
+    if (typeof Notify !== 'undefined') Notify.send({ title: 'Setting not saved', message: `This ${Utils.here()} is out of storage, so the change was not kept.`, type: 'error' });
+    return false;
   }
+  const _saveSettings = (settings) => _keep(Utils.KEYS.settings, JSON.stringify(settings));
 
   const _escM = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   function _memoryItemsHTML() {
@@ -338,7 +345,9 @@ const SettingsView = (() => {
     const box = el.querySelector('#settings-memory');
     if (!box) return;
     const paint = () => { const list = el.querySelector('#memory-list'); if (list) list.innerHTML = _memoryItemsHTML(); };
-    box.querySelector('#set-memory')?.addEventListener('change', (e) => MemoryStore.setEnabled(e.target.checked));
+    box.querySelector('#set-memory')?.addEventListener('change', (e) => {
+      if (!MemoryStore.setEnabled(e.target.checked)) e.target.checked = MemoryStore.enabled();
+    });
     box.querySelector('#memory-add')?.addEventListener('submit', (e) => {
       e.preventDefault();
       const input = box.querySelector('#memory-text');
@@ -461,7 +470,7 @@ const SettingsView = (() => {
     document.getElementById('set-notif')?.addEventListener('change', (e) => {
       const s = _getSettings();
       s.notifications = e.target.checked;
-      _saveSettings(s);
+      if (!_saveSettings(s)) { e.target.checked = !e.target.checked; return; }
       // Turning Push Notifications on is a user gesture, the only moment we
       // may prompt for browser permission (auto-subscribe on auth never
       // prompts). If the user denies, the toggle stays on but unsubscribed.
@@ -473,8 +482,8 @@ const SettingsView = (() => {
     // High contrast toggle (Step 54)
     document.getElementById('set-high-contrast')?.addEventListener('change', (e) => {
       if (e.target.checked) {
+        if (!_keep(Utils.KEYS.highContrast, '1')) { e.target.checked = false; return; }
         document.documentElement.setAttribute('data-contrast', 'high');
-        localStorage.setItem(Utils.KEYS.highContrast, '1');
       } else {
         document.documentElement.removeAttribute('data-contrast');
         localStorage.removeItem(Utils.KEYS.highContrast);
@@ -485,7 +494,7 @@ const SettingsView = (() => {
     document.getElementById('set-toast-duration')?.addEventListener('change', (e) => {
       const s = _getSettings();
       s.toastDuration = parseInt(e.target.value, 10);
-      _saveSettings(s);
+      if (!_saveSettings(s)) e.target.value = String(_getSettings().toastDuration || 5);
     });
 
     // Training-data consent — write straight to the profiles row.
