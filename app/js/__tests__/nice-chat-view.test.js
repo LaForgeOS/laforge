@@ -453,6 +453,22 @@ describe('NiceChatView', () => {
     expect(el.querySelector('.nc-pfiles')).toBeNull();
   });
 
+  it('takes one file off by a double press, not the next, which moves into its place', async () => {
+    const press = (sel, detail) => el.querySelector(sel).dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+    const names = (sel) => [...el.querySelectorAll(sel)].map(n => n.textContent);
+    const p = ChatStore.createProject('Roastery');
+    ['a.md', 'b.md', 'c.md'].forEach(name => ChatStore.addProjectFile(p.id, { name, text: name }));
+    mount('/project/' + p.id, { id: p.id });
+    press('[data-act="pfile-x"]', 1);
+    press('[data-act="pfile-x"]', 2);
+    expect(names('.nc-pfile-name')).toEqual(['b.md', 'c.md']);
+    await addFile(new File(['1'], '1.csv', { type: 'text/csv' }));
+    await addFile(new File(['2'], '2.csv', { type: 'text/csv' }));
+    press('[data-act="unfile"]', 1);
+    press('[data-act="unfile"]', 2);
+    expect(names('#nc-files .nc-file-name')).toEqual(['2.csv']);
+  });
+
   it('tells every chat and NICE what is in memory', async () => {
     MemoryStore.add('Prices in pounds');
     mount('/');
@@ -2818,7 +2834,7 @@ describe('NiceChatView effort', () => {
 
   it('takes a double press on Send or Stop as one, though another is there for the second', async () => {
     vi.stubGlobal('VoiceEngine', { supported: () => true });
-    let now = 1000;
+    let now = Date.now() + 1000; // after the presses of the tests before
     // An iPhone counts every press as the first. True when it was let through.
     const press = (sel, after, detail = 1) => el.querySelector(sel).dispatchEvent(Object.defineProperty(new MouseEvent('click', { bubbles: true, cancelable: true, detail }), 'timeStamp', { value: now += after }));
     const c = ChatStore.createChat();

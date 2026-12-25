@@ -4354,7 +4354,10 @@ describe('CodeView attachments', () => {
   it('removes a file from its chip', async () => {
     const { el } = await ready();
     await pick(el, [file('a.txt', 'text/plain'), file('b.txt', 'text/plain')]);
-    el.querySelector('#code-files [data-unattach]').click();
+    const press = (detail) => el.querySelector('#code-files [data-unattach]').dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+    press(1);
+    expect(names(el)).toEqual(['b.txt']);
+    press(2); // of a double, meant for a.txt
     expect(names(el)).toEqual(['b.txt']);
   });
 

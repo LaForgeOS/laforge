@@ -413,13 +413,14 @@ const Utils = (() => {
     const win = e.target.closest?.('dialog, [class*="modal-overlay"]') || null, { at, x, y, win: was } = _press;
     _second = e.detail > 1 || (e.detail && e.timeStamp - at < 400 && Math.hypot(e.clientX - x, e.clientY - y) < 25) ? e : null;
     if (!e.detail) return; // from a key, or the app itself
-    _press = { at: e.timeStamp, x: e.clientX, y: e.clientY, win };
+    _press = { at: e.timeStamp, x: e.clientX, y: e.clientY, win, n: e.detail > 1 ? e.detail : _second ? _press.n + 1 : 1 };
     if (!_second || !win || win === was) return;
     _press.win = was;
     e.preventDefault();
     e.stopPropagation();
   }, true);
-  const secondPress = (e) => e === _second;
+  // 2 for that press, 3 for one as quick after it, and 0 for a first.
+  const secondPress = (e) => (e === _second ? _press.n : 0);
 
   /* A dialog keeps the keyboard while it is up. Focus moves into the box,
      Tab and Shift+Tab stay inside it, Escape asks it to close, and when it

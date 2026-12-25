@@ -196,7 +196,8 @@ describe('Settings → Memory', () => {
     ['One', 'Two', 'Three'].forEach(text => MemoryStore.add(text, 'user'));
     const { el } = await mountView(SettingsView, { state: { user: { id: 'u1', email: 'u@e.test' } } });
     document.body.appendChild(el);
-    for (const [detail, left] of [[1, 2], [2, 2]]) {
+    // Pressed on and on, it goes through them.
+    for (const [detail, left] of [[1, 2], [2, 2], [3, 1]]) {
       el.querySelector('[data-memory-remove]').dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
       expect(MemoryStore.list()).toHaveLength(left);
     }
