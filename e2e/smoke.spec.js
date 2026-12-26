@@ -330,6 +330,26 @@ test.describe('Smoke Tests', () => {
     expect(await page.getAttribute('html', 'data-theme')).toBe('nice');
   });
 
+  test('choosing Code on a phone closes the drawer and reveals Remote', async ({ page }) => {
+    onlyAt('phone');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript((platform) => {
+      window.Capacitor = {
+        isNativePlatform: () => true,
+        getPlatform: () => platform,
+        nativePromise: async () => ({}),
+        Plugins: { App: { addListener() {}, getLaunchUrl: async () => null }, SystemBars: { setStyle: async () => {} } },
+      };
+    }, test.info().project.name === 'iphone' ? 'ios' : 'android');
+    await waitForApp(page);
+    await page.locator('#mobile-sidebar-toggle').click();
+    await page.locator('#app-mode-code').click();
+    await expect(page).toHaveURL(/#\/code$/);
+    await expect(page.locator('#app-sidebar')).not.toHaveClass(/\bopen\b/);
+    await expect(page.locator('.app-main')).toHaveJSProperty('inert', false);
+    await expect(page.locator('.remote-pair-title')).toBeInViewport();
+  });
+
   test('responsive layout at mobile width', async ({ page }) => {
     onlyAt('phone');
     await page.setViewportSize({ width: 375, height: 812 });

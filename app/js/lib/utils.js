@@ -373,7 +373,19 @@ const Utils = (() => {
     seen.addEventListener('resize', _seeHeight);
     // is-lifted: the page stands pushed up behind the top of the screen, so
     // what is up there is drawn under the clock (app.css: .nc-greeting).
-    const lifted = () => document.documentElement.classList.toggle('is-lifted', seen.scale < 1.01 && (seen.offsetTop > 1 || window.scrollY > 1));
+    // In WKWebView, turning the phone with the keyboard open can leave
+    // 100dvh at the full screen height. Include any page scroll WebKit
+    // already applied to lift the field, so the prompt moves only once.
+    const root = document.documentElement;
+    const lifted = () => {
+      const normal = seen.scale < 1.01;
+      root.classList.toggle('is-lifted', normal && (seen.offsetTop > 1 || window.scrollY > 1));
+      if (!root.classList.contains('native-ios')) return;
+      if (normal) root.style.setProperty('--ios-visible-bottom', (seen.height + Math.max(0, window.scrollY)) + 'px');
+      else root.style.removeProperty('--ios-visible-bottom');
+      root.classList.toggle('ios-short-chat', normal && seen.height <= 220);
+    };
+    lifted();
     seen.addEventListener('resize', lifted);
     seen.addEventListener('scroll', lifted);
     window.addEventListener('scroll', lifted);
