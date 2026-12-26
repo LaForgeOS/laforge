@@ -152,6 +152,33 @@ describe('the main process', () => {
   let t;
   beforeEach(() => { if (t) t.restore(); t = null; });
 
+  it('limits Google sign-in to the Mac app page and cancels it on reload and quit', async () => {
+    const start = vi.fn(async () => 'test-code'), cancel = vi.fn();
+    const createMacSignIn = vi.fn(() => ({ start, cancel }));
+    t = startApp({ platform: 'darwin', packaged: true, switches: [], modules: { './mac-sign-in': { createMacSignIn } } });
+    await t.ready();
+    expect(createMacSignIn).toHaveBeenCalledWith(path.join(t.userData, 'laforge-sign-in'));
+    const sender = t.main()[0].webContents;
+    const badFrame = { sender, senderFrame: { url: sender.mainFrame.url } };
+    const channel = 'desktop:google-sign-in';
+    expect((await t.handlers.get(channel)(badFrame, 'test-request')).ok).toBe(false);
+    expect(start).not.toHaveBeenCalled();
+    expect(await t.invoke(channel, 'test-request')).toEqual({ ok: true, value: 'test-code' });
+    expect(start).toHaveBeenCalledExactlyOnceWith('test-request');
+    sender.emit('did-navigate');
+    expect(cancel).toHaveBeenCalledOnce();
+    t.app.emit('before-quit');
+    expect(cancel).toHaveBeenCalledTimes(2);
+    t.restore();
+  });
+
+  it('does not register the Mac sign-in helper on Windows', async () => {
+    t = startApp({ platform: 'win32' });
+    await t.ready();
+    expect(t.handlers.has('desktop:google-sign-in')).toBe(false);
+    t.restore();
+  });
+
   it('opens one window when it starts', async () => {
     t = startApp();
     await t.ready();

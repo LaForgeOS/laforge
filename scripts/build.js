@@ -86,9 +86,10 @@ function slim(text, loader) {
 const PICTURE = /(?<=["'(]|https:\/\/laforgeos\.com)\/(assets\/[\w./-]+\.(?:svg|png|jpg|webp))(?=["')])/g;
 const tagPictures = (text, tag) => text.replace(PICTURE, (address, file) => `${address}?v=${tag(file)}`);
 
-// The page's scripts, less the screens that load later (LAZY).
+// Electron loads the original scripts and handles its own sign-in links.
+// The public site needs neither the desktop link listener nor the Mac bridge.
 function bundle(html = readFileSync(resolve(ROOT, 'app/index.html'), 'utf8')) {
-  const files = appScriptTags(html).map(s => s.file).filter(f => !LAZY_FILES.has(f));
+  const files = appScriptTags(html).map(s => s.file).filter(f => !LAZY_FILES.has(f) && f !== 'js/lib/desktop-links.js');
   const combined = join(files);
   return { files, combined, min: minify(combined) };
 }

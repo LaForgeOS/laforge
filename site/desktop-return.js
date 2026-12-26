@@ -42,7 +42,7 @@ const DesktopReturn = (() => {
   const WORDS = {
     connected: { true: ['Connected', 'Return to LaForge to use it.'], false: ['Not connected', 'Return to LaForge and try again.'] },
     held: { true: ['Almost connected', 'Open LaForge to finish.'] },
-    auth: { true: ['Signed in', 'Return to LaForge to carry on.'], false: ['Sign-in did not finish', 'Return to LaForge and try again.'] },
+    auth: { true: ['Finish signing in', 'Return to the LaForge window where you started. If it closed, start sign-in again there.'], false: ['Sign-in did not finish', 'Return to LaForge and try again.'] },
   };
 
   function run(loc, go, replaceState) {

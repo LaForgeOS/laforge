@@ -1,6 +1,6 @@
 {
   "name": "nice-spaceship-desktop",
-  "version": "3.14.0",
+  "version": "3.14.1",
   "description": "LaForge desktop app: AI models working together, and Code for your own folders",
   "main": "main.js",
   "engines": {
@@ -8,6 +8,7 @@
   },
   "scripts": {
     "postinstall": "node scripts/pty-helper.js && node scripts/computer-helper.js && node scripts/speech-runtime.js",
+    "prestart": "node scripts/computer-helper.js --ensure-sign-in",
     "start": "electron .",
     "build": "electron-builder --config electron-builder.config.js --mac --win --linux",
     "build:mac": "electron-builder --config electron-builder.config.js --mac",

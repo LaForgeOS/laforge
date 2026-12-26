@@ -45,7 +45,12 @@ function checkComputerHelper(context) {
   const target = context.electronPlatformName;
   if (target !== 'darwin' && target !== 'win32') return;
   const file = outFor(target);
-  if (fs.existsSync(file)) return;
+  if (fs.existsSync(file)) {
+    if (target === 'darwin' && !fs.existsSync(path.join(__dirname, 'native/bin/laforge-sign-in'))) {
+      throw new Error('laforge-sign-in is missing. Run node scripts/computer-helper.js in desktop/ on a Mac.');
+    }
+    return;
+  }
   const fix = target === 'darwin'
     ? 'run `node scripts/computer-helper.js` in desktop/ on a Mac with Xcode\'s command line tools'
     : 'run `node scripts/computer-helper.js` in desktop/ on Windows';
@@ -68,6 +73,7 @@ module.exports = {
     'preload.js',
     'app-protocol.js',
     'app-link.js',
+    'mac-sign-in.js',
     'code-host.js',
     'llm-host.js',
     'browser-host.js',
@@ -152,6 +158,7 @@ module.exports = {
     // notarization takes it. Its Accessibility comes from LaForge's grant.
     extraResources: [
       { from: 'native/bin/laforge-computer', to: 'laforge-computer' },
+      { from: 'native/bin/laforge-sign-in', to: 'laforge-sign-in' },
       { from: 'build/InfoPlist.strings', to: 'en.lproj/InfoPlist.strings' },
     ],
     artifactName: 'LaForge-mac-${arch}.${ext}',

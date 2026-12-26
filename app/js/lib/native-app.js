@@ -29,6 +29,7 @@ const NativeApp = (() => {
   };
   let _waiting = 0;   // sign-ins that wait for their link, and take it themselves
   let _used = '';     // the last code taken: a link can be told twice
+  let _reportedError = false; // Android may deliver an error by both launch URL and event
 
   function _cap() {
     const cap = typeof window !== 'undefined' ? window.Capacitor : null;
@@ -43,38 +44,62 @@ const NativeApp = (() => {
     return cap && typeof cap.getPlatform === 'function' ? cap.getPlatform() : '';
   }
 
-  /* The code in the address a sign-in came back to, '' without one. What
-     else the link says is not used: any app can open it. */
-  function _codeIn(raw) {
-    try { return new URL(raw).searchParams.get('code') || ''; } catch { return ''; }
+  // Android delivers other links using the same scheme, including Remote.
+  function _callback(raw) {
+    try {
+      const url = new URL(raw);
+      if (platform() === 'android') {
+        const base = url.href.split(/[?#]/, 1)[0];
+        if (base !== RETURN_URL && base !== RETURN_URL + '/') return null;
+      }
+      return url;
+    } catch { return null; }
+  }
+
+  // Android can return a browser link after the person signed in by email.
+  // Check the main client, including a session still restoring at startup.
+  async function _superseded(client) {
+    const { data, error } = await client.auth.getSession();
+    if (error || data?.session === undefined) throw new Error(UNFINISHED + '. Try again.');
+    if (!data.session) return false;
+    localStorage.removeItem(VERIFIER);
+    return true;
   }
 
   /* Turns the link's code into a session, and signs the app in with it. */
-  async function _finish(client, pk, raw) {
-    const code = _codeIn(raw);
+  async function _finish(client, code, pk) {
+    const android = platform() === 'android';
+    if (android && await _superseded(client)) return false;
     if (!code) throw new Error(UNFINISHED + '. Try again.');
     _used = code;
-    const { data, error } = await pk.auth.exchangeCodeForSession(code);
+    const { data, error } = await (pk || SB.pkceClient(_keep)).auth.exchangeCodeForSession(code);
+    // An email sign-in can also complete while that request is in flight.
+    if (android && await _superseded(client)) return false;
     if (error) throw error;
     const s = data && data.session;
     if (!s || !s.access_token || !s.refresh_token) throw new Error(UNFINISHED + '. Try again.');
     const { error: e } = await client.auth.setSession({ access_token: s.access_token, refresh_token: s.refresh_token });
     if (e) throw e;
+    return true;
   }
 
   /**
    * Google or Microsoft sign-in in the phone app: Supabase gives the provider's
    * address without leaving the page, a browser opens it (Apple's sign-in
    * sheet, a tab on Android), and the code it brings back signs the page in.
-   * Resolves false when the person closes the browser, true once signed in;
-   * throws on any other failure.
+   * Resolves false on cancellation, a repeated Android tap or an Android
+   * sign-in completed another way, true on success. Throws on other failures.
    */
   async function signIn(client, provider) {
     const cap = _cap();
     if (!cap) throw new Error('Not in the app.');
+    // A second Android tab would overwrite the first tab's verifier before
+    // WebAuth can cancel it. Keep one owner through the session exchange.
+    if (platform() === 'android' && _waiting) return false;
     const pk = SB.pkceClient(_keep);
     if (!pk) throw new Error('Service unavailable');
-    _waiting++;   // a second press ends the first, which then counts itself out
+    _reportedError = false;
+    _waiting++;
     try {
       const { data, error } = await pk.auth.signInWithOAuth({
         provider,
@@ -82,8 +107,9 @@ const NativeApp = (() => {
       });
       if (error) throw error;
       const back = await cap.nativePromise('WebAuth', 'start', { url: data.url, callbackScheme: SCHEME });
-      await _finish(client, pk, back.url);
-      return true;
+      const code = _callback(back.url)?.searchParams.get('code');
+      if (!code) _reportedError = true; // the caller will display the error
+      return await _finish(client, code, pk);
     } catch (err) {
       if (err && err.code === 'CANCELED') return false;
       throw err;
@@ -98,17 +124,22 @@ const NativeApp = (() => {
   function finishSignIn() {
     const app = _cap() && _cap().Plugins && _cap().Plugins.App;
     if (!app || typeof app.addListener !== 'function') return;
+    const retry = () => Notify.send({ title: UNFINISHED, message: 'Try again.', type: 'error' });
     const take = async (url) => {
       if (_waiting || !String(url || '').startsWith(RETURN_URL)) return;
-      const code = _codeIn(url);
-      if (!code || code === _used || !localStorage.getItem(VERIFIER)) return;
+      const callback = _callback(url);
+      if (!callback) return;
+      const code = callback.searchParams.get('code');
+      if (code ? code === _used : platform() !== 'android' || _reportedError || !/[?#&]error(?:_code|_description)?=/.test(url)) return;
+      _waiting++;
       try {
-        await _finish(SB.client, SB.pkceClient(_keep), url);
-        AuthModal.close();
-      } catch (err) {
-        console.warn('[NativeApp] sign-in not finished:', err && err.message);
-        Notify.send({ title: UNFINISHED, message: 'Try again.', type: 'error' });
-      }
+        if (!localStorage.getItem(VERIFIER)) return;
+        // A provider error can arrive after WebAuth reported cancellation.
+        // Never repeat the link's text or discard a pending verifier for it.
+        if (!code) _reportedError = true;
+        if (await _finish(SB.client, code)) AuthModal.close();
+      } catch { retry(); }
+      finally { _waiting--; }
     };
     app.addListener('appUrlOpen', (e) => take(e && e.url));
     if (typeof app.getLaunchUrl === 'function') app.getLaunchUrl().then((r) => take(r && r.url)).catch(() => {});

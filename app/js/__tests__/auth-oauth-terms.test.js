@@ -436,6 +436,28 @@ describe('Google and Microsoft sign-in in the desktop app', () => {
     await vi.waitFor(() => expect(signIn).toHaveBeenCalledWith(SB.client, 'google'));
     expect(document.getElementById('am-si-error').textContent).toBe('Finish signing in in your browser.');
     finish(false);
+    await vi.waitFor(() => expect(document.getElementById('am-si-error').textContent).toBe(''));
+  });
+
+  it('keeps the first sign-in prompt on both surfaces when Google is already open', async () => {
+    document.body.innerHTML = '<div id="si-error">Waiting</div>';
+    AuthModal.close();
+    AuthModal.open();
+    document.getElementById('am-si-error').textContent = 'Waiting';
+    DesktopLinks.pending = true;
+    document.getElementById('am-google-btn').click();
+    await ProfileView._handleOAuth('google');
+    expect(signIn).not.toHaveBeenCalled();
+    expect(document.getElementById('am-si-error').textContent).toBe('Waiting');
+    expect(document.getElementById('si-error').textContent).toBe('Waiting');
+    AuthModal.close();
+  });
+
+  it('clears the browser prompt on the profile when the user cancels', async () => {
+    signIn.mockResolvedValueOnce(false);
+    document.body.innerHTML = '<div class="auth-error" id="si-error"></div>';
+    await ProfileView._handleOAuth('google');
+    expect(document.getElementById('si-error').textContent).toBe('');
   });
 
   it('signs in in the browser from the profile page too, Microsoft included', async () => {

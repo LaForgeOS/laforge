@@ -337,6 +337,7 @@ const ProfileView = (() => {
   }
 
   async function _handleOAuth(provider, fromSignup) {
+    if (typeof DesktopLinks !== 'undefined' && DesktopLinks.pending) return;
     const errEl = document.getElementById(fromSignup ? 'su-error' : 'si-error');
     // OAuth buttons are type="button", so the signup form's required terms
     // checkbox never fires on its own — gate the redirect here instead.
@@ -363,11 +364,11 @@ const ProfileView = (() => {
         await NativeApp.signIn(c, provider);
         return;
       }
-      // In the desktop app, sign-in happens in the user's own browser and
-      // comes back through a laforge:// link (DesktopLinks).
+      // DesktopLinks waits for the system session or the browser's return link.
       if (typeof DesktopLinks !== 'undefined' && DesktopLinks.isDesktop()) {
         if (errEl) { errEl.style.color = 'var(--accent)'; errEl.textContent = 'Finish signing in in your browser.'; }
-        if (await DesktopLinks.signIn(c, provider) && errEl) errEl.textContent = '';
+        await DesktopLinks.signIn(c, provider);
+        if (errEl) errEl.textContent = '';
         return;
       }
       // No '#' in the return address: Supabase appends '#access_token=…', and a

@@ -32,7 +32,7 @@ These three tools show the command and folder for approval each time. Only run c
 
 ## Running it
 
-You need Node 24. For the browser tests, run `npx playwright install` once. For computer control in the desktop app on a Mac, install Xcode's command line tools first (`xcode-select --install`).
+You need Node 24. For the browser tests, run `npx playwright install` once. To build Mac Google sign-in and computer control from source, install Xcode's command line tools first (`xcode-select --install`).
 
 ```bash
 npm ci
@@ -55,6 +55,8 @@ npm start            # run it from the repository
 npm run build:mac    # the Mac app as a .dmg and .zip in desktop/dist/, signed ad hoc (no Apple account)
 npm run build:win    # Windows installers (x64 and Arm) in desktop/dist/, unsigned
 ```
+
+On Mac, Google sign-in opens a system browser session that returns to the copy of LaForge that started it. The callback is `com.laforgeos.app://auth`, also used on phones. If the sign-in helper is missing, run `node scripts/computer-helper.js --strict` in `desktop/` and restart the app.
 
 To sign and notarize the Mac build, set `MAC_SIGN_IDENTITY` (a Developer ID Application certificate in your keychain) and either `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID`, or `APPLE_API_KEY`, `APPLE_API_KEY_ID` and `APPLE_API_ISSUER`. See `desktop/electron-builder.config.js`.
 

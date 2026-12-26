@@ -1,11 +1,12 @@
 'use strict';
 /**
- * Builds the helper that works the mouse and keyboard for computer control
+ * Builds the computer control helper and the Mac system sign-in helper
  * into native/bin/, after `npm install` in desktop/ and so before every
  * release build (desktop-release.yml runs npm ci on each platform):
  *
  *   Mac      native/computer-helper.swift → laforge-computer, one file for
  *            Apple silicon and Intel, with Xcode's command line tools (swiftc).
+ *            native/sign-in.swift → laforge-sign-in for Google sign-in.
  *   Windows  native/computer-helper.cs → laforge-computer.exe, with the C#
  *            compiler that comes with Windows (.NET Framework 4's csc.exe),
  *            so nothing has to be installed. One file for x64 and Arm64.
@@ -23,6 +24,7 @@ const { execFileSync } = require('child_process');
 const ROOT = path.join(__dirname, '..');
 const BIN = path.join(ROOT, 'native', 'bin');
 const OUT = path.join(BIN, 'laforge-computer');
+const SIGN_IN = path.join(BIN, 'laforge-sign-in');
 const OUT_WIN = path.join(BIN, 'laforge-computer.exe');
 // The oldest macOS the app runs on (Electron 45).
 const MIN_MACOS = '12.0';
@@ -31,23 +33,28 @@ const MIN_MACOS = '12.0';
 const outFor = (platform = process.platform) => (platform === 'win32' ? OUT_WIN : OUT);
 
 function buildMac(log) {
-  const source = path.join(ROOT, 'native', 'computer-helper.swift');
   try { execFileSync('xcrun', ['--find', 'swiftc'], { stdio: 'ignore' }); }
-  catch { log('computer-helper: no swiftc (install Xcode\'s command line tools); computer control will be off.'); return null; }
+  catch { log("Install Xcode's command line tools to build Mac Google sign-in and computer control."); return null; }
   fs.mkdirSync(BIN, { recursive: true });
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-computer-'));
   try {
+    buildUniversal('sign-in.swift', SIGN_IN);
+    buildUniversal('computer-helper.swift', OUT);
+    return OUT;
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+
+  function buildUniversal(name, output) {
+    const source = path.join(ROOT, 'native', name);
     const parts = ['arm64', 'x86_64'].map((arch) => {
       const file = path.join(tmp, arch);
       execFileSync('xcrun', ['swiftc', '-O', '-target', arch + '-apple-macos' + MIN_MACOS, source, '-o', file], { stdio: 'inherit' });
       return file;
     });
-    execFileSync('lipo', ['-create', ...parts, '-output', OUT], { stdio: 'inherit' });
-    fs.chmodSync(OUT, 0o755);
-    log('computer-helper: built ' + path.relative(ROOT, OUT));
-    return OUT;
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
+    execFileSync('lipo', ['-create', ...parts, '-output', output], { stdio: 'inherit' });
+    fs.chmodSync(output, 0o755);
+    log('Built ' + path.relative(ROOT, output));
   }
 }
 
@@ -87,7 +94,15 @@ function build({ log = console.log } = {}) {
   return null;
 }
 
+// An existing checkout can acquire a new helper without rerunning npm ci.
+function needsSignInBuild(platform = process.platform) {
+  if (platform !== 'darwin') return false;
+  const previous = fs.statSync(SIGN_IN, { throwIfNoEntry: false });
+  return !previous || previous.mtimeMs < fs.statSync(path.join(ROOT, 'native', 'sign-in.swift')).mtimeMs;
+}
+
 if (require.main === module) {
+  if (process.argv.includes('--ensure-sign-in') && !needsSignInBuild()) process.exit(0);
   // --strict (CI's check): no helper is a failure. Otherwise an install
   // shouldn't fail for it; a release build checks it is there.
   const strict = process.argv.includes('--strict');
@@ -97,4 +112,4 @@ if (require.main === module) {
   if (strict && !out) process.exit(1);
 }
 
-module.exports = { build, OUT, OUT_WIN, outFor, findCsc, cscArgs };
+module.exports = { build, OUT, OUT_WIN, needsSignInBuild, outFor, findCsc, cscArgs };
