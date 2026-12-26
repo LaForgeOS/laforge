@@ -11,9 +11,8 @@ import { chromiumOnly, onlyAt } from './devices.js';
  *     open menu cannot either, and Escape closes the menu,
  *   - a new project is named in the sidebar, which opens for the naming
  *     where it is closed, on a phone as on a computer,
- *   - a page picked in the sidebar, which closes, has the keyboard next. It
- *     went to the button that opens the sidebar again, the last one there
- *     is, and Tab left the page,
+ *   - a page picked in the docked sidebar has the keyboard next while
+ *     the sidebar stays open,
  *   - code or a table wider than its place is a stop, and slides,
  *   - a control shows that the keyboard is on it.
  */
@@ -107,12 +106,11 @@ test.describe('keyboard, in and out of the sidebar', () => {
     await page.evaluate(() => { const c = ChatStore.createChat(); ChatStore.renameChat(c.id, 'Seeds'); ChatStore.addMessage(c.id, { role: 'user', text: 'Which seeds?' }); });
     await page.locator('#side-ships .side-chat', { hasText: 'Seeds' }).focus();
     await page.keyboard.press('Enter');
-    await expect(side).not.toHaveClass(/open/);
     await expect(page.locator('.nc-msg-user')).toBeVisible();
+    await expect(side).toHaveClass(/open/);
     await page.keyboard.press('Tab');
     expect(await inside(page, '#app-view')).toBe(true);
-    // Closed with its own button, that is still the one that opens it again.
-    await page.locator('#app-float-toggle').click();
+    // Closing with the toggle moves focus to the button that reopens it.
     await page.locator('#app-sidebar-toggle').focus();
     await page.keyboard.press('Enter');
     await expect(side).not.toHaveClass(/open/);

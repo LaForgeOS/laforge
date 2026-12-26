@@ -34,6 +34,8 @@ const LAZY = {
   SharedChatView: ['js/views/shared-chat.js'],
   VoiceView: ['js/views/voice.js'],
   DocsView: ['js/lib/docs-content.js', 'js/views/docs.js'],
+  // The desktop workspace loads the project tools when Code opens.
+  CodePanels: ['js/lib/code-git.js', 'js/lib/code-results.js', 'js/lib/code-checks.js', 'js/lib/code-panels.js'],
   // Not a screen: the window Font.choose opens over one.
   FontPicker: ['js/lib/font-list.js', 'js/lib/font-picker.js'],
 };

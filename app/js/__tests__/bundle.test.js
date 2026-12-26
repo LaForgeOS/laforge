@@ -119,6 +119,12 @@ describe('the screens that load later', () => {
     const others = onPage.filter(f => !Object.values(LAZY).flat().includes(f) && f !== 'js/nice.js')
       .map(f => ({ f, text: readFileSync(join(ROOT, 'app', f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '') }));
     for (const v of later) {
+      if (v.name === 'CodePanels') {
+        const consumers = others.filter(o => /\bCode(Panels|Results|Checks|Git)\b/.test(o.text));
+        expect(consumers.map(o => o.f)).toEqual(['js/views/code.js']);
+        expect(consumers[0].text).toContain("LazyViews.load('CodePanels')");
+        continue;
+      }
       // Not a screen: Font.choose loads it, and asks whether it is there.
       if (v.name === 'FontPicker') { expect(others.filter(o => /\bFont(Picker|List)\b/.test(o.text)).map(o => o.f)).toEqual(['js/lib/font.js']); continue; }
       // Nothing in the bundle calls into a screen that may not be there.

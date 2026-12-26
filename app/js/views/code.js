@@ -2,19 +2,10 @@
    NICE — Code
    Route: #/code (the Code side of the NICE / Code switch)
 
-   One agent working on one folder on the user's computer. It runs in the
-   desktop app, whose host (desktop/code-host.js) reaches the folder and a
-   shell through window.NiceDesktop.code. On the website this page says so.
-
-   Layout, after Claude Code's: the conversation on the left with the
-   prompt bar under it; a closable panel on the right with Files, Terminal
-   and Browser tabs. The terminal is the user's own shell in the folder
-   (TerminalPanel, desktop/pty-host.js); where the desktop app can't run
-   one, the tab runs single commands instead. The Diff tab shows what the
-   agent's edits changed, in its last turn or over the session, against
-   what each file held before Code first changed it. The browser is a web page the desktop app draws over
-   the Browser tab's viewport (NiceDesktop.browser, desktop/browser-host.js);
-   the user and the agent share it.
+   Start with a coding conversation anywhere. Opening a folder on the
+   desktop adds tools through NiceDesktop.code, and a panel with Files,
+   Search, Terminal, Diff, Git, Tests, Diagnostics and Browser. Diff compares Code's edits
+   with the start of the turn or session. The browser is shared with Code.
 
    Models: NICE's hosted ones (a NICE account) or the user's own API keys,
    which the desktop app keeps and calls with (NiceDesktop.llm, see
@@ -41,7 +32,8 @@ const CodeView = (() => {
   const _attr = Utils.escAttr;
   const PANEL_KEY = Utils.KEYS.codePanel;   // { open, tab }
   const MODEL_KEY = Utils.KEYS.codeModel;
-  const TABS = ['files', 'terminal', 'diff', 'browser'];
+  const PROJECT_TABS = ['git', 'tests', 'diagnostics'];
+  const TABS = ['files', 'search', 'terminal', 'diff', ...PROJECT_TABS, 'browser'];
   const DIFF_MAX_LINES = 1500;      // lines of one file's diff drawn in the Diff tab
   const TERM_MAX_CHARS = 200000;
   const SEND_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>';
@@ -83,6 +75,19 @@ const CodeView = (() => {
 
   let _el = null;
   let _ws = null;            // { root, name } of the open folder
+  // A chat without a folder can never be a path passed to the host.
+  let _chatRoot = null;
+  const _chatKey = () => 'chat:' + ((typeof State !== 'undefined' && State.get('user')?.id) || 'guest');
+  const _root = () => _ws ? _ws.root : _chatRoot;
+  let _parked = null;       // the workspace hidden while chatting
+  let _parkedChat = null;   // unsent files stay with their draft
+  let _guestFiles = [];
+  const GUEST_KEY = 'chat:guest';
+  const RESUME_KEY = 'nice-code-resume';
+  let _opening = false;
+  let _projectPanels = null;
+  const _projectBusy = () => !!_projectPanels?.busy();
+  const PROJECT_BUSY = 'Wait for the project command to finish or stop it first.';
   let _offRunData = null;
   // Computer control (NiceDesktop.computer): whether the user has it on,
   // as last read, and the unsubscribe for its Stop.
@@ -192,6 +197,8 @@ const CodeView = (() => {
   const _llm = () => (typeof window !== 'undefined' && window.NiceDesktop && window.NiceDesktop.llm) || null;
   const _browser = () => (typeof window !== 'undefined' && window.NiceDesktop && window.NiceDesktop.browser) || null;
   const _computer = () => (typeof window !== 'undefined' && window.NiceDesktop && window.NiceDesktop.computer) || null;
+  const _tabs = () => TABS.filter(t => (t !== 'browser' || _browser()) &&
+    (t !== 'search' || _host()?.search) && (!PROJECT_TABS.includes(t) || (_host()?.run && typeof CodePanels !== 'undefined')));
   // Whether computer control is on, read again on each visit to Code: a
   // conversation takes the computer tools when it starts.
   async function _readComputer() {
@@ -202,7 +209,7 @@ const CodeView = (() => {
   // The user stopped computer control (the bar's Stop, or its hotkey): the
   // turn stops as with the Stop button.
   function _onComputerStopped() {
-    if (_busyNow() && !_turn.stopAsked) _stop(true);
+    if (_ws && _busyNow() && !_turn.stopAsked) _stop(true);
   }
   // On the user's own key: an own-key model, or a LaForge one they pay for
   // with their key (LLMConfig.resolve).
@@ -218,7 +225,7 @@ const CodeView = (() => {
     if (_panel) return _panel;
     let s = {};
     try { s = JSON.parse(localStorage.getItem(PANEL_KEY) || '{}') || {}; } catch { s = {}; }
-    const ok = TABS.includes(s.tab) && (s.tab !== 'browser' || !!_browser());
+    const ok = _tabs().includes(s.tab);
     _panel = { open: s.open !== false, tab: ok ? s.tab : 'files' };
     return _panel;
   }
@@ -231,18 +238,35 @@ const CodeView = (() => {
 
   async function render(el) {
     _el = el;
+    if (typeof State !== 'undefined' && State.on && State.off) {
+      State.off('user', _onChatOwner);
+      State.on('user', _onChatOwner);
+    }
     const host = _host();
-    if (!host) { _renderWebNotice(el); return; }
-
-    if (!_offRunData) _offRunData = host.onRunData(_onRunData);
-    if (!_offComputerStop && _computer()) _offComputerStop = _computer().onStopped(_onComputerStopped);
-    _readComputer();
-    if (typeof BrowserPanel !== 'undefined') BrowserPanel.watch();
+    if (host) {
+      if (!_offRunData) _offRunData = host.onRunData(_onRunData);
+      if (!_offComputerStop && _computer()) _offComputerStop = _computer().onStopped(_onComputerStopped);
+      _readComputer();
+      if (typeof BrowserPanel !== 'undefined') BrowserPanel.watch();
+    }
     let ws = null;
-    try { ws = await host.workspace(); } catch { ws = null; }
-    if (_el !== el) return;
-    if (!ws) { _renderOpenFolder(el); return; }
-    if (!_ws || _ws.root !== ws.root) { _saveDraft(); _resetForFolder(ws); }
+    const gen = _gen;
+    if (host?.run && typeof CodePanels === 'undefined' && typeof LazyViews !== 'undefined') {
+      try { await LazyViews.load('CodePanels'); }
+      catch {
+        if (typeof Notify !== 'undefined') Notify.send({ title: 'Project tools unavailable', message: 'Reopen Code to try again.', type: 'error' });
+      }
+      if (_el !== el || _gen !== gen) return;
+    }
+    if (host && !_chatRoot) {
+      try { ws = await host.workspace(); } catch { ws = null; }
+      if (_el !== el || _gen !== gen) return;
+    }
+    if (ws ? _ws?.root !== ws.root : _chatRoot !== _chatKey()) {
+      _saveDraft();
+      _resetForFolder(ws, ws ? null : _chatKey());
+      _sidebarChanged();
+    }
     _renderWorkspace(el);
     // Coming to Code with the keyboard nowhere (a reload, a link, a pick in
     // the sidebar): it starts in the prompt.
@@ -255,31 +279,51 @@ const CodeView = (() => {
     if (input) input.focus({ preventScroll: true });
   }
 
-  // On the website: what Code is in a sentence, and the way to get it. A
-  // phone's browser is told the same: only the phone app pairs with a computer.
-  function _renderWebNotice(el) {
-    el.innerHTML = `
-      <div class="code-empty">
-        <h1 class="code-empty-title">Code is in the desktop app</h1>
-        <p class="code-empty-text">It works in a folder on your computer, and asks before it changes anything.</p>
-        <a class="code-empty-go code-empty-get" href="https://laforgeos.com/download" target="_blank" rel="noopener">Get the desktop app</a>
-      </div>`;
+  function chats() {
+    const key = _chatKey();
+    const active = key === _chatRoot;
+    return {
+      active, current: active ? _session?.id : null,
+      list: typeof CodeSessions !== 'undefined' ? CodeSessions.list(key) : [],
+    };
   }
 
-  function _renderOpenFolder(el) {
-    el.innerHTML = `
-      <div class="code-empty">
-        <svg class="code-empty-icon" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-folder"/></svg>
-        <h1 class="code-empty-title">Open a folder</h1>
-        <p class="code-empty-text">Code reads the files in it, and asks before it edits one or runs a command.</p>
-        <button type="button" class="code-empty-go" id="code-open-folder">Open folder</button>
-      </div>`;
-    el.querySelector('#code-open-folder').addEventListener('click', _openFolder);
+  function openChat(id = '') {
+    // Account pages keep the sidebar while the Code view is unmounted.
+    if (_opening) return;
+    if (_projectBusy()) return _refuse(PROJECT_BUSY);
+    if (_busyNow() || _termRun) { _refuse('Code is still working. Stop it first, then switch chats.'); return; }
+    if (_chatRoot === _chatKey()) { _switchSession(id); return; }
+    const s = id ? CodeSessions.get(_chatKey(), id) : null;
+    if (id && !s) return;
+    _keepDraft();
+    _resetForFolder(null, _chatKey(), s);
+    if (_el) _renderWorkspace(_el);
+    _sidebarChanged();
+    _toPrompt();
+  }
+
+  // Keep chat history scoped to the current account, even on a tab that
+  // stays open while signing in or out. Never auto-send a guest draft.
+  function _onChatOwner() {
+    if (_parkedChat && _parkedChat.root !== _chatKey()) _parkedChat = null;
+    if (!_chatRoot || _chatRoot === _chatKey()) return;
+    if (_chatRoot === GUEST_KEY) _guestFiles = _attach;
+    else {
+      _guestFiles = [];
+      try { sessionStorage.removeItem(RESUME_KEY); } catch {}
+    }
+    _keepDraft();
+    _resetForFolder(null, _chatKey());
+    _syncIdle();
+    if (_el) _renderWorkspace(_el);
+    _sidebarChanged();
   }
 
   // The sidebar lists Code's recent folders, so it redraws whenever the open
   // folder changes.
   const FOLDER_EVENT = 'nice:code-folder';
+  const _sidebarChanged = () => document.dispatchEvent(new CustomEvent(FOLDER_EVENT));
   // Fired on document when a question starts or stops waiting for the
   // user, with detail { waiting }: for what shows Code from other pages
   // (the NICE / Code switch) to mark it. CodeView.asking() says it now.
@@ -287,19 +331,32 @@ const CodeView = (() => {
 
   async function _switchFolder(open) {
     const host = _host();
-    if (!host) return null;
+    if (!host || _opening) return null;
+    if (_projectBusy()) { _refuse(PROJECT_BUSY); return null; }
     // Another folder ends the work in this one (the desktop app stops its
     // commands), and it takes one click here or in the sidebar. A turn that
     // was stopped has nothing left to lose.
     if (_busyNow() && !_turn.stopAsked) { _refuse('Code is still working. Stop it first, then open another folder.'); return null; }
+    _opening = true;
     try {
       const ws = await open(host);
       if (!ws) return null;
-      // The desktop app swapped the workspace and stopped the old one's
-      // commands even when the folder is the same, so start over either way.
-      // (What was typed stays with its folder, for when it is opened again.)
-      _saveDraft();
-      _resetForFolder(ws);
+      _keepDraft();
+      const from = _chatRoot;
+      const carry = from && !_session && !_parked;
+      const draft = _draft;
+      const resume = ws === _parked?.ws ? _parked : null;
+      if (from) _parkedChat = { root: from, draft, files: _attach };
+      _resetForFolder(ws, null, resume?.session);
+      // An unfinished chat can become the first prompt of an empty project.
+      // Never insert it into another conversation or overwrite a draft.
+      if (carry && !_draft && !_session && (draft || _parkedChat.files.length)) {
+        _draft = draft;
+        _attach = _parkedChat.files;
+        _parkedChat = null;
+        _saveDraft();
+        if (typeof CodeSessions !== 'undefined' && CodeSessions.draft(ws.root) === draft) CodeSessions.keepDraft(from, '');
+      }
       if (_el) _renderWorkspace(_el);
       // The folder is open to be worked in: what is typed next goes to the prompt.
       _toPrompt();
@@ -308,24 +365,47 @@ const CodeView = (() => {
       if (typeof Notify !== 'undefined') Notify.send({ title: 'Could not open the folder', message: e.message || String(e), type: 'error' });
       return null;
     } finally {
-      document.dispatchEvent(new CustomEvent(FOLDER_EVENT));
+      _opening = false;
+      _sidebarChanged();
     }
   }
 
   const _openFolder = () => _switchFolder(host => host.openFolder());
   /** Opens one of the desktop app's recent folders by its id. */
-  const openRecent = (id) => _switchFolder(host => host.openRecent(id));
+  const openRecent = (id) => _switchFolder(async host => {
+    // Reopening even the same path retires the host's shell. Resume it
+    // only when the host still identifies this exact row as current.
+    if (_parked && host.recent) {
+      const current = (await host.recent()).find(f => f.current && f.id === id);
+      if (current && current.root === _parked.ws.root && (await host.workspace())?.root === current.root) return _parked.ws;
+    }
+    return host.openRecent(id);
+  });
 
   const _termKey = (ws) => 'code:' + ws.root;
 
-  function _resetForFolder(ws) {
+  function _resetForFolder(ws, chatRoot = null, session = undefined) {
     _gen++;
-    _draft = ws && typeof CodeSessions !== 'undefined' ? CodeSessions.draft(ws.root) : '';
-    // The old folder's shell ends with it (the desktop app has ended it
-    // already); a new one starts in the new folder.
+    _projectPanels = null;
+    _resetSearch();
+    if (_webPane) { _webPane.unmount(); _webPane = null; }
     if (_termPane) { _termPane.unmount(); _termPane = null; }
-    if (_ws && typeof TerminalPanel !== 'undefined') TerminalPanel.close(_termKey(_ws));
+    // Chat has no terminal. Leave a running shell attached to its host
+    // until the desktop actually replaces that workspace.
+    const resume = _parked && ws === _parked.ws;
+    if (_ws && chatRoot) {
+      _parked = {
+        ws: _ws, files: _attach, draft: _draft,
+        session: _session ? { ..._session, thread: _thread.filter(m => !m.temp), tasks: _tasks, history: CodeSessions.historyOf(_thread) } : null,
+        snaps: new Map(_snaps), turnNo: _turnNo, terminal: _termText,
+      };
+    } else if (!chatRoot && !resume && typeof TerminalPanel !== 'undefined') {
+      const old = _ws || _parked?.ws;
+      if (old) TerminalPanel.close(_termKey(old));
+    }
     _ws = ws;
+    _chatRoot = chatRoot;
+    _draft = _root() && typeof CodeSessions !== 'undefined' ? CodeSessions.draft(_root()) : '';
     _resetConversation();
     _dirCache.clear();
     _dirHad.clear();
@@ -334,13 +414,27 @@ const CodeView = (() => {
     _openFile = null;
     _linkDirs.clear();
     _termText = '';
+    if (resume) {
+      _draft = _parked.draft;
+      _attach = _parked.files;
+      _turnNo = _parked.turnNo;
+      _termText = _parked.terminal;
+      _parked.snaps.forEach((value, key) => _snaps.set(key, value));
+    }
+    if (!chatRoot) _parked = null;
+    if (chatRoot && _parkedChat?.root === chatRoot) {
+      _attach = _parkedChat.files;
+      _draft = _parkedChat.draft;
+      _parkedChat = null;
+    }
     // No kill from here: by now host.openFolder() has swapped the workspace,
     // so a kill would reach the new folder and find nothing. The
     // code:open-folder handler in desktop/main.js stops the old folder's
     // commands when it retires that workspace.
     _termRun = null;
     // The folder's latest session comes back, as after a reload.
-    if (ws && typeof CodeSessions !== 'undefined') _loadSession(CodeSessions.latest(ws.root));
+    if (_root() && typeof CodeSessions !== 'undefined') _loadSession(session === undefined ? CodeSessions.latest(_root()) : session);
+    _remoteTell();
   }
 
   // A clean conversation in the same folder: nothing said, Ask first, and
@@ -388,19 +482,22 @@ const CodeView = (() => {
     // The task list as it stood: paused above the prompt until Code works again.
     _tasks = typeof CodeTools !== 'undefined' ? CodeTools.tasksOf({ tasks: s.tasks }) : [];
     // `temp`: shown now, never saved.
-    _thread = [...(s.cut ? [{ role: 'note', text: 'The beginning of this conversation is no longer kept.', temp: true }] : []), ...s.thread, { role: 'note', text: REOPENED_NOTE, temp: true }];
+    _thread = [...(s.cut ? [{ role: 'note', text: 'The beginning of this conversation is no longer kept.', temp: true }] : []), ...s.thread, ...(_ws ? [{ role: 'note', text: REOPENED_NOTE, temp: true }] : [])];
   }
 
   // Saves the conversation from its first message on. A save that fails
   // never stops the message from being drawn.
   function _persist() {
-    if (!_ws || typeof CodeSessions === 'undefined' || !_thread.some(m => m.role === 'user')) return;
+    if (!_root() || typeof CodeSessions === 'undefined' || !_thread.some(m => m.role === 'user')) return;
     let r;
-    try { r = CodeSessions.save(_ws.root, { id: _session && _session.id, title: _session && _session.title, thread: _thread.filter(m => !m.temp), tasks: _tasks }); }
+    try { r = CodeSessions.save(_root(), { id: _session && _session.id, title: _session && _session.title, thread: _thread.filter(m => !m.temp), tasks: _tasks }); }
     catch { r = { id: _session && _session.id, title: (_session && _session.title) || '', saved: false }; }
     const named = !_session || _session.title !== r.title;
     _session = { id: r.id, title: r.title };
-    if (named) _paintSession();
+    if (named) {
+      _paintSession();
+      if (_chatRoot) _sidebarChanged();
+    }
     // Room was made by letting older conversations go: said, by name.
     const gone = r.dropped || [];
     if (gone.length && typeof Notify !== 'undefined') {
@@ -415,12 +512,12 @@ const CodeView = (() => {
     }
   }
 
-  const _sessionTitle = () => (_session && _session.title) || 'New session';
+  const _sessionTitle = () => (_session && _session.title) || (_ws ? 'New session' : 'New chat');
 
   // The menu is a list of buttons: a new session, then the folder's saved
   // ones, each with its delete beside it. The open one is marked current.
   function _sessionMenuHTML() {
-    const rows = (typeof CodeSessions !== 'undefined' ? CodeSessions.list(_ws.root) : []).map(s => {
+    const rows = (typeof CodeSessions !== 'undefined' ? CodeSessions.list(_root()) : []).map(s => {
       const on = !!_session && _session.id === s.id;
       return `<div class="code-session-row">
           <button type="button" class="code-session-item" data-session="${_attr(s.id)}"${on ? ' aria-current="true"' : ''}><span class="code-session-name">${_esc(s.title)}</span><span class="code-session-when">${_esc(Utils.timeAgo(s.updatedAt))}</span></button>
@@ -428,8 +525,8 @@ const CodeView = (() => {
           <button type="button" class="code-icon-btn code-session-x" data-forget="${_attr(s.id)}" aria-label="${_attr('Delete ' + s.title)}" title="Delete">${Utils.icon('x', 'icon-sm')}</button>
         </div>`;
     }).join('');
-    return `<button type="button" class="code-session-item code-session-new" data-session="">${Utils.icon('plus', 'icon-sm')}<span class="code-session-name">New session</span></button>
-      ${rows ? `<div class="code-session-heading" id="code-session-heading">Sessions in ${_esc(_ws.name)}</div>${rows}` : ''}`;
+    return `<button type="button" class="code-session-item code-session-new" data-session="">${Utils.icon('plus', 'icon-sm')}<span class="code-session-name">${_ws ? 'New session' : 'New chat'}</span></button>
+      ${rows ? `<div class="code-session-heading" id="code-session-heading">${_ws ? 'Sessions in ' + _esc(_ws.name) : 'Chats on this device'}</div>${rows}` : ''}`;
   }
 
   function _paintSessionTitle() {
@@ -470,10 +567,11 @@ const CodeView = (() => {
       if (over) return;
       over = true;
       const typed = input.value.replace(/\s+/g, ' ').trim();
-      const name = keep && _ws && typed && typed !== was ? CodeSessions.rename(_ws.root, id, typed) : null;
+      const name = keep && _root() && typed && typed !== was ? CodeSessions.rename(_root(), id, typed) : null;
       // A name that could not be kept is not left looking as if it was.
       if (keep && typed && typed !== was && !name && typeof Notify !== 'undefined') Notify.send({ title: 'Name not saved', message: 'The new name could not be kept on this computer, so the session has its old one.', type: 'error' });
       if (name && name !== was) {
+        if (_chatRoot) _sidebarChanged();
         item.querySelector('.code-session-name').textContent = name;
         row.querySelector('[data-rename]').setAttribute('aria-label', 'Rename ' + name);
         row.querySelector('[data-forget]').setAttribute('aria-label', 'Delete ' + name);
@@ -553,13 +651,15 @@ const CodeView = (() => {
   function _switchSession(id) {
     if (_busyNow()) { _refuse('Code is still working. Stop it first, then switch sessions.'); return; }
     if (id && _session && _session.id === id) { _closeSessions(true); return; }
-    const s = id ? CodeSessions.get(_ws.root, id) : null;
+    const s = id ? CodeSessions.get(_root(), id) : null;
     if (id && !s) { _closeSessions(true); return; }
     _keepDraft();
     const files = _attach;
     _resetConversation();
     _attach = files;
     _loadSession(s);
+    if (_chatRoot) _sidebarChanged();
+    if (!_el) return;
     _renderWorkspace(_el);
     const input = _el.querySelector('#code-input');
     if (!input) return;
@@ -570,13 +670,14 @@ const CodeView = (() => {
   async function _forgetSession(id) {
     const current = !!_session && _session.id === id;
     if (current && _busyNow()) { _refuse('Code is still working. Stop it first, then delete this session.'); return; }
-    const s = CodeSessions.list(_ws.root).find(x => x.id === id);
+    const s = CodeSessions.list(_root()).find(x => x.id === id);
     if (!s) return;
     const gen = _gen;
     _closeSessions(true);
-    const ok = typeof Confirm === 'undefined' ? true : await Confirm.ask({ title: 'Delete this session?', message: `"${s.title}" will be gone from this computer. The folder's files are not touched.`, confirm: 'Delete', danger: true });
+    const ok = typeof Confirm === 'undefined' ? true : await Confirm.ask({ title: 'Delete this session?', message: _ws ? `"${s.title}" will be gone from this computer. The folder's files are not touched.` : `“${s.title}” will be deleted from this device.`, confirm: 'Delete', danger: true });
     if (!ok || gen !== _gen || !_el) return;
-    CodeSessions.remove(_ws.root, id);
+    CodeSessions.remove(_root(), id);
+    if (_chatRoot && !current) _sidebarChanged();
     if (!!_session && _session.id === id) _switchSession('');
   }
 
@@ -584,13 +685,12 @@ const CodeView = (() => {
   // files and terminal output, so it opts out; the thread is its own log.
   function _renderWorkspace(el) {
     el.innerHTML = `
-      <div class="code-view">
+      <div class="code-view${_ws ? '' : ' code-panel-closed code-chat-only'}">
         <section class="code-chat" aria-label="Conversation">
           <header class="code-chat-hdr">
-            <button type="button" class="code-folder" id="code-change-folder" title="${_attr(_ws.root)}">
-              <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-folder"/></svg>
-              <span>${_esc(_ws.name)}</span>
-            </button>
+            ${_host() ? `<button type="button" class="code-folder" id="${_ws ? 'code-change-folder' : 'code-open-folder'}" title="${_ws ? _attr(_ws.root) : 'Open a folder to work with local files'}">
+              ${Utils.icon('folder', 'icon-sm')}<span>${_ws ? _esc(_ws.name) : 'Open folder'}</span>
+            </button>` : ''}
             <div class="code-session">
               <button type="button" class="code-session-btn" id="code-session" aria-haspopup="true" aria-expanded="false" aria-label="${_attr('Session: ' + _sessionTitle())}" title="${_attr(_sessionTitle())}">
                 <span class="code-session-title">${_esc(_sessionTitle())}</span>
@@ -598,9 +698,9 @@ const CodeView = (() => {
               </button>
               <div class="code-session-pop" id="code-session-pop" role="group" aria-label="Sessions" hidden></div>
             </div>
-            <div class="code-chat-tools">
-              ${TABS.filter(t => t !== 'browser' || _browser()).map(t => `<button type="button" class="code-icon-btn" data-panel="${t}" aria-label="${TAB_INFO[t].label}" title="${_attr(TAB_INFO[t].label + ' ' + _keyLabel(t))}" aria-keyshortcuts="${_keyAria(t)}"><svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-${TAB_INFO[t].icon}"/></svg></button>`).join('\n              ')}
-            </div>
+            ${_ws ? `<div class="code-chat-tools">
+              ${_tabs().map(t => `<button type="button" class="code-icon-btn" data-panel="${t}" aria-label="${TAB_INFO[t].label}" title="${_attr(TAB_INFO[t].label + ' ' + _keyLabel(t))}" aria-keyshortcuts="${_keyAria(t)}"><svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-${TAB_INFO[t].icon}"/></svg></button>`).join('\n              ')}
+            </div>` : ''}
           </header>
           <div class="code-thread" id="code-thread" role="log" aria-live="polite" aria-label="Messages"></div>
           <div class="code-latest-at" aria-live="off"><button type="button" class="code-latest" id="code-latest" aria-label="Jump to the latest message" hidden><svg class="icon" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-chevron-down"/></svg>Latest</button></div>
@@ -608,12 +708,12 @@ const CodeView = (() => {
           <div class="sr-only" id="code-tasks-status" role="status"></div>
           <form class="nc-prompt is-open code-prompt" id="code-prompt" autocomplete="off">
             <div class="nc-files" id="code-files">${_attachHTML()}</div>
-            <textarea class="nc-input" id="code-input" dir="auto" rows="1" placeholder="${_attr('Ask Code to do something in ' + _ws.name)}" aria-label="Message Code">
+            <textarea class="nc-input" id="code-input" dir="auto" rows="1" placeholder="${_ws ? _attr('Ask Code to do something in ' + _ws.name) : 'Ask Code or paste a snippet'}" aria-label="Message Code">
 ${_esc(_draft)}</textarea>
             <div class="nc-toolbar code-prompt-bar">
               <input type="file" id="code-file" multiple hidden>
               <button type="button" class="nc-btn nc-more" id="code-add" aria-label="Add files" title="Add files">${Utils.icon('plus', 'icon-sm')}</button>
-              ${ModeMenu.html(MODE_ID, { label: 'Permission mode', modes: MODES, value: _mode })}
+              ${_ws ? ModeMenu.html(MODE_ID, { label: 'Permission mode', modes: MODES, value: _mode }) : '<span class="code-chat-label" title="Only your messages and attachments are shared with the model">Chat only</span>'}
               <span class="nc-toolbar-gap"></span>
               <div class="nc-pick">
                 <span class="nc-ctx-wrap" id="code-ctx-wrap"></span>
@@ -623,23 +723,22 @@ ${_esc(_draft)}</textarea>
             </div>
           </form>
         </section>
-        <aside class="code-panel" aria-label="${_browser() ? 'Files, terminal, diff and browser' : 'Files, terminal and diff'}">
+        ${_ws ? `<aside class="code-panel" aria-label="Project tools">
           ${typeof Resizer !== 'undefined' ? Resizer.handle('code-panel', 'Resize the panel') : ''}
           <div class="code-panel-hdr">
             <div class="code-panel-tabs" role="tablist" aria-label="Panel">
-              <button type="button" role="tab" class="code-panel-tab" id="code-tab-files" data-tab="files" aria-controls="code-panel-body">Files</button>
-              <button type="button" role="tab" class="code-panel-tab" id="code-tab-terminal" data-tab="terminal" aria-controls="code-panel-body">Terminal</button>
-              <button type="button" role="tab" class="code-panel-tab" id="code-tab-diff" data-tab="diff" aria-controls="code-panel-body">Diff</button>
-              ${_browser() ? '<button type="button" role="tab" class="code-panel-tab" id="code-tab-browser" data-tab="browser" aria-controls="code-panel-body">Browser</button>' : ''}
+              ${_tabs().map(t => `<button type="button" role="tab" class="code-panel-tab" id="code-tab-${t}" data-tab="${t}" aria-controls="code-panel-body" aria-label="${TAB_INFO[t].label}" title="${_attr(TAB_INFO[t].label + ' ' + _keyLabel(t))}">${Utils.icon(TAB_INFO[t].icon, 'icon-sm')}<span>${TAB_INFO[t].label}</span></button>`).join('')}
             </div>
             <button type="button" class="code-icon-btn code-panel-close" id="code-panel-close" aria-label="Close panel" title="Close panel">
               <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-x"/></svg>
             </button>
           </div>
           <div class="code-panel-body" id="code-panel-body" role="tabpanel" aria-live="off"></div>
-        </aside>
+        </aside>` : ''}
       </div>`;
+    _mountProjectPanels(el);
     _bind(el);
+    _offerDraft(el);
     _paintPanelState();
     if (typeof Resizer !== 'undefined') Resizer.sync(el);
     _paintSend();
@@ -655,8 +754,44 @@ ${_esc(_draft)}</textarea>
     if (typeof OwnKeys !== 'undefined') OwnKeys.load();
   }
 
+  // Only an explicit send before sign-in can offer a draft in this tab.
+  // The user chooses whether to put it in the signed-in conversation.
+  function _offerDraft(el) {
+    if (!_chatRoot || _chatRoot === GUEST_KEY || typeof CodeSessions === 'undefined') return;
+    let at;
+    try { at = Number(sessionStorage.getItem(RESUME_KEY)); } catch { return; }
+    if (!at || Date.now() - at > 15 * 60 * 1000) return;
+    const text = CodeSessions.draft(GUEST_KEY);
+    if (!text && !_guestFiles.length) return;
+    const row = document.createElement('div');
+    row.className = 'code-resume';
+    row.innerHTML = `<button type="button" class="btn btn-sm" id="code-resume">Restore draft from before sign-in</button>
+      <button type="button" class="code-icon-btn" aria-label="Dismiss">${Utils.icon('x')}</button>`;
+    el.querySelector('#code-prompt').before(row);
+    row.addEventListener('click', (e) => {
+      const button = e.target.closest('button');
+      if (!button) return;
+      if (button.id === 'code-resume') {
+        if (_guestFiles.length + _attach.length > AttachmentUtils.MAX_COUNT) {
+          _noteNow('Remove some attachments to make room for the files in your draft.');
+          return;
+        }
+        if (text) _appendDraft(text);
+        if (_guestFiles.length) {
+          _attach.push(..._guestFiles);
+          _paintAttach();
+        }
+        if (CodeSessions.draft(_chatRoot) === _draft) CodeSessions.keepDraft(GUEST_KEY, '');
+      }
+      _guestFiles = [];
+      try { sessionStorage.removeItem(RESUME_KEY); } catch {}
+      row.remove();
+      _toPrompt();
+    });
+  }
+
   function _bind(el) {
-    el.querySelector('#code-change-folder').addEventListener('click', _openFolder);
+    el.querySelector('#code-change-folder, #code-open-folder')?.addEventListener('click', _openFolder);
     _bindSessions(el);
     el.querySelectorAll('[data-panel]').forEach(b => b.addEventListener('click', () => _showPanel(b.dataset.panel, true, true)));
     document.removeEventListener('keydown', _onShortcut, true);
@@ -676,7 +811,7 @@ ${_esc(_draft)}</textarea>
         next.focus();
       });
     });
-    el.querySelector('#code-panel-close').addEventListener('click', () => {
+    el.querySelector('#code-panel-close')?.addEventListener('click', () => {
       const s = _panelState();
       _savePanel({ ...s, open: false });
       _paintPanelState();
@@ -717,7 +852,7 @@ ${_esc(_draft)}</textarea>
       e.preventDefault();
       _addFiles(list);
     });
-    ModeMenu.mount(MODE_ID, _pickMode);
+    if (_ws) ModeMenu.mount(MODE_ID, _pickMode);
     // The last row goes to Models › Keys; the model stays as it was.
     ModeMenu.mount(MODEL_ID, (id) => {
       try { localStorage.setItem(MODEL_KEY, id); } catch {}
@@ -726,26 +861,30 @@ ${_esc(_draft)}</textarea>
   }
 
   // Each panel tab opens or closes with Shift and the platform's command
-  // key plus its letter: ⇧⌘F Files, ⇧⌘T Terminal, ⇧⌘D Diff, ⇧⌘B Browser
+  // key plus its letter: ⇧⌘F Files, ⇧⌘G Search, ⇧⌘T Terminal, ⇧⌘D Diff,
+  // ⇧⌘H Git, ⇧⌘Y Tests, ⇧⌘M Diagnostics, ⇧⌘B Browser
   // (Ctrl+Shift off the Mac). Caught before the focused element sees it,
   // so the terminal doesn't also send the key to its shell.
   const MAC = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform || '');
   const TAB_INFO = {
     files: { label: 'Files', icon: 'folder', key: 'F' },
+    search: { label: 'Search', icon: 'search', key: 'G' },
     terminal: { label: 'Terminal', icon: 'terminal', key: 'T' },
     diff: { label: 'Diff', icon: 'diff', key: 'D' },
+    git: { label: 'Git', icon: 'branch', key: 'H' },
+    tests: { label: 'Tests', icon: 'tests', key: 'Y' },
+    diagnostics: { label: 'Diagnostics', icon: 'alert', key: 'M' },
     browser: { label: 'Browser', icon: 'globe', key: 'B' },
   };
   const _keyLabel = (tab) => (MAC ? '⇧⌘' : 'Ctrl+Shift+') + TAB_INFO[tab].key;
   /* Code's keys, for the Keyboard Shortcuts overlay: [{ chord, label }],
-     in this platform's own keys. None outside the desktop app, where Code
-     does not run; the browser's only where there is one. */
+     in this platform's own keys. Only the desktop has panel shortcuts. */
   function shortcuts() {
     if (!_host()) return [];
     // The Mac's own signs there; the keys by name elsewhere, as the tab buttons name them.
     const shift = MAC ? '⇧' : 'Shift';
     const held = MAC ? [shift, '⌘'] : ['Ctrl', shift];
-    const tabs = TABS.filter(t => t !== 'browser' || _browser()).map(t => ({ chord: [...held, TAB_INFO[t].key], label: 'Open or close ' + TAB_INFO[t].label }));
+    const tabs = _tabs().map(t => ({ chord: [...held, TAB_INFO[t].key], label: 'Open or close ' + TAB_INFO[t].label }));
     return [
       ...tabs,
       ...(_browser() ? [{ chord: [...held, 'S'], label: 'Select an element in the browser' }] : []),
@@ -759,16 +898,16 @@ ${_esc(_draft)}</textarea>
   }
   const _keyAria = (tab) => (MAC ? 'Shift+Meta+' : 'Control+Shift+') + TAB_INFO[tab].key;
   function _onShortcut(e) {
-    if (!_el || !_el.querySelector('.code-view') || e.repeat || !e.shiftKey || e.altKey) return;
+    if (!_ws || !_el || !_el.querySelector('.code-view') || e.repeat || !e.shiftKey || e.altKey) return;
     if (!(MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)) return;
     // The letter the key types; its position on the keyboard only where
     // the layout types no Latin letter there, so each tab has one chord.
     const letter = /^[a-z]$/i.test(String(e.key)) ? String(e.key).toUpperCase() : String(e.code || '').replace(/^Key/, '');
-    const tab = TABS.find(t => TAB_INFO[t].key === letter);
-    if (!tab || (tab === 'browser' && !_browser())) return;
+    const tab = _tabs().find(t => TAB_INFO[t].key === letter);
+    if (!tab) return;
     // A dialog over the page (a modal, the command palette) keeps its keys.
     const a = document.activeElement;
-    if (a && !_el.contains(a) && a.closest('[role="dialog"], .modal-overlay, .cmd-palette')) return;
+    if (a && !_el.contains(a) && a.closest('[role="dialog"], [role="alertdialog"], .modal-overlay, .cmd-palette')) return;
     e.preventDefault();
     e.stopPropagation();
     _showPanel(tab, true, true);
@@ -779,7 +918,7 @@ ${_esc(_draft)}</textarea>
   // along the tabs with the arrow keys, or a repaint, leaves focus alone.
   function _showPanel(tab, toggle, enter) {
     const s = _panelState();
-    if (!_el || !_el.querySelector('.code-view')) return;
+    if (!_ws || !_el || !_el.querySelector('.code-view')) return;
     if (toggle && s.open && s.tab === tab) {
       // Focus inside the panel would be lost with it: it goes to the tab's toggle.
       const panel = _el.querySelector('.code-panel');
@@ -793,14 +932,17 @@ ${_esc(_draft)}</textarea>
     // own commands in the Terminal tab, or another app, may have made,
     // moved or removed files since it was last listed.
     if (tab === 'files' && !(s.open && s.tab === 'files')) _dirCache.clear();
+    const fromHeader = _el.querySelector('.code-chat-tools')?.contains(document.activeElement);
     _savePanel({ open: true, tab });
     _paintPanelState();
+    if (fromHeader) _el.querySelector('#code-tab-' + tab)?.focus();
     _renderPanel(!!enter);
   }
 
   // Open / closed, the selected tab, and the header toggles, all from the
   // saved panel state.
   function _paintPanelState() {
+    if (!_ws) return;
     const view = _el && _el.querySelector('.code-view');
     if (!view) return;
     const s = _panelState();
@@ -1049,7 +1191,7 @@ ${_esc(_draft)}</textarea>
   // The draft, saved under the open folder.
   function _saveDraft() {
     if (_draftTimer) { clearTimeout(_draftTimer); _draftTimer = 0; }
-    if (_ws && typeof CodeSessions !== 'undefined') CodeSessions.keepDraft(_ws.root, _draft);
+    if (_root() && typeof CodeSessions !== 'undefined') CodeSessions.keepDraft(_root(), _draft);
   }
   function _saveDraftSoon() {
     if (!_draftTimer) _draftTimer = setTimeout(_saveDraft, DRAFT_MS);
@@ -1076,9 +1218,26 @@ ${_esc(_draft)}</textarea>
     _saveDraft();
   }
 
+  const CHAT_PROMPT = 'You are Code, the coding assistant in LaForge. Help the user plan, debug, review and write code. You only have the conversation and any attachments. You have no project folder, terminal, browser or computer tools. Ask for missing context and never claim to have inspected files, applied changes or run tests.';
+
+  // Add a suggestion or file location as editable text. The user decides
+  // what to send and when. Leave anything they have already typed intact.
+  function _appendDraft(text) {
+    const input = _el?.querySelector('#code-input');
+    if (!input) return;
+    _setBox(input.value + (input.value && !input.value.endsWith('\n') ? '\n' : '') + text);
+    _toPrompt();
+    input.setSelectionRange(input.value.length, input.value.length);
+  }
+
+  function _insertReference(path, line) {
+    if (_ws) _appendDraft(JSON.stringify(path + (line ? ':' + line : '')));
+  }
+
   // Why a message can't go out on this model right now, or ''.
   function _blocked(model) {
     const user = typeof State !== 'undefined' ? State.get('user') : null;
+    if (!user && !_isOwnKey(model) && !_host()) return 'Sign in to chat with Code. Your draft is still here.';
     if (!user && !_isOwnKey(model)) return 'LaForge\'s hosted models need a LaForge account. Sign in, or add your own API key (Manage keys and servers, at the end of the model menu) and pick one of its models.';
     if (typeof AgentExecutor === 'undefined') return 'The agent is not loaded. Reload the app and try again.';
     return '';
@@ -1104,7 +1263,8 @@ ${_esc(_draft)}</textarea>
     const text = say || input.value.trim();
     // The go-ahead takes no files: what is picked waits for the next message.
     const files = say ? [] : _attach;
-    if ((!text && !files.length) || _busyNow()) return;
+    if ((!text && !files.length) || _busyNow() || _opening) return;
+    if (_projectBusy()) return _noteNow(PROJECT_BUSY);
     const model = _modelNow();
     if (files.some(f => f.reading)) {
       _addMsg({ role: 'note', temp: true, text: 'A file is still being read. Send again in a moment.' });
@@ -1116,7 +1276,14 @@ ${_esc(_draft)}</textarea>
     }
     // What can't go out stays in the box, with the reason under the thread.
     const blocked = _blocked(model);
-    if (blocked) { _keepDraft(); _noteNow(blocked); return; }
+    if (blocked) {
+      _keepDraft();
+      if (_chatRoot === GUEST_KEY && !_isOwnKey(model) && typeof AuthModal !== 'undefined' && AuthModal.open) {
+        try { sessionStorage.setItem(RESUME_KEY, String(Date.now())); } catch {}
+        AuthModal.open('Sign in to chat with Code.', { show: true });
+      } else _noteNow(blocked);
+      return;
+    }
     if (!say) _setBox('');
     if (_planReady) { _planReady = false; _paintPlan(); }
     // A finished list has had its say: the next piece of work starts clean.
@@ -1125,15 +1292,15 @@ ${_esc(_draft)}</textarea>
 
     if (!_convo) {
       const gen = _gen;
-      if (typeof CodeTools !== 'undefined') CodeTools.forget();
-      _convoBlueprint = { id: null, name: 'Code', config: { system_prompt: _systemPrompt(_computerOn) } };
+      if (_ws && typeof CodeTools !== 'undefined') CodeTools.forget();
+      _convoBlueprint = { id: null, name: 'Code', config: { system_prompt: _ws ? _systemPrompt(_computerOn) : CHAT_PROMPT } };
       // The computer tools only while the user has computer control on:
       // their descriptions cost tokens on every step.
-      const tools = typeof CodeTools !== 'undefined' && CodeTools.register()
+      const tools = _ws && typeof CodeTools !== 'undefined' && CodeTools.register()
         ? CodeTools.IDS.filter(id => _computerOn || !CodeTools.COMPUTER_IDS.includes(id)) : [];
-      _convoComputer = _computerOn;
+      _convoComputer = !!_ws && _computerOn;
       _convo = AgentExecutor.converse(_convoBlueprint, {
-        tools, maxSteps: MAX_STEPS, keepToolTurns: true, needsTools: 'Code',
+        tools, maxSteps: MAX_STEPS, keepToolTurns: true, ...(_ws ? { needsTools: 'Code' } : {}),
         ...(_restored && _restored.length ? { history: _restored } : {}),
         approvalMode: 'review',
         onApprovalNeeded: (req) => _ask(req, gen),
@@ -1149,7 +1316,7 @@ ${_esc(_draft)}</textarea>
     if (_isOwnKey(model)) delete _convoBlueprint.config.model_profile;
     else _convoBlueprint.config.model_profile = { max_output_tokens: REPLY_MAX };
     // Turned on after this conversation started: it has no computer tools.
-    if (_computerOn && !_convoComputer && !_computerTold) {
+    if (_ws && _computerOn && !_convoComputer && !_computerTold) {
       _computerTold = true;
       _addMsg({ role: 'note', temp: true, text: 'Computer control is on, but this session started before it was. Start a new session to use it.' });
     }
@@ -1289,7 +1456,7 @@ ${_esc(_draft)}</textarea>
     }
     // A read, a screenshot or a back waiting for a page to load (up to 10
     // seconds) is let go; the page itself loads on.
-    if (typeof CodeTools !== 'undefined' && typeof CodeTools.stopWaits === 'function') CodeTools.stopWaits();
+    if (_ws && typeof CodeTools !== 'undefined' && typeof CodeTools.stopWaits === 'function') CodeTools.stopWaits();
     // So is a computer action in flight (a long wait, a run of keys or
     // typing): the loop reads the stop only between calls, and the action
     // would run to its end in the other app. Only in a conversation that
@@ -1359,11 +1526,12 @@ ${_esc(_draft)}</textarea>
   let _idleRelease = null;
   let _saidWorking = false;
   function _syncIdle() {
-    const working = _busyNow() && !_pending;
+    const active = _busyNow() || !!_projectPanels?.running();
+    const working = active && !_pending;
     if (working && !_idleRelease && typeof IdleTimeout !== 'undefined' && IdleTimeout.hold) _idleRelease = IdleTimeout.hold();
     else if (!working && _idleRelease) { _idleRelease(); _idleRelease = null; }
-    if (_busyNow() === _saidWorking) return;
-    _saidWorking = _busyNow();
+    if (active === _saidWorking) return;
+    _saidWorking = active;
     const host = _host();
     if (host && host.working) host.working(_saidWorking).catch(() => {});
   }
@@ -1801,6 +1969,7 @@ ${_esc(_draft)}</textarea>
       const r = JSON.parse(obs);
       if (r && typeof r === 'object') {
         if (d.kind === 'run') {
+          _projectPanels?.observe(d.command, r, 'Code');
           // One that Stop (or a reload) killed did not finish either: it
           // is not shown as done. ('stopped' is for a call that never ran.)
           // Nor did one that crashed: it has no exit code of its own.
@@ -1856,6 +2025,7 @@ ${_esc(_draft)}</textarea>
   // "/", also on Windows), so the three are compared without their
   // separators' and "./" differences.
   function _filesChanged(path, asked) {
+    _projectPanels?.invalidate();
     _dirCache.clear();
     if (!_el) return;
     const same = (a, b) => _snapKey(String(a).replace(/\\/g, '/')) === _snapKey(String(b).replace(/\\/g, '/'));
@@ -2029,7 +2199,7 @@ ${_esc(_draft)}</textarea>
       if (had && input) input.focus();
     };
     const atFoot = () => { _atFoot = true; userAt = -Infinity; offer(false); };
-    const toFoot = () => { box.scrollTop = box.scrollHeight; look(); atFoot(); };
+    const toFoot = () => { box.scrollTop = _thread.length ? box.scrollHeight : 0; look(); atFoot(); };
     const settle = () => {
       if (!box.isConnected) return;
       if (_atFoot) toFoot();
@@ -2095,15 +2265,39 @@ ${_esc(_draft)}</textarea>
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(settle);
   }
 
+  function _welcome() {
+    const starters = _ws ? [
+      ['folder', 'Explore project', 'Walk me through this project. Find the entry points, explain how the main parts fit together and show how to run it locally.'],
+      ['diff', 'Review changes', 'Review the current Git changes for bugs and missing tests. Cite files and lines, and leave the code unchanged.'],
+      ['play', 'Run tests', 'Find the test instructions for this project, run the relevant tests and summarize any failures before making changes.'],
+    ] : [
+      ['search', 'Debug an error', 'Help me find the cause of this error and suggest a minimal fix.\n\n'],
+      ['file-code', 'Review code', 'Review this code for bugs and edge cases. Explain the most important fixes first.\n\n'],
+      ['task', 'Write tests', 'Write tests for this code, including edge cases, and explain how to run them.\n\n'],
+    ];
+    const box = _threadBox();
+    const hint = _ws ? 'By default, Code asks before editing files or running commands.'
+      : _host() ? 'Start a chat here. Open a folder to edit files and run commands.'
+      : 'Ask a coding question, paste a snippet or attach a file.';
+    box.innerHTML = `<div class="code-thread-empty">
+      ${Utils.icon('code', 'code-welcome-icon')}
+      <h1>${_ws ? 'Work in ' + _esc(_ws.name) : 'What are you building?'}</h1>
+      <p>${hint}</p>
+      <div class="code-starters">${starters.map(([icon, label], i) =>
+        `<button type="button" data-code-starter="${i}">${Utils.icon(icon, 'icon-sm')}${label}</button>`).join('')}</div>
+      ${_host() ? '' : `<a class="code-download" href="https://laforgeos.com/download" target="_blank" rel="noopener">Get the desktop app for project tools ${Utils.icon('external', 'icon-sm')}</a>`}
+    </div>`;
+    box.querySelectorAll('[data-code-starter]').forEach((b, i) => b.addEventListener('click', () => _appendDraft(starters[i][2])));
+  }
+
   // The whole thread, once per paint of the view, shown from its latest
   // message. After that messages are appended, so the live region
   // announces only what is new.
   function _renderThread() {
     const box = _threadBox();
     if (!box) return;
-    box.innerHTML = _thread.length
-      ? _thread.map(_msgHTML).join('')
-      : `<div class="code-thread-empty">Ask Code to do something in <strong>${_esc(_ws.name)}</strong>. It asks before it changes a file or runs a command.</div>`;
+    if (_thread.length) box.innerHTML = _thread.map(_msgHTML).join('');
+    else _welcome();
     _paintAsk();
     _paintPlan();
     _keepFoot(box);
@@ -2150,13 +2344,172 @@ ${_esc(_draft)}</textarea>
 
   /* ── Panel ──────────────────────────────────────────────────────── */
 
-  function _renderPanel(enter) {
+  function _mountProjectPanels(el) {
+    const host = _host();
+    if (!_ws || !host?.run || typeof CodePanels === 'undefined') return;
+    if (!_projectPanels) {
+      const folder = _ws;
+      const panels = CodePanels.create({
+        host, root: folder.root, active: () => _projectPanels === panels && _ws === folder,
+        available: () => !!_el && !_opening && !_busyNow() && !_termRun,
+        update: _paintProjectJob, refreshPanel: _projectChanged,
+        reference: _insertReference, append: _appendDraft,
+        openFile(path, line) {
+          _showPanel('files');
+          _onTreeClick({ path, line, type: 'file', open: false });
+        },
+        show: tab => _showPanel(tab, false, true),
+      });
+      _projectPanels = panels;
+    }
+    el.querySelector('#code-panel-body').before(_projectPanels.bar);
+    _paintProjectJob();
+  }
+
+  function _paintProjectJob() {
+    _syncIdle();
+    const tab = _projectPanels?.running();
+    _el?.querySelectorAll('.code-panel-tab, [data-panel]').forEach(b => {
+      b.classList.toggle('is-running', !!tab && tab === (b.dataset.tab || b.dataset.panel));
+    });
+  }
+
+  function _projectChanged(branch) {
+    _dirCache.clear();
+    _treeSeq++;
+    _readSeq++;
+    if (branch) {
+      // File versions and unsent change previews belonged to the old branch.
+      _resetSearch();
+      _dirHad.clear();
+      _linkDirs.clear();
+      _expanded.clear();
+      _expanded.add('.');
+      _openFile = null;
+      _snaps.clear();
+      _snapWait.clear();
+      _diffFolded.clear();
+      _diffShown = [];
+      _diffSeq++;
+      if (typeof CodeTools !== 'undefined') CodeTools.forget();
+    }
     if (!_el) return;
+    const tab = _panelState().tab;
+    if (tab === 'files' && _openFile) _onTreeClick({ path: _openFile.path, line: _openFile.line, type: 'file' });
+    else if (tab === 'files') _renderFiles();
+    else if (tab === 'diff') _renderDiff();
+    else if (branch && ['search', 'tests', 'diagnostics'].includes(tab)) _renderPanel();
+  }
+
+  function _renderPanel(enter) {
+    if (!_el || !_ws) return;
     const tab = _panelState().tab;
     // Re-rendering the Browser tab keeps the page placed (no blink).
     if (_webPane) { _webPane.unmount({ keep: tab === 'browser' }); _webPane = null; }
     if (_termPane) { _termPane.unmount(); _termPane = null; }
-    if (tab === 'terminal') _renderTerminal(enter); else if (tab === 'browser') _renderBrowser(enter); else if (tab === 'diff') _renderDiff(); else _renderFiles();
+    if (tab === 'terminal') _renderTerminal(enter);
+    else if (tab === 'browser') _renderBrowser(enter);
+    else if (tab === 'diff') _renderDiff();
+    else if (tab === 'search') _renderSearch(enter);
+    else if (_projectPanels && PROJECT_TABS.includes(tab)) _projectPanels.mount(_el.querySelector('#code-panel-body'), tab, enter);
+    else _renderFiles();
+  }
+
+  // Keep the form and results while switching tabs. A new folder gets its
+  // own panel, so even an outstanding search can't populate the next one.
+  let _searchPanel = null;
+  function _resetSearch() { _searchPanel = null; }
+
+  function _renderSearch(enter) {
+    const body = _el && _el.querySelector('#code-panel-body');
+    if (!body || !_ws || _panelState().tab !== 'search') return;
+    if (!_searchPanel) _searchPanel = _makeSearchPanel();
+    body.replaceChildren(_searchPanel);
+    if (enter) _searchPanel.querySelector('#code-search-input').focus();
+  }
+
+  function _makeSearchPanel() {
+    const panel = document.createElement('div');
+    panel.className = 'code-search';
+    const hint = 'Search file contents in this folder. Pick a match to add its location to your prompt.';
+    panel.innerHTML = `
+      <form id="code-search-form" role="search" aria-label="Search folder" autocomplete="off">
+        <input type="search" id="code-search-input" aria-label="Find text in files" placeholder="Find text in files" spellcheck="false" maxlength="1000">
+        <button type="submit" class="btn btn-sm btn-primary">Search</button>
+        <input type="text" id="code-search-glob" aria-label="File pattern (optional)" placeholder="Files, e.g. *.ts" spellcheck="false" maxlength="1000">
+        <label><input type="checkbox" id="code-search-case">Match case</label>
+      </form>
+      <div id="code-search-status" role="status">${hint}</div>
+      <div class="code-search-results"></div>`;
+    const form = panel.querySelector('form');
+    const query = form.querySelector('#code-search-input');
+    const glob = form.querySelector('#code-search-glob');
+    const matchCase = form.querySelector('#code-search-case');
+    const submit = form.querySelector('button');
+    const status = panel.querySelector('#code-search-status');
+    const results = panel.querySelector('.code-search-results');
+    let request = 0;
+    form.addEventListener('input', () => {
+      request++;
+      submit.disabled = false;
+      status.textContent = hint;
+      results.replaceChildren();
+    });
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      if (submit.disabled || panel !== _searchPanel || !_ws) return;
+      results.replaceChildren();
+      if (!query.value.trim()) {
+        status.textContent = 'Enter text to search for.';
+        query.focus();
+        return;
+      }
+      // The desktop host expects a regular expression. Pasted code is literal.
+      const pattern = query.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const ignoreCase = !matchCase.checked;
+      const seq = ++request;
+      submit.disabled = true;
+      status.textContent = 'Searching files…';
+      try {
+        const result = await _host().search(pattern, { ignoreCase, glob: glob.value.trim() });
+        if (panel !== _searchPanel || seq !== request) return;
+        status.textContent = _searchSummary(result);
+        const re = new RegExp(pattern, ignoreCase ? 'i' : '');
+        for (const { path, line, text } of result.matches) {
+          const row = document.createElement('button');
+          row.type = 'button';
+          row.className = 'code-search-match';
+          row.title = 'Add ' + path + ':' + line + ' to prompt';
+          const hit = re.exec(text);
+          const snippet = hit ? _esc(text.slice(0, hit.index)) + '<mark>' + _esc(hit[0]) + '</mark>' + _esc(text.slice(hit.index + hit[0].length)) : _esc(text);
+          row.innerHTML = `<span class="sr-only">Add to prompt</span><bdi>${_esc(path)}:${_esc(line)}</bdi>${Utils.icon('plus', 'icon-sm')}<code>${snippet}</code>`;
+          row.addEventListener('click', () => {
+            if (panel === _searchPanel && seq === request && _ws) _insertReference(path, line);
+          });
+          results.append(row);
+        }
+      } catch (err) {
+        if (panel !== _searchPanel || seq !== request) return;
+        status.textContent = err?.code === 'EBUSY' ? 'Other searches are running. Try again shortly.'
+          : err?.code === 'EINVAL' ? 'Check the file pattern and try again.'
+          : 'Could not search this folder. Check that it is still available and try again.';
+      } finally {
+        if (seq === request) submit.disabled = false;
+      }
+    });
+    return panel;
+  }
+
+  function _searchSummary({ matches, filesSearched, skipped, timedOut, truncated }) {
+    const count = matches.length;
+    const found = count ? count + (count === 1 ? ' match' : ' matches') : 'No matches';
+    const scanned = filesSearched === 1 ? '1 file searched.' : filesSearched + ' files searched.';
+    const notes = [found + '. ' + scanned];
+    if (timedOut) notes.push('Search timed out. Narrow the file pattern and try again.');
+    else if (truncated) notes.push('Search limit reached. Narrow the search for more results.');
+    if (skipped && (skipped.tooBig || skipped.binary || skipped.unreadable || Object.keys(skipped.dirs || {}).length)) notes.push('Some files or folders were skipped.');
+    if (count) notes.push('Pick a match to add its location to your prompt.');
+    return notes.join(' ');
   }
 
   // Browser
@@ -2224,10 +2577,10 @@ ${_esc(_draft)}</textarea>
 
   // The numbers beside an opened file's lines, one a line. A last line
   // that only ends the file has none.
-  function _lineNumbers(content) {
+  function _lineNumbers(content, first = 1) {
     const text = String(content || '');
     const n = text.split('\n').length - (text.endsWith('\n') ? 1 : 0);
-    return Array.from({ length: Math.max(1, n) }, (_, i) => i + 1).join('\n');
+    return Array.from({ length: Math.max(1, n) }, (_, i) => i + first).join('\n');
   }
 
   // A link is a folder once it has listed like one. An open one is listed
@@ -2303,6 +2656,15 @@ ${_esc(_draft)}</textarea>
     return info ? info.path : '';
   }
 
+  function _markedSource(file) {
+    const html = _esc(file.content);
+    if (!file.line || file.line > file.endLine) return html;
+    const lines = html.split('\n');
+    const index = file.line - file.startLine;
+    if (index >= 0 && index < lines.length) lines[index] = '<mark class="code-file-target">' + lines[index] + '</mark>';
+    return lines.join('\n');
+  }
+
   // When focus was in the panel, a repaint puts it back: on the same row, or
   // on the row `focusPath` names (Back names the file it closes), or else
   // on Refresh.
@@ -2324,18 +2686,28 @@ ${_esc(_draft)}</textarea>
         <div class="code-file-hdr">
           <button type="button" class="code-icon-btn" id="code-file-back" aria-label="Back to files" title="Back to files"><svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-arrow-left"/></svg></button>
           <span class="code-file-path" title="${_attr(f.path)}">${_esc(f.path)}</span>
+          ${f.error ? '' : `<button type="button" class="code-icon-btn" id="code-file-reference" aria-label="Add file path to prompt" title="Add file path to prompt">${Utils.icon('plus', 'icon-sm')}</button>`}
         </div>
         ${f.error
           ? `<div class="code-tree-err">${_esc(f.error)}</div>`
-          : `<div class="code-file-view"><pre class="code-file-nums" aria-hidden="true">${_lineNumbers(f.content)}</pre><pre class="code-file-body"><code>${_esc(f.content)}</code></pre></div>${f.endLine < f.totalLines ? `<div class="code-file-more"><span>Showing lines 1 to ${f.endLine} of ${f.totalLines}.${f.moreError ? ' ' + _esc(f.moreError) : ''}</span> <button type="button" class="btn btn-sm" id="code-file-more">Show more</button></div>` : ''}`}`;
+          : `${f.line > f.totalLines ? '<div class="code-file-more" role="status">The reported line is no longer in this file.</div>' : ''}
+            ${f.startLine > 1 ? '<div class="code-file-more"><button type="button" class="btn btn-sm" id="code-file-start">Show from beginning</button></div>' : ''}
+            <div class="code-file-view"><pre class="code-file-nums" aria-hidden="true">${_lineNumbers(f.content, f.startLine)}</pre><pre class="code-file-body"><code>${_markedSource(f)}</code></pre></div>${f.endLine < f.totalLines ? `<div class="code-file-more"><span>Showing lines ${f.startLine} to ${f.endLine} of ${f.totalLines}.${f.moreError ? ' ' + _esc(f.moreError) : ''}</span> <button type="button" class="btn btn-sm" id="code-file-more">Show more</button></div>` : ''}`}`;
       if (!same) { body.scrollTop = 0; body.scrollLeft = 0; }
+      body.querySelector('#code-file-reference')?.addEventListener('click', () => _insertReference(f.path, f.line));
+      body.querySelector('#code-file-start')?.addEventListener('click', () => _onTreeClick({ path: f.path, type: 'file' }));
+      const target = body.querySelector('.code-file-target');
+      if (target && !onMore) {
+        body.scrollTop += target.getBoundingClientRect().top - body.getBoundingClientRect().top - body.clientHeight / 3;
+        body.querySelector('#code-file-back').focus({ preventScroll: true });
+      }
       const back = body.querySelector('#code-file-back');
       back.addEventListener('click', () => { _openFile = null; _readSeq++; _renderFiles(f.path); });
       const more = body.querySelector('#code-file-more');
       if (more) more.addEventListener('click', () => _showMore(f));
       // The keyboard stays on the way to the rest, without moving the page.
       if (onMore && more) more.focus({ preventScroll: true });
-      else if (refocus) back.focus();
+      else if (refocus && !target) back.focus();
       return;
     }
     const gen = _gen;
@@ -2424,7 +2796,7 @@ ${_esc(_draft)}</textarea>
     _renderFiles();
   }
 
-  async function _onTreeClick({ path: p, type, open }) {
+  async function _onTreeClick({ path: p, type, open, line = 0 }) {
     if (open) {
       _expanded.delete(p);
       // Opened again, it is listed afresh, with what is inside it, and
@@ -2453,9 +2825,12 @@ ${_esc(_draft)}</textarea>
     let file;
     try {
       // The open file read again (an edit landed) comes back as far as the reader had it.
-      const had = _openFile && !_openFile.error && _openFile.path === p ? _openFile.endLine : 0;
-      const r = await _host().read(p, { limit: Math.max(FILE_LINES, had || 0) });
-      file = { path: p, content: r.content, totalLines: r.totalLines, endLine: r.endLine };
+      const had = _openFile && !_openFile.error && _openFile.path === p && _openFile.startLine === 1 ? _openFile.endLine : 0;
+      // A diagnostic near the end of a large file needs only one page.
+      const offset = line > FILE_LINES ? line - Math.floor(FILE_LINES / 2) : 0;
+      const options = offset ? { offset, limit: FILE_LINES } : { limit: Math.max(FILE_LINES, had || 0) };
+      const r = await _host().read(p, options);
+      file = { path: p, line, startLine: r.startLine || 1, content: r.content, totalLines: r.totalLines, endLine: r.endLine };
     } catch (e) {
       file = { path: p, error: _fileError(e, 'file') };
     }
@@ -2725,6 +3100,7 @@ ${_esc(_draft)}</textarea>
     const cmd = String(raw || '').trim();
     const host = _host();
     if (!cmd || !host) return;
+    if (_projectBusy()) { _termAppend(PROJECT_BUSY + '\n'); return; }
     if (_termRun) { _termAppend('A command is still running. Stop it first.\n'); return; }
     const input = _el && _el.querySelector('#code-term-input');
     if (input) input.value = '';
@@ -2740,6 +3116,8 @@ ${_esc(_draft)}</textarea>
     try {
       const r = await host.run(cmd, { tag });
       if (gen === _gen) {
+        _projectPanels?.observe(cmd, r, 'Terminal');
+        _projectPanels?.invalidate();
         const trunc = r.stdoutTruncated || r.stderrTruncated ? ' (output cut short)' : '';
         if (r.timedOut) _termAppend(`\nStopped after the time limit.${trunc}\n`);
         else if (r.killed) _termAppend(`\nStopped.\n`);
@@ -2775,6 +3153,10 @@ ${_esc(_draft)}</textarea>
 
   function _onRunData(d) {
     if (!d) return;
+    if (typeof d.tag === 'string' && d.tag.startsWith('panel-')) {
+      _projectPanels?.onData(d);
+      return;
+    }
     if (typeof CodeTools !== 'undefined' && typeof d.tag === 'string' && d.tag.startsWith(CodeTools.AGENT_TAG)) {
       _onAgentRunData(d);
       return;
@@ -2827,6 +3209,9 @@ ${_esc(_draft)}</textarea>
     if (_webPane) { _webPane.unmount(); _webPane = null; }
     if (typeof BrowserPanel !== 'undefined') BrowserPanel._reset();
     _resetForFolder(null);
+    _parkedChat = null;
+    _guestFiles = [];
+    _opening = false;
     if (typeof TerminalPanel !== 'undefined') TerminalPanel._reset();
     document.removeEventListener(_ownKeysEvent(), _onOwnKeys);
     if (typeof LLMConfig !== 'undefined' && LLMConfig.KIND_EVENT) document.removeEventListener(LLMConfig.KIND_EVENT, _onOwnKeys);
@@ -2906,11 +3291,12 @@ ${_esc(_draft)}</textarea>
   }
 
   function _remoteSnapshot() {
+    if (!_ws) return { folder: '', model: '', busy: false, working: '', out: '', thread: [], ask: null };
     const p = _pending && _pending.gen === _gen ? _pending : null;
     const busy = _busyNow();
     return {
-      folder: _ws ? _ws.name : '',
-      model: _ws ? ((typeof LLMConfig !== 'undefined' && LLMConfig.label ? LLMConfig.label(_modelPicked()) : _modelPicked()) || '') : '',
+      folder: _ws.name,
+      model: (typeof LLMConfig !== 'undefined' && LLMConfig.label ? LLMConfig.label(_modelPicked()) : _modelPicked()) || '',
       busy,
       working: busy ? (_turn.stopAsked ? STOPPING_TEXT : p ? 'Waiting for your answer…' : 'Working…') : '',
       out: busy && _agentRun && _agentRun.out ? _cut(_agentRun.out.replace(/\n$/, '').split('\n').slice(-LIVE_OUT_LINES).join('\n'), REMOTE_DETAIL) : '',
@@ -2939,6 +3325,7 @@ ${_esc(_draft)}</textarea>
       if (typeof Router !== 'undefined') Router.navigate('#/code');
       for (let i = 0; i < 50 && !(_el && _el.querySelector('#code-input')); i++) await new Promise(r => setTimeout(r, 100));
     }
+    if (_projectBusy()) return PROJECT_BUSY;
     return !_ws || !_el || !_el.querySelector('#code-input') ? 'Open a folder in Code on your computer first.' : '';
   }
 
@@ -2968,7 +3355,7 @@ ${_esc(_draft)}</textarea>
      * the phone never showed.
      */
     answer(ok, always, id) {
-      if (!_pending || _pending.gen !== _gen) return false;
+      if (!_ws || !_pending || _pending.gen !== _gen) return false;
       if (id == null || id === '' || _askId(_pending) !== id) return false;
       _answer(!!ok, !!ok && !!always);
       return true;
@@ -2983,11 +3370,11 @@ ${_esc(_draft)}</textarea>
       const why = to === 'keep' ? '' : await _bringUp();
       return why || (_planKey() === id ? _answerPlan(to) : '');
     },
-    stop() { _stop(); },
+    stop() { if (_ws) _stop(); },
   };
 
   return {
-    title, ownHead: true, render, destroy, openFolder: _openFolder, openRecent, shortcuts, FOLDER_EVENT, remote,
+    title, ownHead: true, render, destroy, chats, openChat, openFolder: _openFolder, openRecent, shortcuts, FOLDER_EVENT, remote,
     ASK_EVENT, asking: () => !!_pending && _pending.gen === _gen,
     _test: { reset: _resetAll, pathOf: (row) => (_rowInfo.get(row) || {}).path },
   };

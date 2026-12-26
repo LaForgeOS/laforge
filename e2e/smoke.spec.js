@@ -11,7 +11,7 @@ import { chromiumOnly, onlyAt, notOnPhone } from './devices.js';
  *
  * Routes:
  *   #/            → NiceChatView ('Chat') — NICE: start a chat; #/project/:id and #/chat/:id
- *   #/code        → CodeView ('Code') — the desktop app's coding agent; on the website it says so
+ *   #/code        → CodeView ('Code') — chat on the web and desktop, with folder tools on desktop
  *   #/connections → ConnectionsView ('Connectors')
  *   #/models      → VaultView ('Models')
  *   #/security    → SecurityView ('Security')
@@ -116,9 +116,7 @@ test.describe('Smoke Tests', () => {
     // Themes opens its own page; Use on a card switches the theme.
     await page.locator('#side-popover .side-popover-item', { hasText: 'Themes' }).click();
     await expect(page).toHaveURL(/#\/themes$/);
-    // Picking a page closes the sidebar; the mark opens it again.
-    await expect(sidebar).not.toHaveClass(/\bopen\b/);
-    await page.locator('#app-float-toggle').click();
+    // Choosing a page leaves the docked sidebar open.
     await expect(sidebar).toHaveClass(/\bopen\b/);
     await expect(page.locator('.theme-card[data-theme-card="nice-dark"]')).toHaveClass(/\bactive\b/);
     await page.locator('.themes-use[data-theme-id="matrix"]').click();
@@ -146,16 +144,21 @@ test.describe('Smoke Tests', () => {
     const mark = await float.boundingBox();
     const head = await page.locator('#app-page-head-title').boundingBox();
     expect(head.x).toBeGreaterThanOrEqual(mark.x + mark.width);
+    // An explicit close persists until the mark opens it again.
+    await page.reload();
+    await expect(float).toBeVisible();
+    await expect(sidebar).not.toHaveClass(/\bopen\b/);
     await float.focus();
     await page.keyboard.press('Enter');
     await expect(sidebar).toHaveClass(/\bopen\b/);
     await expect(float).toBeHidden();
     await nice.click();
     await page.waitForFunction(() => location.hash === '#/');
-    // Code opens #/code; on the website it says Code runs in the desktop app.
+    // Code opens directly to a working prompt even without a desktop host.
     await page.locator('#app-mode-code').click();
     await page.waitForFunction(() => location.hash === '#/code');
-    await expect(page.locator('.code-empty-title')).toHaveText('Code is in the desktop app');
+    await expect(page.locator('.code-view #code-input')).toBeEditable();
+    await expect(page.locator('.code-thread-empty')).toBeVisible();
     await expect(page.locator('#app-mode-code')).toHaveClass(/\bis-on\b/);
     await expect(nice).not.toHaveClass(/\bis-on\b/);
     await expect(page.locator('#nice-ai-panel, .nice-ai').first()).toBeHidden();
@@ -979,7 +982,7 @@ test.describe('Dashboard', () => {
   });
 
   test('Code lists its recent folders in the sidebar instead of projects', async ({ page }) => {
-    notOnPhone('Code is in the desktop app, where the sidebar is docked');
+    notOnPhone('the desktop folder picker uses the docked sidebar');
     await waitForApp(page);
     await page.evaluate(() => {
       Theme.set('nice');
@@ -990,9 +993,15 @@ test.describe('Dashboard', () => {
       ];
       window.__calls = [];
       window.NiceDesktop = { code: {
-        workspace: async () => null,
+        workspace: async () => folders.find(f => f.current),
+        onRunData: () => () => {},
+        list: async path => ({ path, entries: [], truncated: false }),
         recent: async () => folders,
-        openRecent: async (id) => { window.__calls.push(['open', id]); return null; },
+        openRecent: async (id) => {
+          window.__calls.push(['open', id]);
+          for (const f of folders) f.current = f.id === id;
+          return folders.find(f => f.current);
+        },
         forgetRecent: async (id) => { window.__calls.push(['forget', id]); folders = folders.filter(f => f.id !== id); return true; },
         revealRecent: async (id) => { window.__calls.push(['reveal', id]); return true; },
       } };
@@ -1007,12 +1016,13 @@ test.describe('Dashboard', () => {
     await expect(page.locator('#side-ships .side-ship')).toHaveCount(0);
     await expect(rows.first()).toHaveAttribute('aria-current', 'page');
     await expect(page.locator('#side-ships .side-folder-open')).toHaveText('Open folder');
+    await expect(page.locator('#code-input')).toBeVisible();
     await rows.nth(1).click();
     await expect.poll(() => page.evaluate(() => window.__calls)).toEqual([['open', 'f2']]);
+    await expect(rows.nth(1)).toHaveAttribute('aria-current', 'page');
     await expect(page).toHaveURL(/#\/code$/);
-    // Picking a folder closed the sidebar, as picking a chat does.
-    await expect(page.locator('#app-sidebar')).not.toHaveClass(/\bopen\b/);
-    await page.locator('#app-float-toggle').click();
+    // A folder can be picked and managed without reopening the sidebar.
+    await expect(page.locator('#app-sidebar')).toHaveClass(/\bopen\b/);
     const row = page.locator('#side-ships .side-ship-row', { hasText: 'api' });
     await row.hover();
     await row.locator('.side-ship-more').click();
@@ -1078,12 +1088,9 @@ test.describe('Dashboard', () => {
     await chatRow.click();
     await page.waitForFunction((id) => location.hash === '#/chat/' + id, chatId);
     await expect(chatRow).toHaveAttribute('aria-current', 'page');
-    // Picking the chat closed the sidebar, and a reload keeps it closed.
-    await expect(page.locator('#app-sidebar')).not.toHaveClass(/\bopen\b/);
+    // A chat selection leaves the sidebar open, including after a reload.
+    await expect(page.locator('#app-sidebar')).toHaveClass(/\bopen\b/);
     await page.reload();
-    await expect(page.locator('.nc-bubble')).toHaveText('Hello <i>there</i>');
-    await expect(page.locator('#app-sidebar')).not.toHaveClass(/\bopen\b/);
-    await page.locator('#app-float-toggle').click();
     await expect(page.locator('#app-sidebar')).toHaveClass(/\bopen\b/);
     await expect(page.locator('.nc-bubble')).toHaveText('Hello <i>there</i>');
     await expect(page.locator('.nc-msg-assistant .nc-who')).toHaveText('Gemini 3.5 Flash-Lite');

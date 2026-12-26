@@ -835,19 +835,16 @@ const NICE = (() => {
     paint();
   }
 
-  // Picking something closes the sidebar at every size, and a reload keeps
-  // it closed. What only works the list leaves it open: search, folding a
-  // group, a row's options, and + on Projects, whose name is typed in the
-  // list. So does the NICE / Code switch where the sidebar is docked: it
-  // changes what is listed there. A click for a new tab or window picks
-  // nothing in this one.
+  // A phone drawer covers the page, so dismiss it on selection. On wider
+  // screens only the toggle changes the docked sidebar preference. Keep
+  // keyboard navigation into the chosen page even while the list stays open.
   function _initCloseOnPick(sidebar) {
     sidebar.addEventListener('click', (e) => {
       if (e.metaKey || e.ctrlKey || e.shiftKey) return;
       const phone = _isMobile();
       if (!e.target.closest('.side-link, .side-voice, .side-popover-item, .side-menu-id, .side-group-add[data-new="chat"]' + (phone ? ', .app-mode-btn' : ''))) return;
-      sidebar.classList.remove('open');
-      if (!phone) { try { localStorage.setItem(Utils.KEYS.sidebarCollapsed, '1'); } catch {} }
+      if (phone) sidebar.classList.remove('open');
+      else if (sidebar.contains(document.activeElement)) Router.focusPage();
     });
   }
 
@@ -905,7 +902,7 @@ const NICE = (() => {
         const open = sidebar.classList.contains('open');
         floatBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
         const on = document.activeElement;
-        // Closed for a page that was picked, that page has the keyboard next.
+        // A sidebar opened temporarily to name a project can also close here.
         if (!open && wasOpen && !_isMobile() && sidebar.contains(on)) { if (on === toggle) floatBtn.focus(); else Router.focusPage(); }
         wasOpen = open;
       }).observe(sidebar, { attributes: true, attributeFilter: ['class'] });
@@ -1373,7 +1370,7 @@ const NICE = (() => {
     }
   }
 
-  /* ── Sidebar in Code: the desktop app's recent folders ──
+  /* ── Sidebar in Code: chats and the desktop app's recent folders ──
      Code works on a folder, not a project, so while it is open the list
      shows the folders it has opened, newest first, the open one marked.
      The desktop app keeps the list and opens an entry only by its id, so
@@ -1389,13 +1386,20 @@ const NICE = (() => {
     const host = window.NiceDesktop && window.NiceDesktop.code;
     let folders = [];
     if (host && host.recent) { try { folders = await host.recent(); } catch { folders = []; } }
-    if (seq !== _folderSeq || !_onCodeRoute()) return;
+    if (seq !== _folderSeq || _sidebarMode !== 'code') return;
     const esc = Utils.esc;
+    const remote = typeof RemoteView !== 'undefined' && typeof NativeApp !== 'undefined' && NativeApp.isApp();
+    const chats = !remote && typeof CodeView !== 'undefined' && CodeView.chats ? CodeView.chats() : null;
     // Folder names and paths come from disk, where a name may hold quotes.
     const attr = Utils.escAttr;
     const refocus = _listPlace(el);
     _closeShipMenu();
     el.innerHTML = `
+      ${chats ? `<button type="button" class="side-link side-code-chat" data-code-chat="">${Utils.icon('compose')}<span>New chat</span></button>` : ''}
+      ${host ? `<a href="#/code?open=folder" class="side-link side-folder-open" title="Open folder">
+        ${Utils.icon('folder')}<span>Open folder</span>
+      </a>` : ''}
+      ${folders.length ? '<div class="side-group-hdr side-code-heading"><h2>Folders</h2></div>' : ''}
       ${folders.map(f => `<div class="side-ship-row" data-row="folder:${attr(f.id)}">
           <a href="#/code?folder=${encodeURIComponent(f.id)}" class="side-link side-folder" data-folder="${attr(f.id)}" title="${attr(f.root)}">
             <b class="side-ship-mark" aria-hidden="true">${esc(Utils.initials(f.name))}</b>
@@ -1405,11 +1409,10 @@ const NICE = (() => {
             <svg class="icon icon-sm" fill="currentColor" aria-hidden="true"><use href="#icon-more"/></svg>
           </button>
         </div>`).join('')}
-      ${host ? `<a href="#/code?open=folder" class="side-link side-ship-new side-folder-open" title="Open folder">
-        <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><use href="#icon-plus"/></svg>
-        <span>Open folder</span>
-      </a>` : '<p class="side-empty">Your folders show here in the desktop app</p>'}`;
-    _currentFolder = (folders.find(f => f.current) || {}).id || null;
+      ${chats?.list.length ? `<div class="side-group-hdr side-code-heading"><h2>Chats on this device</h2></div>
+        ${chats.list.map(c => `<button type="button" class="side-link side-code-chat${c.id === chats.current ? ' active' : ''}" data-code-chat="${attr(c.id)}" title="${attr(c.title)}"${c.id === chats.current ? ' aria-current="page"' : ''}><span>${esc(c.title)}</span></button>`).join('')}` : ''}
+      ${remote ? '<p class="side-empty">Your folders show here in the desktop app</p>' : ''}`;
+    _currentFolder = chats?.active ? null : (folders.find(f => f.current) || {}).id || null;
     _highlightSidebarFolder();
     refocus();
   }
@@ -1572,13 +1575,15 @@ const NICE = (() => {
         else NiceChatView.newChat(null);
         return;
       }
-      // Folder links never navigate: Code is already open, and the folder
-      // opens through CodeView so the conversation resets with it.
+      const chat = e.target.closest('[data-code-chat]');
       const folder = e.target.closest('.side-folder, .side-folder-open');
-      if (!folder || typeof CodeView === 'undefined') return;
+      if ((!chat && !folder) || typeof CodeView === 'undefined') return;
       e.preventDefault();
-      if (folder.classList.contains('side-folder-open')) CodeView.openFolder();
-      else if (!folder.classList.contains('active')) CodeView.openRecent(folder.dataset.folder);
+      if (chat) CodeView.openChat(chat.dataset.codeChat);
+      else if (folder.classList.contains('side-folder-open')) CodeView.openFolder();
+      else if (folder.dataset.folder !== _currentFolder) CodeView.openRecent(folder.dataset.folder);
+      // Settings and other account pages keep the last sidebar.
+      if (!_onCodeRoute()) Router.navigate('#/code');
     });
     document.addEventListener('nice:code-folder', _renderSidebarShips);
     if (typeof ChatStore !== 'undefined') {
@@ -2079,8 +2084,7 @@ const NICE = (() => {
     const whole = (view) => Object.assign(view, { ownHead: true });
     Router.on('/shared/:data', whole(lazy('SharedChatView', 'Shared chat', () => typeof SharedChatView !== 'undefined' ? SharedChatView : null))); // A chat shared by link (ChatShare)
     Router.on('/voice', whole(lazy('VoiceView', 'Voice', () => typeof VoiceView !== 'undefined' ? VoiceView : null))); // A spoken conversation with it
-    // Code: one agent on a folder (desktop app). In the iPhone and iPad
-    // app, Code is the remote for Code on the user's computer.
+    // Web and desktop support coding chats. Native mobile uses Remote.
     const appRemote = typeof RemoteView !== 'undefined' && typeof NativeApp !== 'undefined' && NativeApp.isApp();
     Router.on('/code', appRemote ? RemoteView : CodeView);
     if (typeof RemoteView !== 'undefined') Router.on('/remote', RemoteView); // Remote: pair a phone, or work a paired computer

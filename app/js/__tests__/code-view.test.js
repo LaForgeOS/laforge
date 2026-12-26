@@ -117,19 +117,49 @@ beforeEach(() => {
   CodeView._test.reset();
   // Saved conversations (CodeSessions) belong to the test that made them.
   localStorage.removeItem(Utils.KEYS.codeSessions);
+  sessionStorage.removeItem(Utils.KEYS.codeDrafts);
+  sessionStorage.removeItem('nice-code-resume');
   OwnKeys._test.reset();
   delete window.NiceDesktop;
 });
 afterEach(() => { delete window.NiceDesktop; delete globalThis.AgentExecutor; delete globalThis.LLM_MODELS; });
 
 describe('CodeView on the website', () => {
-  it('says Code runs in the desktop app and asks before it changes anything', async () => {
+  it('opens on an editable coding prompt with starters and no project controls', async () => {
     const { el } = await mountView(CodeView);
-    expect(el.querySelector('.code-empty-title').textContent).toBe('Code is in the desktop app');
-    const text = el.querySelector('.code-empty-text').textContent;
-    expect(text).toContain('asks before it changes anything');
-    expect(text).not.toContain('—');
-    expect(el.querySelector('.code-view')).toBeNull();
+    const input = el.querySelector('#code-input');
+    expect(input).toBe(document.activeElement);
+    expect(el.querySelector('#code-mode, .code-panel, #code-open-folder')).toBeNull();
+    input.value = 'Keep this';
+    el.querySelector('[data-code-starter]').click();
+    expect(input.value).toMatch(/^Keep this\n.+error/);
+    expect(document.activeElement).toBe(input);
+    expect(el.querySelector('.code-msg-user')).toBeNull();
+  });
+
+  it('uses no tools, keeps the square stop button and isolates chat history by account', async () => {
+    const { el } = await mountView(CodeView, { state: { user: { id: 'one' } } });
+    const model = slowModel();
+    submitPrompt(el, 'What is a closure?');
+    expect(model.opts().tools).toEqual([]);
+    expect(model.opts().needsTools).toBeUndefined();
+    expect(el.querySelector('#code-send .nc-stop-square')).not.toBeNull();
+    expect(CodeView.remote.snapshot()).toMatchObject({ busy: false, thread: [], ask: null });
+    CodeView.remote.stop();
+    expect(model.opts().shouldStop()).toBe(false);
+    model.reply.resolve({ text: 'Captures a binding.' });
+    await flush();
+    expect(el.textContent).toContain('Captures a binding.');
+    const [{ id }] = CodeView.chats().list;
+    CodeView.openChat();
+    expect(el.textContent).not.toContain('Captures a binding.');
+    CodeView.openChat(id);
+    expect(el.textContent).toContain('Captures a binding.');
+    State.set('user', { id: 'two' });
+    expect(CodeView.chats().list).toEqual([]);
+    expect(el.textContent).not.toContain('Captures a binding.');
+    State.set('user', { id: 'one' });
+    expect(el.textContent).toContain('Captures a binding.');
   });
 
   // A pairing code opens the phone app; no browser can take one.
@@ -140,18 +170,59 @@ describe('CodeView on the website', () => {
 });
 
 describe('CodeView in the desktop app', () => {
-  it('asks for a folder, then shows the conversation and the panel', async () => {
+  it('starts with chat, then adds the panel when a folder opens', async () => {
     const host = fakeHost({ 'README.md': '# Hi' });
     window.NiceDesktop = { code: host };
     const { el } = await mountView(CodeView);
-    expect(el.querySelector('.code-empty-title').textContent).toBe('Open a folder');
-    expect(el.querySelector('.code-empty-text').textContent).toContain('asks before it edits');
+    expect(el.querySelector('#code-input')).not.toBeNull();
+    expect(el.querySelector('.code-panel')).toBeNull();
+    expect(host.list).not.toHaveBeenCalled();
+    el.querySelector('#code-input').value = 'Explain the entry point';
     el.querySelector('#code-open-folder').click();
     await flush();
     expect(host.openFolder).toHaveBeenCalled();
+    expect(el.querySelector('#code-input').value).toBe('Explain the entry point');
     expect(el.querySelector('.code-folder span').textContent).toBe('project');
     expect(el.querySelector('#code-input').getAttribute('placeholder')).toContain('project');
     expect(el.querySelector('.code-panel')).not.toBeNull();
+  });
+
+  it('moves the first draft only once, and leaves it intact if the picker is cancelled', async () => {
+    const host = fakeHost();
+    window.NiceDesktop = { code: host };
+    const { el } = await mountView(CodeView);
+    el.querySelector('#code-input').value = 'Explain this';
+    host.openFolder.mockResolvedValueOnce(null);
+    await CodeView.openFolder();
+    expect(el.querySelector('#code-input').value).toBe('Explain this');
+    await CodeView.openFolder();
+    expect(el.querySelector('#code-input').value).toBe('Explain this');
+    expect(CodeSessions.draft('/Users/me/project')).toBe('Explain this');
+    CodeView.openChat();
+    expect(el.querySelector('#code-input').value).toBe('');
+  });
+
+  it('keeps desktop tools and actions out of chat even if computer control is on', async () => {
+    const host = fakeHost();
+    const computer = { status: async () => ({ supported: true, enabled: true }), onStopped: () => () => {}, resume: vi.fn() };
+    window.NiceDesktop = { code: host, computer };
+    const { el } = await mountView(CodeView, { state: { user: { id: 'u' } } });
+    const model = slowModel();
+    submitPrompt(el, 'What is a pointer?');
+    expect(model.opts().tools).toEqual([]);
+    expect(model.opts().needsTools).toBeUndefined();
+    expect(computer.resume).not.toHaveBeenCalled();
+    expect(host.run).not.toHaveBeenCalled();
+    await CodeView.openFolder();
+    expect(host.openFolder).not.toHaveBeenCalled();
+    model.reply.resolve({ text: 'An address.' });
+    await flush();
+    await CodeView.openFolder();
+    expect(el.textContent).not.toContain('An address.');
+    el.querySelector('[data-code-starter="2"]').click();
+    expect(el.querySelector('#code-input').value).toMatch(/test instructions/);
+    expect(host.run).not.toHaveBeenCalled();
+    expect(model.send).toHaveBeenCalledTimes(1);
   });
 
   it('starts in the prompt when the keyboard is on nothing, or on the page as a whole', async () => {
@@ -4192,6 +4263,45 @@ describe('CodeView attachments', () => {
     return () => { globalThis.ModelCatalog = had; };
   };
 
+  it('keeps unsent files with the chat when the selected folder already has a draft', async () => {
+    window.NiceDesktop = { code: fakeHost() };
+    const { el } = await mountView(CodeView);
+    CodeSessions.keepDraft('/Users/me/project', 'Folder draft');
+    el.querySelector('#code-input').value = 'Chat draft';
+    await pick(el, [file('chat.txt', 'text/plain')]);
+    await CodeView.openFolder();
+    expect(el.querySelector('#code-input').value).toBe('Folder draft');
+    expect(names(el)).toEqual([]);
+    CodeView.openChat();
+    expect(el.querySelector('#code-input').value).toBe('Chat draft');
+    expect(names(el)).toEqual(['chat.txt']);
+  });
+
+  it('offers a blocked guest draft in this tab after sign-in without sending or replacing existing text', async () => {
+    const { el } = await mountView(CodeView);
+    const model = slowModel();
+    const original = globalThis.AuthModal;
+    globalThis.AuthModal = { open: vi.fn() };
+    try {
+      await pick(el, [file('note.txt', 'text/plain')]);
+      submitPrompt(el, 'Review this');
+      expect(AuthModal.open).toHaveBeenCalledOnce();
+      expect(localStorage.getItem(Utils.KEYS.codeDrafts)).toBeNull();
+      CodeSessions.keepDraft('chat:one', 'Existing');
+      State.set('user', { id: 'one' });
+      expect(el.querySelector('#code-input').value).toBe('Existing');
+      expect(names(el)).toEqual([]);
+      el.querySelector('#code-resume').click();
+      expect(el.querySelector('#code-input').value).toBe('Existing\nReview this');
+      expect(names(el)).toEqual(['note.txt']);
+      expect(CodeSessions.draft('chat:guest')).toBe('');
+      expect(model.send).not.toHaveBeenCalled();
+      State.set('user', { id: 'two' });
+      expect(el.querySelector('#code-resume')).toBeNull();
+      expect(names(el)).toEqual([]);
+    } finally { globalThis.AuthModal = original; }
+  });
+
   it('estimates context for the draft and its files when the model has a known limit', async () => {
     const { el } = await ready();
     const input = el.querySelector('#code-input');
@@ -4755,6 +4865,23 @@ describe('CodeView terminal', () => {
     await flush();
     return { host, el, term };
   }
+
+  it('returns from a chat to the current folder without replacing the workspace or its shell', async () => {
+    const { el, host, term } = await withTerminal();
+    host.recent = async () => [{ ...await host.workspace(), id: 'same', current: true }];
+    host.openRecent = vi.fn();
+    el.querySelector('#code-input').value = 'Project draft';
+    CodeView.openChat();
+    expect(el.querySelector('.code-panel')).toBeNull();
+    expect(el.querySelector('#code-input').value).toBe('');
+    await CodeView.openRecent('same');
+    await flush();
+    expect(host.openRecent).not.toHaveBeenCalled();
+    expect(term.kill).not.toHaveBeenCalled();
+    expect(term.open).toHaveBeenCalledTimes(1);
+    expect(el.querySelector('.term-panel')).not.toBeNull();
+    expect(el.querySelector('#code-input').value).toBe('Project draft');
+  });
 
   it('shows a real terminal in the folder when the desktop app has one', async () => {
     const { el, term } = await withTerminal();
@@ -5631,5 +5758,111 @@ describe('CodeView computer control', () => {
     expect(opts.tools.some(id => CodeTools.COMPUTER_IDS.includes(id))).toBe(false);
     expect(bp.config.system_prompt).not.toContain('computer_screenshot');
     expect(computer.resume).not.toHaveBeenCalled();
+  });
+});
+
+describe('Search in the open Code folder', () => {
+  async function searchPanel() {
+    const host = fakeHost();
+    host.search = vi.fn();
+    window.NiceDesktop = { code: host };
+    await host.openFolder();
+    const { el } = await mountView(CodeView);
+    await flush();
+    el.querySelector('[data-tab="search"]').click();
+    const input = el.querySelector('#code-search-input');
+    const status = () => el.querySelector('#code-search-status').textContent;
+    const submit = value => {
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      el.querySelector('#code-search-form button').click();
+    };
+    return { host, el, input, submit, status };
+  }
+
+  it('searches literal text on submit, escapes snippets and adds only a location to the draft', async () => {
+    const { host, el, input, submit } = await searchPanel();
+    const draft = el.querySelector('#code-input');
+    draft.value = 'Please explain';
+    draft.dispatchEvent(new Event('input'));
+    host.search.mockResolvedValue({ filesSearched: 1, matches: [
+      { path: 'src/a.ts', line: 12, text: 'const x = a.b[2] + "<img src=x>";' },
+      { path: '<i>name</i>', line: 5, text: 'a.b[2]' },
+    ] });
+    el.querySelector('#code-search-glob').value = '*.ts';
+    el.querySelector('#code-search-case').click();
+    expect(host.search).not.toHaveBeenCalled();
+    submit('a.b[2]');
+    await flush();
+    expect(host.search).toHaveBeenCalledWith('a\\.b\\[2\\]', { glob: '*.ts', ignoreCase: false });
+    const row = el.querySelector('.code-search-match');
+    expect(row.querySelector('mark').textContent).toBe('a.b[2]');
+    expect(el.querySelector('.code-search-match img, .code-search-match i')).toBeNull();
+    expect(input.value).toBe('a.b[2]');
+    row.click();
+    expect(draft.value).toContain('Please explain');
+    expect(draft.value).toContain('src/a.ts:12');
+    expect(draft.value).not.toContain('const x');
+    expect(document.activeElement).toBe(draft);
+    expect(el.querySelector('#code-thread').textContent).not.toContain('src/a.ts');
+  });
+
+  it('explains blank, failed, incomplete and empty searches, then accepts a retry', async () => {
+    const { host, submit, status } = await searchPanel();
+    submit('    ');
+    expect(host.search).not.toHaveBeenCalled();
+    expect(status()).toContain('Enter text');
+    host.search.mockRejectedValueOnce({ code: 'EACCES', message: '/Users/private/path' })
+      .mockResolvedValueOnce({ matches: [], filesSearched: 1, timedOut: true })
+      .mockResolvedValueOnce({ matches: [], filesSearched: 2, truncated: true })
+      .mockResolvedValueOnce({ matches: [], filesSearched: 3, skipped: { binary: 1 } });
+    submit('literal');
+    await flush();
+    expect(status()).toContain('Could not search');
+    expect(status()).not.toContain('/Users');
+    submit('next');
+    await flush();
+    expect(status()).toContain('timed out');
+    submit('partial');
+    await flush();
+    expect(status()).toContain('limit reached');
+    submit('absent');
+    await flush();
+    expect(status()).toContain('No matches');
+    expect(status()).toContain('skipped');
+    expect(host.search).toHaveBeenLastCalledWith('absent', { glob: '', ignoreCase: true });
+  });
+
+  it('keeps results in Search when switching panels and discards older replies', async () => {
+    const { el, host, submit, status } = await searchPanel();
+    const old = deferred();
+    host.search.mockReturnValueOnce(old.promise)
+      .mockResolvedValueOnce({ matches: [{ path: 'new.js', line: 4, text: 'new' }], filesSearched: 1 });
+    submit('old');
+    expect(status()).toContain('Searching');
+    submit('new');
+    await flush();
+    el.querySelector('[data-tab="files"]').click();
+    await flush();
+    old.resolve({ matches: [{ path: 'old.js', line: 2, text: 'old' }], filesSearched: 1 });
+    await flush();
+    expect(el.querySelector('.code-search-match')).toBeNull();
+    el.querySelector('[data-tab="search"]').click();
+    expect(el.querySelector('.code-search-match').textContent).toContain('new.js:4');
+    expect(host.search).toHaveBeenCalledTimes(2);
+  });
+
+  it('clears the query and rejects a late result from another folder', async () => {
+    const { el, host, submit } = await searchPanel();
+    const old = deferred();
+    host.search.mockReturnValueOnce(old.promise);
+    submit('old');
+    host.openFolder.mockResolvedValueOnce({ root: '/Users/me/new', name: 'new' });
+    changeFolder(el);
+    await flush();
+    old.resolve({ matches: [{ path: 'private.js', line: 1, text: 'old' }], filesSearched: 1 });
+    await flush();
+    expect(el.querySelector('#code-search-input').value).toBe('');
+    expect(el.querySelector('.code-search-match')).toBeNull();
   });
 });

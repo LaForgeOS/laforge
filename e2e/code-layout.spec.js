@@ -1,9 +1,8 @@
 import { test, expect, setTheme, faults, alone } from './test.js';
 import { chromiumOnly } from './devices.js';
 
-// Code runs only in the desktop app, which is Chromium (Electron), in a
-// window: never in Safari or on a phone.
-test.beforeEach(() => chromiumOnly('Code runs only in the desktop app, which is Chromium'));
+// The folder tools run in the desktop app, which uses Chromium (Electron).
+test.beforeEach(() => chromiumOnly('the folder tools run in the desktop app'));
 
 // The live database is never asked: these run as a fake or signed-out user,
 // and every request they made there was refused (about 10,000 a week in its logs).
@@ -39,6 +38,10 @@ async function openCode(page, { width, height, sessions = [], browser = false, t
     const shell = { open: async () => { setTimeout(() => say({ id: 1, data: terminal }), 50); return { id: 1 }; }, write: none, resize: none, kill: none, onData: (fn) => { say = fn; return () => {}; }, onExit: () => () => {} };
     window.NiceDesktop = { ...(terminal ? { terminal: shell } : {}), ...(browser ? { browser: { state: none, place: none, open: none, back: none, forward: none, reload: none, stop: none, onState: () => () => {}, screenshot: shot } } : {}), code: {
       openFolder: async () => ws, openRecent: async () => ws, workspace: async () => ws, recents: async () => [],
+      search: async (pattern, options) => {
+        window.__search = { pattern, options };
+        return { matches: [{ path: 'src/cart.ts', line: 42, text: 'return items.length;' }], filesSearched: 3 };
+      },
       list: async (dir) => ({ path: dir, entries: [{ name: 'README.md', type: 'file' }], truncated: false }),
       read: async (path) => ({ path, content: '# hi', totalLines: 1, startLine: 1, endLine: 1 }),
       run: async () => ({ id: 1, exitCode: 0, stdout: '', stderr: '', timedOut: false, killed: false }),
@@ -111,6 +114,36 @@ const taskScript = () => [
 ];
 
 test.describe('Code layout', () => {
+  test('Files and Search add references to a draft without sending it', async ({ page }) => {
+    await openCode(page, { width: 1380, height: 820 });
+    const prompt = page.locator('#code-input');
+    await prompt.fill('Review this');
+    await page.locator('.code-tree-row', { hasText: 'README.md' }).click();
+    await page.locator('#code-file-reference').click();
+    await expect(prompt).toHaveValue(/README\.md/);
+    await expect(page.locator('.code-chat-tools')).toBeHidden();
+    await page.locator('#code-panel-close').click();
+    await page.locator('[data-panel="search"]').click();
+    await expect(page.locator('.code-chat-tools')).toBeHidden();
+    await expect(page.locator('[data-tab="search"]')).toHaveAttribute('aria-selected', 'true');
+    await page.locator('#code-search-glob').fill('*.ts');
+    await page.locator('#code-search-case').check();
+    const query = page.locator('#code-search-input');
+    await query.fill('items.length');
+    await query.press('Enter');
+    const row = page.locator('.code-search-match');
+    await expect(row.locator('mark')).toHaveText('items.length');
+    expect(await page.evaluate(() => window.__search)).toEqual({
+      pattern: 'items\\.length', options: { glob: '*.ts', ignoreCase: false },
+    });
+    await row.click();
+    await expect(prompt).toHaveValue(/Review this/);
+    await expect(prompt).toHaveValue(/README\.md/);
+    await expect(prompt).toHaveValue(/src\/cart\.ts:42/);
+    await expect(prompt).toBeFocused();
+    await expect(page.locator('.code-msg-user')).toHaveCount(0);
+  });
+
   test('a long thread with failed steps never lets the page scroll away', async ({ page }) => {
     // Each failed step holds text for screen readers only, far down the thread.
     const thread = Array.from({ length: 12 }, (_, i) => turn(i, 'error')).flat();
@@ -897,7 +930,7 @@ test("no word stands alone in Code's own notes", async ({ page }) => {
   await page.addStyleTag({ content: '.code-thread-empty { max-width:var(--at, 360px) !important; }' });
   for (const at of [180, 220, 260, 300, 340, 360]) {
     await page.evaluate((w) => document.documentElement.style.setProperty('--at', w + 'px'), at);
-    expect(await alone(page, '.code-thread-empty'), `${at}px`).toEqual([]);
+    expect(await alone(page, '.code-thread-empty p'), `${at}px`).toEqual([]);
   }
   await page.getByRole('button', { name: /^Permission mode:/ }).click();
   await expect(page.locator('.mode-menu-note').first()).toBeVisible();

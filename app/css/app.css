@@ -1016,6 +1016,8 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
    and the section title need the open width. The list is the part of the
    sidebar that stretches and scrolls, so a long one never pushes the
    account footer off screen. */
+.side-code-chat { border:0; cursor:pointer; background:none; text-align:left; flex:none; }
+.side-code-heading { margin-top:16px; }
 .side-ships { display:flex; flex-direction:column; gap:2px; padding:4px 8px 0; flex:1 1 auto; min-height:0; overflow-y:auto; scrollbar-width:thin; }
 .side-link > span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 /* A project row: the link fills it and the dot button sits over its right
@@ -7041,7 +7043,10 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
   background:var(--bg); color:var(--text); font-family:var(--font-b); font-size:var(--text-sm); line-height:var(--lh-snug);
 }
 .code-session-edit:focus-visible { outline:2px solid var(--accent); outline-offset:-1px; }
-.code-chat-tools { display:flex; gap:2px; }
+.code-chat-tools { display:flex; gap:2px; max-width:70%; }
+.code-chat-tools .code-icon-btn { flex-shrink:1; min-width:0; }
+/* One row of tools, in the panel when open and the chat header when closed. */
+.code-view:not(.code-panel-closed) .code-chat-tools { display:none; }
 .code-icon-btn {
   display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;
   width:32px; height:32px; padding:0; border:0; border-radius:calc(var(--radius) * .8); background:none;
@@ -7073,7 +7078,38 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
    most themes, and the thread's text would show through the button. */
 .code-latest:hover { background-image:linear-gradient(var(--tint, var(--surface)), var(--tint, var(--surface))); }
 .code-latest:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-.code-thread-empty { margin:auto; max-width:360px; text-align:center; text-wrap:balance; color:var(--text-muted); font-size:var(--text-sm); line-height:var(--lh-base); }
+.code-thread-empty {
+  margin:auto; max-width:520px; text-align:center; text-wrap:balance; overflow-wrap:anywhere;
+  color:var(--text-muted); font-size:var(--text-sm); line-height:var(--lh-base);
+}
+.code-thread-empty .code-welcome-icon { width:36px; height:36px; color:var(--text); margin-bottom:10px; }
+.code-thread-empty h1 {
+  margin:0; color:var(--text); font-size:var(--text-xl); font-weight:var(--fw-bold);
+  line-height:var(--lh-tight); letter-spacing:var(--tracking-display);
+}
+.code-thread-empty p { margin:10px auto 0; max-width:48ch; font-size:var(--text-base); text-wrap:balance; }
+.code-starters { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin-top:22px; }
+.code-starters button {
+  display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:8px 13px;
+  border-radius:calc(var(--radius) * 2); border:1px solid var(--border); background:var(--bg2);
+  font-family:var(--font-b); font-size:var(--text-sm); color:var(--text); cursor:pointer;
+}
+.code-starters .icon { color:var(--text-muted); }
+.code-starters button:hover { background:var(--surface2); border-color:var(--border-hi, var(--text-muted)); }
+.code-download { display:inline-flex; gap:6px; align-items:center; margin-top:20px; color:var(--text-muted); text-decoration:none; }
+.code-download:hover { color:var(--text); text-decoration:underline; }
+.code-download .icon { width:14px; height:14px; flex:none; }
+.code-resume { display:flex; align-items:center; justify-content:center; gap:6px; }
+.code-chat-label { order:2; color:var(--text-muted); font-size:var(--text-sm); white-space:nowrap; }
+@container nc-dock (max-width:320px) { .code-chat-label { display:none; } }
+@media (pointer:coarse) { .code-starters button { min-height:44px; } }
+@media (max-height:560px), (max-width:900px) and (max-height:740px) {
+  .code-view:not(.code-panel-closed) .code-thread:has(.code-thread-empty) { padding:4px 10px; }
+  .code-view:not(.code-panel-closed) .code-thread-empty p { margin-top:4px; font-size:var(--text-sm); }
+  .code-view:not(.code-panel-closed) .code-starters button { padding:6px 8px; }
+  .code-thread-empty .code-welcome-icon { display:none; }
+  .code-starters, .code-download { margin-top:10px; }
+}
 .code-msg { max-width:760px; color:var(--text); font-size:var(--text-base); line-height:var(--lh-base); overflow-wrap:anywhere; }
 .code-msg pre { overflow-x:auto; }
 .code-msg :is(ol, ul) { padding-inline-start:1.5em; }
@@ -7187,6 +7223,7 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 .code-prompt > .nc-files { flex-shrink:1; min-height:26px; overflow-y:auto; }
 .code-prompt.is-drop { border-style:dashed; }
 #code-input { flex:0 1 auto; max-height:240px; }
+#code-input:placeholder-shown { white-space:nowrap; text-overflow:ellipsis; }
 @media (max-width:900px) { .code-prompt { margin:8px 12px 12px; } }
 /* Mode menu (ModeMenu): a prompt bar's mode button and its menu. The menu
    is fixed and placed by script, so it never clips inside a scroller. */
@@ -7260,13 +7297,21 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
   border-left:1px solid var(--border); background:var(--bg2);
 }
 .code-panel-hdr {
-  display:flex; align-items:center; gap:4px; flex-shrink:0;
+  container:code-tools / inline-size; display:flex; align-items:center; gap:4px; flex-shrink:0;
   padding:8px 8px 8px 12px; border-bottom:1px solid var(--border);
 }
 .code-panel-tabs { display:flex; align-items:center; gap:4px; }
 .code-panel-tab {
-  padding:6px 10px; border:0; border-radius:calc(var(--radius) * .8); background:none; cursor:pointer;
+  display:inline-flex; align-items:center; justify-content:center; gap:6px; min-width:32px; height:32px;
+  padding:6px 8px; border:0; border-radius:calc(var(--radius) * .8); background:none; cursor:pointer;
   color:var(--text-muted); font-family:var(--font-b); font-size:var(--text-sm); font-weight:var(--fw-medium);
+}
+.code-panel-tab span { display:none; }
+@container code-tools (min-width:428px) { .code-panel-tab.active span { display:inline; } }
+@container code-tools (max-width:335px) {
+  .code-panel-tabs { flex:1; min-width:0; gap:0; }
+  .code-panel-tab { min-width:0; padding:0; flex:1; max-width:32px; }
+  .code-panel-close { width:26px; }
 }
 .code-panel-tab:hover { color:var(--text); }
 .code-panel-tab.active { background:var(--surface2); color:var(--text); }
@@ -7298,12 +7343,121 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
   position:sticky; bottom:0; flex-shrink:0; display:flex; align-items:center; height:var(--code-tree-foot-h);
   padding:0 12px; border-top:1px solid var(--border); background:var(--bg2);
 }
+
+/* Search the open folder. Wrap long paths and snippets within the pane. */
+
+/* Local Git controls and the status of the workspace. */
+.code-git {
+  flex:none; padding:12px; color:var(--text); font-size:var(--text-sm); line-height:var(--lh-base);
+  overflow-wrap:anywhere; container:code-git / inline-size;
+}
+.code-git-head, .code-git-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+#code-git-current { font-weight:var(--fw-medium); }
+.code-git .btn { flex:none; justify-content:center; min-height:32px; border-radius:var(--radius); font-size:var(--text-xs); }
+.code-git :disabled { cursor:default; opacity:.6; }
+#code-git-status, #code-git-hint, #code-git-track { font-size:var(--text-xs); color:var(--text-muted); }
+#code-git-status { margin:8px 0; }
+#code-git-error { white-space:pre-wrap; color:var(--text-muted); font:inherit; }
+#code-git-controls { margin-top:14px; padding-top:12px; border-top:1px solid var(--border); }
+.code-git-row { margin:5px 0 12px; }
+.code-git-row :is(input, select) {
+  min-width:0; flex:1; width:100%; min-height:32px; padding:6px 8px;
+  border:1px solid var(--border); border-radius:var(--radius); background:var(--bg);
+  color:var(--text); font-family:var(--font-b); font-size:var(--text-sm); text-overflow:ellipsis;
+}
+@container code-git (max-width:298px) {
+  .code-git-row { flex-direction:column; align-items:stretch; gap:6px; }
+}
+#code-git-files h3 { margin:18px 0 6px; font-size:var(--text-sm); font-weight:var(--fw-medium); }
+.code-git-file {
+  display:flex; align-items:center; gap:8px; width:100%; padding:9px 4px;
+  border:0; border-top:1px solid var(--border); background:none; cursor:pointer;
+  color:var(--text); font-family:var(--font-m); font-size:var(--text-xs); text-align:left;
+}
+.code-git-file bdi { flex:1; overflow-wrap:anywhere; white-space:pre-wrap; }
+.code-git-file span, .code-git-file .icon { color:var(--text-muted); font-family:var(--font-b); flex:none; }
+.code-git-file:hover { background:var(--tint, var(--surface)); }
+
+/* Keep repeated spaces in approved commands and paths visible. */
+body:has(.code-view) .confirm-msg { white-space:pre-wrap; }
+body:has(.code-view) .confirm-box { max-width:560px; }
+body:has(.code-view) .confirm-box .modal-title { overflow-wrap:anywhere; }
+/* The run stays visible while switching tools. */
+.code-panel-tab.is-running, .code-chat-tools .is-running { box-shadow:inset 0 -2px var(--accent); color:var(--text); }
+.code-job:not([hidden]), .code-check-top, .code-check-line, .code-check-counts {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;
+}
+.code-job, .code-checks { flex:none; padding:12px; font-size:var(--text-sm); line-height:var(--lh-base); overflow-wrap:anywhere; }
+.code-job { background:var(--surface2); padding-block:6px; }
+.code-job button[hidden], .code-check-row[hidden] { display:none; }
+.code-checks .btn, .code-job .btn { min-height:30px; font-size:var(--text-xs); justify-content:center; }
+.code-checks .btn[aria-pressed="true"] { background:var(--text); color:var(--bg); }
+.code-checks strong, .code-check-top label { font-weight:var(--fw-medium); }
+.code-check-form input {
+  width:100%; margin-top:8px; padding:8px 10px; border-radius:var(--radius); border:1px solid var(--border);
+  background:var(--bg); color:var(--text); font:var(--text-sm) var(--font-m);
+}
+.code-check-hint, .code-check-top span, .code-check-counts, .code-check-summary code, .code-check-error {
+  color:var(--text-muted); font-size:var(--text-xs); margin:5px 0 0;
+}
+.code-check-error { color:var(--text); border-left:2px solid var(--color-error); padding-left:8px; }
+.code-check-report { margin-top:14px; border-top:1px solid var(--border); }
+.code-check-empty { padding:36px 8px; display:grid; justify-items:center; gap:6px; text-align:center; color:var(--text-muted); }
+.code-check-empty strong { color:var(--text); }
+.code-check-summary, .code-check-row { padding-block:10px; }
+.code-check-counts { justify-content:flex-start; gap:10px; color:var(--text); }
+.code-check-output summary { cursor:pointer; color:var(--text-muted); font-size:var(--text-xs); padding-block:6px; }
+.code-check-log {
+  padding:10px; margin-block:6px; border-radius:var(--radius); background:var(--bg); font:var(--text-xs)/var(--lh-base) var(--font-m);
+  white-space:pre-wrap; overflow:auto; max-height:40vh; user-select:text;
+}
+.code-check-group, .code-check-clear, .code-check-issues { margin-top:12px; }
+.code-check-list { list-style:none; padding:0; margin:8px 0; }
+.code-check-row { border-top:1px solid var(--border); }
+.code-check-line { justify-content:flex-start; flex-wrap:nowrap; }
+.code-result-tag { display:inline-flex; align-items:center; gap:6px; font-size:var(--text-xs); text-transform:capitalize; }
+.code-result-tag::before { content:''; width:7px; height:7px; background:var(--status, var(--text-muted)); border-radius:50%; }
+.code-check-row[data-status="passed"] { --status:var(--color-success); }
+.code-check-row:is([data-status="failed"],[data-status="error"]) { --status:var(--color-error); }
+.code-check-row[data-status="warning"] { --status:var(--color-warning); }
+.code-check-add { margin-left:auto; }
+.code-check-path {
+  border:0; background:none; padding:4px; text-align:left; min-width:0; overflow-wrap:anywhere;
+  cursor:pointer; text-decoration:underline; color:var(--text); font:var(--text-xs) var(--font-m);
+}
+.code-file-target { color:inherit; background:color-mix(in srgb, var(--color-warning) 25%, transparent); }
+.code-search { flex:none; padding:12px; }
+#code-search-form { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; }
+#code-search-form > input {
+  min-width:0; width:100%; padding:7px 10px; border:1px solid var(--border); border-radius:var(--radius);
+  background:var(--bg); color:var(--text); font-family:var(--font-b); font-size:var(--text-sm);
+}
+#code-search-form > input:focus { border-color:var(--accent); }
+#code-search-form button { justify-content:center; font-size:var(--text-xs); }
+#code-search-form label {
+  display:flex; align-items:center; gap:5px; cursor:pointer; color:var(--text-muted); font-size:var(--text-xs);
+}
+#code-search-case { accent-color:var(--accent); }
+#code-search-status { margin:12px 0; font-size:var(--text-xs); line-height:var(--lh-base); color:var(--text-muted); }
+.code-search-match {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:4px 8px;
+  width:100%; padding:10px 6px; border:0; border-top:1px solid var(--border); cursor:pointer;
+  background:none; color:var(--text); font-family:var(--font-m); font-size:var(--text-xs); line-height:var(--lh-base);
+  text-align:left; overflow-wrap:anywhere;
+}
+.code-search-match:hover { background:var(--tint, var(--surface)); }
+.code-search-match .icon { color:var(--text-muted); }
+.code-search-match code { grid-column:1 / -1; color:var(--text-muted); font:inherit; }
+.code-search-match mark { color:var(--text); background:color-mix(in srgb, var(--accent) 22%, transparent); }
+
+
 /* Back and the file's name stay put both ways, and over the line numbers
    (sticky too, and later in the page, so they would paint on top). */
 .code-file-hdr {
   position:sticky; top:0; left:0; z-index:2; display:flex; align-items:center; gap:6px;
   padding:6px 8px; border-bottom:1px solid var(--border); background:var(--bg2);
 }
+#code-file-reference { margin-left:auto; }
 .code-file-path { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-muted); font-family:var(--font-m); font-size:var(--text-sm); }
 /* An opened file: its lines' numbers stay in view as a long line is scrolled to. */
 .code-file-view { display:flex; align-items:flex-start; min-width:max-content; }
@@ -7439,22 +7593,6 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 .vault-server-grid select option { background:var(--bg); color:var(--text); }
 .vault-server-grid input:focus-visible, .vault-server-grid select:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
 @media (max-width:560px) { .vault-server-grid { grid-template-columns:minmax(0, 1fr); gap:4px; } .vault-server-grid label:not(:first-child) { margin-top:var(--space-xs); } }
-.code-empty {
-  display:flex; flex-direction:column; align-items:center; gap:12px;
-  max-width:480px; margin:24vh auto 0; padding:0 24px; text-align:center;
-}
-.code-empty-icon { width:40px; height:40px; color:var(--text-muted); }
-.code-empty-title { margin:0; font-size:var(--text-xl); font-weight:var(--fw-bold); line-height:var(--lh-tight); letter-spacing:var(--tracking-display); text-wrap:balance; }
-.code-empty-text { margin:0 0 12px; max-width:36ch; color:var(--text-muted); font-size:var(--text-base); line-height:var(--lh-base); text-wrap:balance; }
-.code-empty-go {
-  display:inline-flex; align-items:center; min-height:40px; padding:0 20px; border:0; border-radius:999px;
-  background:var(--accent); color:var(--on-accent, var(--bg)); text-decoration:none; cursor:pointer;
-  font-family:var(--font-b); font-size:var(--text-sm); font-weight:var(--fw-medium); transition:opacity .15s;
-}
-.code-empty-go:hover { opacity:.88; }
-.code-empty-go:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-@media (pointer:coarse) { .code-empty-go { min-height:44px; } }
-
 /* Narrow windows stack the panel under the chat, but not short landscape
    ones (the range of the landscape rule above): there a chat row can't
    hold its header, the thread and the prompt, so the columns stay. */
