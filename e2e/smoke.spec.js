@@ -801,12 +801,13 @@ test.describe('Sign-in page', () => {
     await expect(button.locator('svg:visible use')).toHaveAttribute('href', '#icon-laforge');
     const [b, c] = [await button.boundingBox(), await page.locator('.auth-tabs').boundingBox()];
     expect(c.y).toBeGreaterThanOrEqual(b.y + b.height);
-    // On a computer the form keeps to the left and the core fills the page behind it.
+    // On a computer the form keeps to the right and the core fills the page behind it.
     if (!phone && page.viewportSize().width > page.viewportSize().height) {
       const [wide, k] = [await page.locator('.auth-wrap').boundingBox(), await core.boundingBox()];
-      expect(c.x + c.width).toBeLessThan(wide.x + wide.width / 2);
+      expect(c.x).toBeGreaterThan(wide.x + wide.width / 2);
+      expect(k.x + k.width / 2).toBeLessThan(wide.x + wide.width / 2);
       expect(k.width).toBeGreaterThan(wide.width * 0.8);
-      expect(k.x).toBeLessThan(c.x + c.width);
+      expect(k.x + k.width).toBeGreaterThan(c.x);
       // Privacy and Terms go with the form, a little under its last buttons.
       // Read at one instant, as the closing menu may still be moving the page.
       const under = await page.evaluate(() => {
