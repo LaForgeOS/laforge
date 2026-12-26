@@ -109,7 +109,7 @@ const Subscription = (() => {
     return true;
   }
 
-  /** Add `dollars` of La Forge credit (whole dollars, $5 to $1,000), with
+  /** Add `dollars` of LaForge credit (whole dollars, $5 to $1,000), with
       its volume bonus (TokenConfig.bonusCents). The stripe-tokens function
       prices the purchase itself and returns a Stripe Checkout URL; the
       webhook credits the balance once it's paid. Resolves false when it

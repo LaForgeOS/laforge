@@ -57,7 +57,7 @@ describe('TwoStep.start', () => {
     const s = await TwoStep.start();
     expect(mfa.unenroll).toHaveBeenCalledTimes(1);
     expect(mfa.unenroll).toHaveBeenCalledWith({ factorId: 'old' });
-    expect(mfa.enroll).toHaveBeenCalledWith(expect.objectContaining({ factorType: 'totp', issuer: 'La Forge' }));
+    expect(mfa.enroll).toHaveBeenCalledWith(expect.objectContaining({ factorType: 'totp', issuer: 'LaForge' }));
     expect(s).toEqual({ id: 'new', qr: expect.stringContaining('data:image'), secret: 'ABC123' });
   });
 });
@@ -176,7 +176,7 @@ describe('recovery codes', () => {
     const note = document.querySelector('#two-step-codes .two-step-error');
     document.querySelector('[data-download]').click();
     await flush();
-    expect(saveFile).toHaveBeenCalledWith('la-forge-recovery-codes.txt', expect.any(Blob));
+    expect(saveFile).toHaveBeenCalledWith('laforge-recovery-codes.txt', expect.any(Blob));
     expect(note.textContent).toBe('');
     document.querySelector('[data-download]').click();
     await flush();
@@ -285,7 +285,7 @@ describe('TwoStep.ask', () => {
     // Not the code's fault: said so, in plain words.
     error = new Error('Failed to fetch');
     await submit();
-    expect(document.querySelector('.two-step-error').textContent).toMatch(/^Couldn't reach La Forge/);
+    expect(document.querySelector('.two-step-error').textContent).toMatch(/^Couldn't reach LaForge/);
     document.querySelector('[data-signout]').click();
     await expect(p).resolves.toBe(false);
   });

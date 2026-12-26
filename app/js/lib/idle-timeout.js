@@ -1,7 +1,7 @@
 /* ═══════════════════════════════════════════════════════════════════
    NICE — IdleTimeout
    Signs the user out after 30 minutes with no activity (and a 5-minute
-   warning), counted across every La Forge tab in the browser. Signing out
+   warning), counted across every LaForge tab in the browser. Signing out
    ends the session in all of them, so a tab left in the background must
    not do it while the user works in another: each tab writes when it was
    last used to localStorage, and a tab's timer, when it fires, goes by the

@@ -168,7 +168,7 @@ describe('the foot of the sign-in page and of the window', () => {
     expect([...foot.querySelectorAll('a')].map(a => [a.textContent, a.href])).toEqual([
       ['Privacy', 'https://laforgeos.com/privacy'], ['Terms', 'https://laforgeos.com/terms'],
     ]);
-    expect(foot.firstElementChild.textContent).toBe('La Forge open source · Apache 2.0');
+    expect(foot.firstElementChild.textContent).toBe('LaForge open source · Apache 2.0');
     AuthModal.close();
   });
 });
@@ -185,13 +185,13 @@ describe('AuthModal — the heading and the password minimum', () => {
 
   it('names what each tab does, and says which is on', () => {
     const on = () => [...document.querySelectorAll('.auth-tab[aria-pressed="true"]')].map(t => t.dataset.tab);
-    expect(heading()).toBe('Sign in to La Forge');
+    expect(heading()).toBe('Sign in to LaForge');
     expect(on()).toEqual(['signin']);
     tab('signup');
-    expect(heading()).toBe('Create your La Forge account');
+    expect(heading()).toBe('Create your LaForge account');
     expect(on()).toEqual(['signup']);
     tab('signin');
-    expect(heading()).toBe('Sign in to La Forge');
+    expect(heading()).toBe('Sign in to LaForge');
   });
 
   it('asks for at least 8 characters, and says so before asking the server', async () => {
@@ -388,9 +388,9 @@ describe('ProfileView — the heading and the password minimum', () => {
   });
 
   it('switches its heading with the tab', () => {
-    document.body.innerHTML = '<h2 id="profile-auth-title">Sign in to La Forge</h2><form id="form-signin"></form><form id="form-signup"></form>';
+    document.body.innerHTML = '<h2 id="profile-auth-title">Sign in to LaForge</h2><form id="form-signin"></form><form id="form-signup"></form>';
     ProfileView._switchTab('signup');
-    expect(document.getElementById('profile-auth-title').textContent).toBe('Create your La Forge account');
+    expect(document.getElementById('profile-auth-title').textContent).toBe('Create your LaForge account');
   });
 });
 
@@ -480,7 +480,7 @@ describe('"Keep me signed in"', () => {
 });
 
 describe('a sign-in that fails', () => {
-  const lost = "Couldn't reach La Forge. Check your connection and try again.";
+  const lost = "Couldn't reach LaForge. Check your connection and try again.";
   const submit = async (id) => { document.getElementById(id).dispatchEvent(new Event('submit', { cancelable: true })); await new Promise(r => setTimeout(r)); };
   beforeEach(() => { AuthModal.close(); AuthModal.open(); });
 

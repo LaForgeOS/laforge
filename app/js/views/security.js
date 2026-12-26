@@ -1,6 +1,6 @@
 /* ═══════════════════════════════════════════════════════════════════
-   La Forge — Security View
-   What La Forge holds for this account and where it keeps it: how you
+   LaForge — Security View
+   What LaForge holds for this account and where it keeps it: how you
    sign in, the apps you connected, your own API keys, what Code may do
    and where your chats are saved. Everything here is read from the
    account or this device; nothing is a sample or a self-reported score.
@@ -44,7 +44,7 @@ const SecurityView = (() => {
   /* ── Section bodies: repainted when their data changes ──────── */
 
   function _signInBody(user) {
-    if (!user) return _row('Not signed in', 'Sign in to use La Forge\'s models and connect your apps.', '<a class="btn btn-sm btn-primary" href="#/profile">Sign in</a>');
+    if (!user) return _row('Not signed in', 'Sign in to use LaForge\'s models and connect your apps.', '<a class="btn btn-sm btn-primary" href="#/profile">Sign in</a>');
     const last = user.last_sign_in_at ? Utils.formatDateTime(user.last_sign_in_at) : '';
     return _row(_esc(user.email || 'Your account'), 'Signed in with ' + _esc(_methods(user)) + (last ? '. Last sign-in ' + _esc(last) + '.' : '.'))
       + (/Email/.test(_methods(user)) ? _row('Password', 'Changing it signs out your other devices.', '<button class="btn btn-sm" id="sec-password">Change</button>') : '')
@@ -58,7 +58,7 @@ const SecurityView = (() => {
     const f = _twoStep.factor;
     if (f) {
       const since = f.created_at ? ' Added ' + _esc(Utils.formatDate(f.created_at)) + '.' : '';
-      return _row('<span class="status-dot dot-g" aria-hidden="true"></span> On', 'Each sign-in asks for a code from your authenticator app. Until you enter it, La Forge\'s servers keep your account\'s data locked, on every device.' + since, '<button class="btn btn-sm" id="sec-two-step-btn" data-action="off">Turn off</button>')
+      return _row('<span class="status-dot dot-g" aria-hidden="true"></span> On', 'Each sign-in asks for a code from your authenticator app. Until you enter it, LaForge\'s servers keep your account\'s data locked, on every device.' + since, '<button class="btn btn-sm" id="sec-two-step-btn" data-action="off">Turn off</button>')
         + _codesRow();
     }
     return _row('Off', 'Ask for a code from an authenticator app each time you sign in, so a password alone can\'t open your account.', '<button class="btn btn-sm" id="sec-two-step-btn" data-action="on">Turn on</button>');
@@ -86,7 +86,7 @@ const SecurityView = (() => {
     }
     if (!rows.length) {
       return user
-        ? _row('No apps connected', 'When you connect an app, La Forge\'s server keeps its sign-in for your account. You can disconnect it at any time.')
+        ? _row('No apps connected', 'When you connect an app, LaForge\'s server keeps its sign-in for your account. You can disconnect it at any time.')
         : _row('Sign in to connect apps', 'Sign in to keep connections with your account.');
     }
     return rows.map(c => {
@@ -116,8 +116,8 @@ const SecurityView = (() => {
 
   function _dataBody(user) {
     const route = _desktop()
-      ? 'A message to one of La Forge\'s models goes through its servers to the provider; one on your own key or server goes straight there.'
-      : 'To answer, a message goes through La Forge\'s servers to the model\'s provider.';
+      ? 'A message to one of LaForge\'s models goes through its servers to the provider; one on your own key or server goes straight there.'
+      : 'To answer, a message goes through LaForge\'s servers to the model\'s provider.';
     const synced = typeof ChatSync !== 'undefined' && ChatSync.enabled();
     const where = Utils.here();
     // Said here too when the newest are not in the account yet.
@@ -140,7 +140,7 @@ const SecurityView = (() => {
   function _shell() {
     const desktop = _desktop();
     const keys = desktop
-      ? `<p class="settings-row-desc">Keys are stored encrypted on this computer. The desktop app sends each one only to its provider or server, never to La Forge's servers.</p>
+      ? `<p class="settings-row-desc">Keys are stored encrypted on this computer. The desktop app sends each one only to its provider or server, never to LaForge's servers.</p>
          <div data-body="keys"></div>
          <div class="settings-actions"><a class="btn btn-sm" href="${OwnKeys.KEYS_ROUTE}">Manage API keys</a></div>`
       : _row('Only in the desktop app', 'The desktop app can use your own API keys. It stores them encrypted on your computer and sends each one only to its provider.');
@@ -198,7 +198,7 @@ const SecurityView = (() => {
       btn.disabled = true;
       try {
         if (btn.dataset.action === 'on') await TwoStep.openSetup(btn);
-        else if (await Confirm.ask({ title: 'Turn off two-step sign-in?', message: 'La Forge will stop asking for a code when you sign in.', confirm: 'Turn off', danger: true })) await TwoStep.turnOff(_twoStep.factor.id);
+        else if (await Confirm.ask({ title: 'Turn off two-step sign-in?', message: 'LaForge will stop asking for a code when you sign in.', confirm: 'Turn off', danger: true })) await TwoStep.turnOff(_twoStep.factor.id);
       } catch (err) {
         if (typeof Notify !== 'undefined') Notify.send({ title: 'Two-step sign-in', message: Utils.plainError(err), type: 'error' });
       }

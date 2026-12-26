@@ -27,7 +27,7 @@ describe('the Profile header row', () => {
   it('is off for the sign-in card, whose title is the page\'s heading', () => {
     ProfileView.render(el);
     expect(head().hidden).toBe(true);
-    expect(el.querySelector('h1').textContent).toBe('Sign in to La Forge');
+    expect(el.querySelector('h1').textContent).toBe('Sign in to LaForge');
   });
 
   it('comes back on signing in, and goes again on signing out', () => {

@@ -687,7 +687,7 @@ test.describe('Sign-in window', () => {
     await waitForApp(page);
     const box = page.locator('.auth-modal');
     await expect(box).toBeVisible();
-    await expect(box).toHaveAccessibleName('Sign in to La Forge');
+    await expect(box).toHaveAccessibleName('Sign in to LaForge');
     await expect(box).toHaveAccessibleDescription('Sign in to chat and connect your apps, or close this to look around.');
     // The sign-in page's own form and picture, under the header: no title,
     // no card, nothing of the page beneath showing through.
@@ -777,7 +777,7 @@ test.describe('Sign-in page', () => {
     await waitForApp(page);
     await page.evaluate(() => { location.hash = '#/profile'; });
     await expect(page.locator('.auth-card')).toBeVisible();
-    await expect(page.getByRole('heading', { level: 1, name: 'Sign in to La Forge' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Sign in to LaForge' })).toBeVisible();
     // Its own heading does: no "Profile" row.
     await expect(page.locator('#app-page-head')).toBeHidden();
     // Over the form, NICE's core from the voice screen, moving.
@@ -837,7 +837,7 @@ test.describe('Sign-in page', () => {
     await page.locator('#si-forgot-btn').dispatchEvent('click');
     await expect(page.locator('#si-error')).toHaveText('Enter your email above first.');
     await page.locator('.auth-tab[data-tab="signup"]').dispatchEvent('click');
-    await expect(page.getByRole('heading', { level: 1, name: 'Create your La Forge account' })).toBeAttached();
+    await expect(page.getByRole('heading', { level: 1, name: 'Create your LaForge account' })).toBeAttached();
     expect((await pills()).every(x => x.h === tall && x.round)).toBe(true);
     // Every other page has its row back.
     await page.evaluate(() => { location.hash = '#/settings'; });

@@ -24,7 +24,7 @@ const TokenConfig = (() => {
   /* `pricing` is the provider's published rate in $ per 1M tokens for input
      and output, as nice-ai's MODEL_PRICING has it, and `long` what the
      maker asks instead for the whole of a message that sends more than
-     `over` tokens (LONG_PRICING). La Forge charges it × MARKUP. Free models
+     `over` tokens (LONG_PRICING). LaForge charges it × MARKUP. Free models
      have no pool and cost nothing. Any model not listed is treated as free
      by isFreeModel(). */
   const MARKUP = 2;
@@ -52,7 +52,7 @@ const TokenConfig = (() => {
     'gemini-2-5-pro':     { pool: 'standard', tier: 'standard', pricing: { input: 4.00,  output: 20.00  } },
   };
 
-  /* Effort: how hard a model thinks, on La Forge's scale low / medium /
+  /* Effort: how hard a model thinks, on LaForge's scale low / medium /
      high / max. Mirrors the levels in nice-ai's _shared/effort.ts. Thinking
      is charged as output, so a level has no price of its own: higher effort
      costs more by thinking longer. `default` is the level the model runs at
@@ -119,7 +119,7 @@ const TokenConfig = (() => {
     if (rateFor(modelId) && now) _raised[modelId] = { ...now, ...(over > 0 ? { long: { over, ...long } } : {}) };
   }
 
-  /** La Forge's rates in $ per 1M tokens (the provider's × MARKUP), with
+  /** LaForge's rates in $ per 1M tokens (the provider's × MARKUP), with
       `long` where a very long message costs more; null for a free model. */
   function rateFor(modelId) {
     if (isFreeModel(modelId)) return null;
