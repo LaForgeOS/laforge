@@ -75,6 +75,15 @@ function slim(text, loader) {
   return require('esbuild').transformSync(text, { loader, minify: true, charset: 'utf8', ...(loader === 'js' ? { target: 'es2020' } : {}) }).code;
 }
 
+// Browsers and Cloudflare keep a picture for a day under its address
+// (/assets/*, _headers). A tag on that address, wherever a page, a style or
+// a script names it, gives a picture that changed a new one: a new logo
+// shows at once, not the old one in the new one's place until tomorrow.
+// Fonts keep theirs, since the page that loads one ahead and the style that
+// uses it must name the same address.
+const PICTURE = /(?<=["'(]|https:\/\/laforgeos\.com)\/(assets\/[\w./-]+\.(?:svg|png|jpg|webp))(?=["')])/g;
+const tagPictures = (text, tag) => text.replace(PICTURE, (address, file) => `${address}?v=${tag(file)}`);
+
 // The page's scripts, less the screens that load later (LAZY).
 function bundle(html = readFileSync(resolve(ROOT, 'app/index.html'), 'utf8')) {
   const files = appScriptTags(html).map(s => s.file).filter(f => !LAZY_FILES.has(f));
@@ -89,7 +98,7 @@ function lazyViews() {
   }));
 }
 
-module.exports = { BUNDLE, LAZY, LAZY_DIR, appScriptTags, bundle, lazyViews, slim };
+module.exports = { BUNDLE, LAZY, LAZY_DIR, appScriptTags, bundle, lazyViews, slim, tagPictures };
 
 if (require.main === module) {
   const { files, combined, min } = bundle();
