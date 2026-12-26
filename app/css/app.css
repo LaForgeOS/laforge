@@ -6997,6 +6997,17 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
   padding:6px 8px; border:0; border-radius:calc(var(--radius) * .8); background:none; cursor:pointer;
   color:var(--text); font-family:var(--font-b); font-size:var(--text-sm); font-weight:var(--fw-medium);
 }
+.code-remote-link {
+  display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 8px;
+  font-size:var(--text-sm); font-weight:var(--fw-medium); color:var(--text); text-decoration:none;
+}
+.code-remote-link:hover { text-decoration:underline; }
+.code-share-tools:not([hidden]) {
+  display:flex; align-items:flex-start; gap:8px; padding:10px 14px; border-top:1px solid var(--border);
+  color:var(--text); font-size:var(--text-sm); cursor:pointer; max-height:30%; overflow:auto; flex:none;
+}
+.code-share-tools input { margin-top:2px; flex:none; }
+.code-share-tools small { display:block; color:var(--text-muted); font-size:var(--text-xs); line-height:1.4; }
 .code-folder span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 /* The session: its title after the folder, and the menu of the folder's
    sessions. The menu hangs from the chat column, under the header
@@ -8438,7 +8449,7 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
 }
 /* In the iOS app the keyboard can cover part of the layout viewport.
    Keep the dock in the visible portion, even if the header must scroll out. */
-.native-ios .app-main:has(.nc) { max-height:calc(var(--ios-visible-bottom, 100dvh) - var(--app-banner-height, 0px)); }
+.native-ios .app-main:has(.nc, .code-chat-only, .remote-native) { max-height:calc(var(--ios-visible-bottom, 100dvh) - var(--app-banner-height, 0px)); }
 .ios-short-chat .app-main:has(.nc) { padding-block:0; }
 .ios-short-chat .nc { justify-content:flex-end; }
 /* Leave one row for New project and Temporary above the prompt. */
@@ -8446,6 +8457,24 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
 .ios-short-chat .nc-hero-home > .nc-greeting { display:none; }
 .ios-short-chat .nc :is(.nc-dock, .nc-prompt) { padding-block:0; }
 .ios-short-chat .nc .nc-prompt textarea.nc-input { max-height:36px; }
+
+/* On a landscape phone the keyboard and banner can leave just enough
+   height for the prompt. Let the conversation slide above it. */
+:is(.native-android, .native-ios) .code-chat-only .code-chat { justify-content:flex-end; }
+:is(.native-android, .native-ios) .code-chat-only .code-thread { min-height:0; }
+.ios-short-chat .app-main:has(.code-chat-only, .remote-native) { padding-block:0; }
+.ios-short-chat .code-prompt { flex:none; padding-block:0; margin-block:0; }
+.ios-short-chat #code-input { max-height:36px; }
+.ios-short-chat .remote-native { align-content:end; }
+.ios-short-chat .remote-prompt { padding-block:0; }
+.ios-short-chat .remote-prompt textarea { height:44px; }
+@media (orientation:landscape) and (max-height:260px) {
+  .native-android .app-main:has(.code-chat-only, .remote-native) { padding-block:0; }
+  .native-android .code-prompt { flex:none; padding-block:0; margin-block:0; }
+  .native-android #code-input { max-height:36px; }
+  .native-android .remote-native { align-content:end; }
+  .native-android .remote-native .remote-prompt { padding-block:0; }
+}
 
 /* ── A conversation on a phone or a narrow window ──
    The answer first, and little else: one text size and one quiet one, one
@@ -9188,4 +9217,111 @@ html[data-theme] select:focus-visible { outline:2px solid var(--accent); outline
       .nc-instr-edit, .nc-file-x, .memory-x, .settings-switch, .wallet-usage-link, .vault-kind button, .cmd-palette-kbd)::before {
     content:''; position:absolute; top:50%; left:50%; width:max(100%, 44px); height:max(100%, 44px); transform:translate(-50%, -50%);
   }
+}
+
+/* Remote on phones and tablets. The panel can share a wide view with
+   the prompt, or open above the keyboard and home indicator as a sheet. */
+#remote-chat-link {
+  display:inline-flex; align-items:center; gap:6px; min-height:44px;
+  color:var(--text); font-size:var(--text-sm); text-decoration:none;
+}
+#remote-chat-link:hover { text-decoration:underline; }
+.remote-console.remote-native {
+  display:grid; grid-template-rows:auto minmax(0, 1fr) auto; grid-template-columns:minmax(0, 1fr);
+}
+.remote-native:has(#remote-tools[open][data-layout="side"]) {
+  max-width:1280px; grid-template-columns:minmax(0, 1fr) minmax(320px, 40%);
+}
+.remote-native:has(#remote-tools[open][data-layout="stack"]) {
+  grid-template-rows:auto minmax(0, 1fr) auto minmax(0, 45%);
+}
+.remote-native .remote-status {
+  grid-column:1 / -1; display:grid; grid-template-columns:auto 1fr auto auto;
+  column-gap:8px; row-gap:4px; padding:4px 12px 8px;
+}
+.remote-native .status-dot { flex-shrink:0; }
+.remote-native .remote-status .status-dot { grid-row:2; grid-column:1; }
+.remote-native .remote-status-text {
+  grid-row:2; grid-column:1 / -1; padding-left:16px; overflow-wrap:anywhere;
+  max-height:4.5em; overflow-y:auto;
+}
+.remote-native .remote-status .btn, .remote-native .remote-prompt .btn {
+  min-height:44px; font-size:var(--text-sm); padding:6px 10px; justify-content:center;
+}
+.remote-native .remote-forget { color:var(--text-muted); }
+#remote-tools-toggle { grid-column:3; }
+#remote-tools-toggle[aria-expanded="true"] { background:var(--text); color:var(--bg); }
+.remote-native .remote-thread { min-height:0; padding:16px; }
+.remote-native .remote-prompt { min-width:0; }
+.remote-native:has(#remote-tools[data-layout="side"]) .remote-status {
+  grid-template-columns:auto auto minmax(0, 1fr) auto auto; padding:6px 16px;
+}
+.remote-native:has(#remote-tools[data-layout="side"]) .remote-status > .status-dot,
+.remote-native:has(#remote-tools[data-layout="side"]) .remote-status > .remote-status-text,
+.remote-native:has(#remote-tools[data-layout="side"]) .remote-status > #remote-tools-toggle {
+  grid-column:auto; grid-row:auto;
+}
+.remote-native:has(#remote-tools[data-layout="side"]) .remote-status-text { padding-left:0; }
+.remote-native:has(#remote-tools[data-layout="side"]) .remote-status .status-dot { margin-left:12px; }
+
+#remote-tools {
+  box-sizing:border-box; margin:0; padding:0; border:0; min-width:0; min-height:0;
+  width:100%; max-width:none; max-height:none; overflow:hidden;
+  background:var(--surface); color:var(--text); font-size:var(--text-sm); line-height:var(--lh-base);
+}
+#remote-tools[open] { display:flex; flex-direction:column; }
+#remote-tools:not([open]) { display:none; }
+#remote-tools[data-layout="side"] {
+  grid-column:2; grid-row:2 / 4; position:static; height:100%; border-left:1px solid var(--border);
+}
+#remote-tools[data-layout="stack"] {
+  grid-row:4; position:static; height:100%; border-top:1px solid var(--border);
+}
+#remote-tools[data-layout="drawer"] {
+  position:fixed; inset:auto 0 0; border-radius:calc(1.5 * var(--radius)) calc(1.5 * var(--radius)) 0 0;
+  padding-left:env(safe-area-inset-left, 0px); padding-right:env(safe-area-inset-right, 0px);
+  height:min(78vh, 620px); height:min(78dvh, 620px);
+}
+#remote-tools::backdrop { background:rgba(0, 0, 0, .55); }
+.remote-tools-head {
+  display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 8px 8px 16px;
+}
+.remote-tools-head > div { min-width:0; }
+#remote-tools-title { margin:0; font-size:var(--text-md); font-weight:var(--fw-bold); }
+#remote-tools-context {
+  display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  color:var(--text-muted); font-size:var(--text-xs);
+}
+#remote-tools-close { width:44px; height:44px; }
+.remote-tabs { display:flex; gap:4px; padding:0 8px 8px; border-bottom:1px solid var(--border); }
+.remote-tabs button {
+  display:inline-flex; flex:1 1 auto; align-items:center; justify-content:center; gap:6px;
+  background:none; color:var(--text-muted); border:0; border-radius:var(--radius);
+  font:inherit; min-width:44px; min-height:44px; padding:4px 6px; cursor:pointer;
+}
+.remote-tabs [aria-selected="true"] { background:var(--text); color:var(--bg); }
+#remote-results {
+  min-height:0; overflow-y:auto; overscroll-behavior:contain; overflow-wrap:anywhere;
+  padding:16px 16px max(16px, env(safe-area-inset-bottom, 0px));
+}
+#remote-results:focus-visible { outline-offset:-3px; }
+.remote-summary, .remote-result-list li { display:flex; flex-direction:column; gap:4px; }
+.remote-summary strong { font-size:var(--text-md); }
+.remote-result-list { padding:0; margin:14px 0 0; list-style:none; }
+.remote-result-list li { padding:12px 0; border-top:1px solid var(--border); }
+.remote-result-label { display:flex; align-items:center; gap:6px; color:var(--text-muted); font-size:var(--text-xs); }
+.remote-result-list code { font-family:var(--font-m, monospace); font-size:var(--text-sm); }
+
+@media (max-width:380px) {
+  .remote-tabs .icon { display:none; }
+}
+@media (max-height:499px) {
+  #remote-tools[data-layout="drawer"] {
+    height:calc(100vh - 16px - env(safe-area-inset-top, 0px));
+    height:calc(100dvh - 16px - env(safe-area-inset-top, 0px));
+  }
+  .remote-tools-head { padding-block:4px; }
+  .remote-native .remote-status { padding-block:2px; row-gap:0; }
+  .remote-native .remote-prompt { padding-top:4px; }
+  .remote-native .remote-prompt textarea { height:44px; }
 }

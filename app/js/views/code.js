@@ -86,6 +86,10 @@ const CodeView = (() => {
   const RESUME_KEY = 'nice-code-resume';
   let _opening = false;
   let _projectPanels = null;
+  // Sharing is opt-in for the current folder and account only. Never persist it.
+  let _projectShareOwner = '';
+  const _projectUser = () => typeof State !== 'undefined' && State.get('user')?.id || '';
+  const _sharing = () => !!_projectShareOwner && _projectShareOwner === _projectUser();
   const _projectBusy = () => !!_projectPanels?.busy();
   const PROJECT_BUSY = 'Wait for the project command to finish or stop it first.';
   let _offRunData = null;
@@ -194,6 +198,7 @@ const CodeView = (() => {
   let _webPane = null;
 
   const _host = () => (typeof window !== 'undefined' && window.NiceDesktop && window.NiceDesktop.code) || null;
+  const _mobileApp = () => !_host() && typeof NativeApp !== 'undefined' && NativeApp.isApp();
   const _llm = () => (typeof window !== 'undefined' && window.NiceDesktop && window.NiceDesktop.llm) || null;
   const _browser = () => (typeof window !== 'undefined' && window.NiceDesktop && window.NiceDesktop.browser) || null;
   const _computer = () => (typeof window !== 'undefined' && window.NiceDesktop && window.NiceDesktop.computer) || null;
@@ -268,10 +273,10 @@ const CodeView = (() => {
       _sidebarChanged();
     }
     _renderWorkspace(el);
-    // Coming to Code with the keyboard nowhere (a reload, a link, a pick in
-    // the sidebar): it starts in the prompt.
+    // Leave the software keyboard down on mobile until the user taps
+    // the prompt. Returning from Remote should reveal the conversation.
     const on = document.activeElement;
-    if (!on || on === document.body || on.id === 'app-view') _toPrompt();
+    if (!_mobileApp() && (!on || on === document.body || on.id === 'app-view')) _toPrompt();
   }
 
   function _toPrompt() {
@@ -306,6 +311,11 @@ const CodeView = (() => {
   // Keep chat history scoped to the current account, even on a tab that
   // stays open while signing in or out. Never auto-send a guest draft.
   function _onChatOwner() {
+    if (_projectShareOwner && !_sharing()) {
+      _projectShareOwner = '';
+      _remoteTell();
+    }
+    _paintSharing();
     if (_parkedChat && _parkedChat.root !== _chatKey()) _parkedChat = null;
     if (!_chatRoot || _chatRoot === _chatKey()) return;
     if (_chatRoot === GUEST_KEY) _guestFiles = _attach;
@@ -387,6 +397,7 @@ const CodeView = (() => {
   function _resetForFolder(ws, chatRoot = null, session = undefined) {
     _gen++;
     _projectPanels = null;
+    _projectShareOwner = '';
     _resetSearch();
     if (_webPane) { _webPane.unmount(); _webPane = null; }
     if (_termPane) { _termPane.unmount(); _termPane = null; }
@@ -661,9 +672,7 @@ const CodeView = (() => {
     if (_chatRoot) _sidebarChanged();
     if (!_el) return;
     _renderWorkspace(_el);
-    const input = _el.querySelector('#code-input');
-    if (!input) return;
-    input.focus();
+    if (!_mobileApp()) _toPrompt();
   }
 
   // Deleting can't be undone, so it asks first.
@@ -698,6 +707,7 @@ const CodeView = (() => {
               </button>
               <div class="code-session-pop" id="code-session-pop" role="group" aria-label="Sessions" hidden></div>
             </div>
+            ${_mobileApp() ? `<a class="code-remote-link" id="code-remote-link" href="#/remote">${Utils.icon('monitor', 'icon-sm')}Remote</a>` : ''}
             ${_ws ? `<div class="code-chat-tools">
               ${_tabs().map(t => `<button type="button" class="code-icon-btn" data-panel="${t}" aria-label="${TAB_INFO[t].label}" title="${_attr(TAB_INFO[t].label + ' ' + _keyLabel(t))}" aria-keyshortcuts="${_keyAria(t)}"><svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-${TAB_INFO[t].icon}"/></svg></button>`).join('\n              ')}
             </div>` : ''}
@@ -2285,7 +2295,9 @@ ${_esc(_draft)}</textarea>
       <p>${hint}</p>
       <div class="code-starters">${starters.map(([icon, label], i) =>
         `<button type="button" data-code-starter="${i}">${Utils.icon(icon, 'icon-sm')}${label}</button>`).join('')}</div>
-      ${_host() ? '' : `<a class="code-download" href="https://laforgeos.com/download" target="_blank" rel="noopener">Get the desktop app for project tools ${Utils.icon('external', 'icon-sm')}</a>`}
+      ${_host() ? '' : _mobileApp()
+        ? '<a class="code-download" href="#/remote">Connect to a computer for project tools</a>'
+        : `<a class="code-download" href="https://laforgeos.com/download" target="_blank" rel="noopener">Get the desktop app for project tools ${Utils.icon('external', 'icon-sm')}</a>`}
     </div>`;
     box.querySelectorAll('[data-code-starter]').forEach((b, i) => b.addEventListener('click', () => _appendDraft(starters[i][2])));
   }
@@ -2344,6 +2356,13 @@ ${_esc(_draft)}</textarea>
 
   /* ── Panel ──────────────────────────────────────────────────────── */
 
+  function _paintSharing() {
+    const check = _el?.querySelector('#code-share-tools');
+    if (!check) return;
+    check.closest('label').hidden = !_projectUser() || !PROJECT_TABS.includes(_panelState().tab);
+    check.checked = _sharing();
+  }
+
   function _mountProjectPanels(el) {
     const host = _host();
     if (!_ws || !host?.run || typeof CodePanels === 'undefined') return;
@@ -2353,6 +2372,7 @@ ${_esc(_draft)}</textarea>
         host, root: folder.root, active: () => _projectPanels === panels && _ws === folder,
         available: () => !!_el && !_opening && !_busyNow() && !_termRun,
         update: _paintProjectJob, refreshPanel: _projectChanged,
+        summaryChanged: () => { if (_sharing()) _remoteTell(); },
         reference: _insertReference, append: _appendDraft,
         openFile(path, line) {
           _showPanel('files');
@@ -2362,12 +2382,26 @@ ${_esc(_draft)}</textarea>
       });
       _projectPanels = panels;
     }
-    el.querySelector('#code-panel-body').before(_projectPanels.bar);
+    const body = el.querySelector('#code-panel-body');
+    body.before(_projectPanels.bar);
+    const label = document.createElement('label');
+    label.className = 'code-share-tools';
+    label.innerHTML = '<input type="checkbox" id="code-share-tools"><span>Share tool results<small>Send Git status, file names, test names and diagnostics for this folder to your paired devices.</small></span>';
+    const panels = _projectPanels;
+    label.addEventListener('change', e => {
+      if (_projectPanels !== panels) return;
+      _projectShareOwner = e.target.checked ? _projectUser() : '';
+      _paintSharing();
+      _remoteTell();
+    });
+    body.after(label);
+    _paintSharing();
     _paintProjectJob();
   }
 
   function _paintProjectJob() {
     _syncIdle();
+    if (_sharing()) _remoteTell();
     const tab = _projectPanels?.running();
     _el?.querySelectorAll('.code-panel-tab, [data-panel]').forEach(b => {
       b.classList.toggle('is-running', !!tab && tab === (b.dataset.tab || b.dataset.panel));
@@ -2403,6 +2437,7 @@ ${_esc(_draft)}</textarea>
 
   function _renderPanel(enter) {
     if (!_el || !_ws) return;
+    _paintSharing();
     const tab = _panelState().tab;
     // Re-rendering the Browser tab keeps the page placed (no blink).
     if (_webPane) { _webPane.unmount({ keep: tab === 'browser' }); _webPane = null; }
@@ -3310,6 +3345,7 @@ ${_esc(_draft)}</textarea>
         ...((m.files || []).length ? { files: m.files.slice() } : {}),
       })),
       ask: p ? _remoteAsk(p) : null,
+      ...(_projectPanels && { project: _sharing() ? { shared: true, ..._projectPanels.summary() } : { shared: false } }),
       ...(_planKey() ? { plan: { id: _planKey() } } : {}),
     };
   }

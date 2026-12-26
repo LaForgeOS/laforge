@@ -59,7 +59,7 @@ const CodeGit = (() => {
     return { head, current, initial, local, groups, count, tracking: [upstream, delta].filter(Boolean).join(' · ') };
   }
 
-  function create({ run, reference, refreshPanel, active }) {
+  function create({ run, reference, refreshPanel, active, summaryChanged }) {
     const el = document.createElement('div');
     el.className = 'code-git';
     el.innerHTML = `
@@ -87,7 +87,7 @@ const CodeGit = (() => {
     const get = key => el.querySelector('#code-git-' + key);
     const refresh = get('refresh'), controls = get('controls'), status = get('status');
     const branches = get('branches'), input = get('name'), files = get('files');
-    let repo = null, busy = false, version = 0;
+    let repo = null, busy = false, version = 0, lastBranch = '';
 
     function sync() {
       const locked = busy || !repo || repo.initial || !!repo.count;
@@ -105,6 +105,7 @@ const CodeGit = (() => {
 
     function invalidate(message, detail = '') {
       version++;
+      const hadStatus = !!repo;
       repo = null;
       get('current').textContent = 'Local branches';
       get('track').textContent = '';
@@ -114,10 +115,22 @@ const CodeGit = (() => {
       get('error').textContent = detail.slice(0, 1000);
       get('error').hidden = !detail;
       sync();
+      if (hadStatus) summaryChanged?.();
+    }
+
+    function branchChanged() {
+      repo = null;
+      lastBranch = '';
+      refreshPanel();
     }
 
     function show(snapshot) {
+      // A terminal or another client can switch branches while the Git
+      // panel is stale. Invalidate the same previews and reports as Switch.
+      if (lastBranch && lastBranch !== snapshot.current) branchChanged();
+      lastBranch = snapshot.current;
       repo = snapshot;
+      repo.updated = Date.now();
       get('current').textContent = repo.current;
       get('track').textContent = repo.tracking;
       get('error').hidden = true;
@@ -181,7 +194,7 @@ const CodeGit = (() => {
         const changed = mutates && (CHANGED.test(stdout) || result.exitCode === 0);
         if (changed) {
           if (createBranch) input.value = '';
-          refreshPanel();
+          branchChanged();
         }
         const error = String(result.error || result.stderr || '').trim();
         if (result.timedOut || result.killed || result.signal) {
@@ -200,6 +213,7 @@ const CodeGit = (() => {
       } finally {
         busy = false;
         sync();
+        if (active()) summaryChanged?.();
       }
     }
 
@@ -212,7 +226,10 @@ const CodeGit = (() => {
       if (input.value) request(input.value, true);
     });
     invalidate();
-    return { el, focus: () => refresh.focus(), invalidate: () => invalidate('Project changed. Refresh to update Git status.') };
+    return {
+      el, focus: () => refresh.focus(), invalidate: () => invalidate('Project changed. Refresh to update Git status.'),
+      get status() { return repo; },
+    };
   }
 
   return { create };

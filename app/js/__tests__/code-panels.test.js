@@ -289,3 +289,62 @@ describe('Project results in Code', () => {
     expect(q('#code-git-current').textContent).toContain('feature');
   });
 });
+
+describe('Sharing project results with paired devices', () => {
+  const project = () => CodeView.remote.snapshot().project;
+  const share = () => q('#code-share-tools');
+  it('shares only on request and stops sharing across accounts or after sign-out', async () => {
+    tab('tests');
+    expect(share().checked).toBe(false);
+    host.run.mockResolvedValueOnce(failure);
+    check('tests', 'pnpm test');
+    approve();
+    await tick();
+    expect(project()).toEqual({ shared: false });
+    share().click();
+    expect(project()).toMatchObject({ shared: true, tests: { counts: { passed: 1, failed: 1 } } });
+    expect(JSON.stringify(project())).not.toContain('pnpm test');
+    expect(host.run).toHaveBeenCalledTimes(1);
+    State.set('user', { id: 'unit', name: 'same account' });
+    expect(share().checked).toBe(true);
+    State.set('user', { id: 'other' });
+    expect(project()).toEqual({ shared: false });
+    expect(share().checked).toBe(false);
+    State.set('user', { id: 'unit' });
+    expect(share().checked).toBe(false);
+    share().click();
+    State.set('user', null);
+    expect(share().closest('label').hidden).toBe(true);
+    expect(project()).toEqual({ shared: false });
+    share().click();
+    expect(project()).toEqual({ shared: false });
+  });
+
+  it('reports changes to a waiting phone and clears the report on revocation or folder change', async () => {
+    const change = vi.fn();
+    const off = CodeView.remote.watch(change);
+    try {
+      tab('git');
+      share().click();
+      expect(project()).toMatchObject({ shared: true, git: null });
+      host.run.mockResolvedValueOnce({ exitCode: 0, stdout: '# branch.oid ' + 'a'.repeat(40) + '\0# branch.head main\0? lib/demo.js\0* main\n' });
+      q('#code-git-refresh').click();
+      approve();
+      await vi.waitFor(() => expect(change).toHaveBeenCalledWith(expect.objectContaining({
+        project: expect.objectContaining({ git: expect.objectContaining({ branch: 'main', total: 1 }) }),
+      })), { timeout: 2000 });
+      tab('diagnostics');
+      expect(share().checked).toBe(true);
+      share().click();
+      await vi.waitFor(() => expect(change.mock.lastCall[0].project).toEqual({ shared: false }), { timeout: 2000 });
+      share().click();
+      host.openFolder.mockResolvedValueOnce({ root: '/work/next', name: 'next' });
+      await CodeView.openFolder();
+      expect(CodeView.remote.snapshot().folder).toBe('next');
+      expect(project()).toEqual({ shared: false });
+      expect(share().checked).toBe(false);
+      CodeView.openChat();
+      expect(project()).toBeUndefined();
+    } finally { off(); }
+  });
+});
