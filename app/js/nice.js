@@ -845,7 +845,7 @@ const NICE = (() => {
     sidebar.addEventListener('click', (e) => {
       if (e.metaKey || e.ctrlKey || e.shiftKey) return;
       const phone = _isMobile();
-      if (!e.target.closest('.side-link, .side-voice, .side-popover-item, .side-menu-id, .side-group-add[data-new="chat"]' + (phone ? ', [data-home-link]' : ''))) return;
+      if (!e.target.closest('.side-link, .side-voice, .side-popover-item, .side-menu-id, .side-group-add[data-new="chat"]' + (phone ? ', .app-mode-btn' : ''))) return;
       sidebar.classList.remove('open');
       if (!phone) { try { localStorage.setItem(Utils.KEYS.sidebarCollapsed, '1'); } catch {} }
     });

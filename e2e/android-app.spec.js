@@ -105,6 +105,43 @@ test('Back shuts a window that is part of its page, and stays there', async ({ p
   }
 });
 
+for (const screen of ['home', 'chat', 'NICE']) {
+  test('rotating with the Android keyboard open keeps the draft and Send in reach on ' + screen, async ({ page, context }) => {
+    await start(page);
+    if (screen === 'chat') await chat(page, 3);
+    if (screen === 'NICE') {
+      await page.evaluate(() => Router.navigate('#/nice'));
+      await page.locator('.nc-conductor #nc-input').waitFor();
+    }
+    // The emulator reserves space for Android's status bar above the offline strip.
+    await page.addStyleTag({ content: '.native-android .app-banners { padding-top:28px }' });
+    await context.setOffline(true);
+    await expect(page.locator('#offline-banner')).toBeVisible();
+    const input = page.locator('#nc-input');
+    const send = page.locator('#nc-send');
+    const reachable = (control) => control.evaluate(el => {
+      const b = el.getBoundingClientRect();
+      return b.top >= 0 && b.bottom <= innerHeight &&
+        el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
+    });
+    await page.setViewportSize({ width: 411, height: 578 });
+    await input.fill('OneLine');
+    for (const [width, height] of [[914, 150], [914, 411], [411, 914]]) {
+      await page.setViewportSize({ width, height });
+      await expect(input).toHaveValue('OneLine');
+      await expect.poll(() => reachable(send), { message: 'Send at ' + width + '×' + height, timeout: 2500 }).toBe(true);
+      await expect.poll(() => reachable(input)).toBe(true);
+      await expect.poll(() => reachable(page.locator('#nc-more'))).toBe(true);
+      if (height === 150) {
+        await input.fill('A longer draft\nwith several\nlines');
+        await expect.poll(() => reachable(send)).toBe(true);
+        await input.fill('OneLine');
+      }
+    }
+    await expect(page.locator(screen === 'home' ? '.nc-hero-home' : '.nc-head')).toBeVisible();
+  });
+}
+
 test('a chat at its end stays there when the keyboard comes up', async ({ page }) => {
   await start(page);
   await chat(page, 60);

@@ -8288,6 +8288,26 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
   .nc .nc-prompt textarea.nc-input,
   .nc .nc-prompt textarea.nc-input:focus { max-height:33vh; }
 }
+/* Turning a phone with the keyboard open can leave less than 90px below
+   Android's status bar and the offline banner. Anchor the two prompt rows
+   to the bottom even when the header and thread no longer fit above them.
+   Longer drafts scroll inside the input. */
+@media (orientation:landscape) and (max-height:220px) {
+  .native-android .app-main:has(.nc) { padding-block:0; }
+  .native-android .nc { justify-content:flex-end; }
+  .native-android .nc :is(.nc-dock, .nc-prompt) { padding-block:0; }
+  .native-android .nc .nc-prompt textarea.nc-input { max-height:36px; }
+}
+/* In the iOS app the keyboard can cover part of the layout viewport.
+   Keep the dock in the visible portion, even if the header must scroll out. */
+.native-ios .app-main:has(.nc) { max-height:calc(var(--ios-visible-bottom, 100dvh) - var(--app-banner-height, 0px)); }
+.ios-short-chat .app-main:has(.nc) { padding-block:0; }
+.ios-short-chat .nc { justify-content:flex-end; }
+/* Leave one row for New project and Temporary above the prompt. */
+.ios-short-chat .nc-hero-home { padding-block:0; }
+.ios-short-chat .nc-hero-home > .nc-greeting { display:none; }
+.ios-short-chat .nc :is(.nc-dock, .nc-prompt) { padding-block:0; }
+.ios-short-chat .nc .nc-prompt textarea.nc-input { max-height:36px; }
 
 /* ── A conversation on a phone or a narrow window ──
    The answer first, and little else: one text size and one quiet one, one

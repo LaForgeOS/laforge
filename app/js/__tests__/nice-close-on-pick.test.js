@@ -15,7 +15,8 @@ const KEY = 'nice-sidebar-collapsed';
 let sidebar;
 function start(phone, store = localStorage) {
   document.body.innerHTML = `<nav id="s" class="open">
-    <a href="#/" data-home-link id="home">NICE</a><a href="#/code" id="code">Code</a><button id="search">Search</button>
+    <a href="#/" class="app-mode-btn" data-home-link id="home">NICE</a>
+    <a href="#/code" class="app-mode-btn" id="code">Code</a><button id="search">Search</button>
     <a href="#/voice" class="side-voice" id="voice"></a>
     <button class="side-group-toggle" id="fold">Projects</button>
     <button class="side-group-add" data-new="project" id="add-project">+</button>
@@ -49,7 +50,7 @@ describe('picking something in the sidebar', () => {
     }
     it(`leaves it open for what only works the list, ${phone ? 'phone' : 'docked'}`, () => {
       start(phone);
-      ['search', 'fold', 'add-project', 'more', 'code'].forEach(id => click(id));
+      ['search', 'fold', 'add-project', 'more'].forEach(id => click(id));
       expect(open()).toBe(true);
       expect(localStorage.getItem(KEY)).toBe(null);
     });
@@ -72,8 +73,8 @@ describe('picking something in the sidebar', () => {
     expect([open(), wrong]).toEqual([false, 0]);
   });
 
-  it('closes for NICE on a phone, and stays docked beside it elsewhere', () => {
-    start(true); click('home'); expect(open()).toBe(false);
-    start(false); click('home'); expect(open()).toBe(true);
+  it.each(['home', 'code'])('closes for %s on a phone, and stays docked beside it elsewhere', (id) => {
+    start(true); click(id); expect(open()).toBe(false);
+    start(false); click(id); expect(open()).toBe(true);
   });
 });
