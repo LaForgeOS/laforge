@@ -40,13 +40,13 @@ describe('IntegrationsView connector descriptions', () => {
     expect(css).toMatch(/\.mcp-catalog-desc \{[^}]*text-wrap:balance/);
   });
 
-  // The list keeps growing, La Forge's and theirs.
+  // The list keeps growing, LaForge's and theirs.
   it('says of no service how many apps it reaches', () => {
     IntegrationsView.render(el);
     for (const text of [el.textContent, DocsContent.BODIES.integrations]) expect(text).not.toMatch(/\d[\d,]*\+? (?:[\w-]+ )?apps\b/i);
   });
 
-  // What La Forge still has to arrange with a service is not the reader's to know.
+  // What LaForge still has to arrange with a service is not the reader's to know.
   it('says of a service that is coming what it will reach, and nothing of approvals', () => {
     IntegrationsView.render(el);
     const soon = IntegrationsView.MCP_CATALOG.filter(m => m.comingSoon);
@@ -61,8 +61,8 @@ describe('IntegrationsView connector descriptions', () => {
     const docs = document.createElement('div');
     docs.innerHTML = DocsContent.BODIES.integrations;
     const inDocs = (name) => [...docs.querySelectorAll('li')].find(li => li.querySelector('strong')?.textContent === name).textContent;
-    // Google is asked to read mail and calendars, and for the files La Forge makes in Drive.
-    expect(desc('Google Workspace')).toBe('Reads Gmail and Calendar. In Drive, only files La Forge made.');
+    // Google is asked to read mail and calendars, and for the files LaForge makes in Drive.
+    expect(desc('Google Workspace')).toBe('Reads Gmail and Calendar. In Drive, only files LaForge made.');
     expect(cardFor(el, 'Google Workspace').querySelector('.mcp-catalog-tools').textContent).not.toMatch(/send|draft|calendar_create|calendar_update/);
     expect(inDocs('Google Workspace')).not.toMatch(/send|draft|update|delete/);
     // Slack and GitHub are asked for writing too.

@@ -2,7 +2,7 @@
  * ChatStore (lib/chat-store.js) when the browser can't keep the chats, or
  * can't give them back. Pinned:
  *   - a record that can't be read is put aside, never written over, and
- *     said once; one a newer La Forge wrote is left as it is,
+ *     said once; one a newer LaForge wrote is left as it is,
  *   - with the storage full, what the app can do without goes first; then
  *     the chats stay on the page, and one lasting notice says what to do,
  *   - a warning comes once a week while there is little room left,
@@ -79,7 +79,7 @@ describe('ChatStore and a record it can\'t read', () => {
     expect(localStorage.getItem(KEY() + '-damaged')).toBe(DAMAGED);
   });
 
-  it('never writes over what a newer La Forge wrote', () => {
+  it('never writes over what a newer LaForge wrote', () => {
     const newer = JSON.stringify({ v: 99, projects: [], chats: [{ id: 'x' }], messages: {} });
     localStorage.setItem(KEY(), newer);
     const c = ChatStore.createChat({ title: 'From an old tab' });
@@ -87,7 +87,7 @@ describe('ChatStore and a record it can\'t read', () => {
     expect(ChatStore.chat(c.id).title).toBe('From an old tab');
     expect(ChatStore.unsaved()).toBeTruthy();
     expect(said()).toHaveLength(1);
-    expect(said()[0]).toMatchObject({ title: 'La Forge was updated', actionLabel: 'Reload', persistent: true });
+    expect(said()[0]).toMatchObject({ title: 'LaForge was updated', actionLabel: 'Reload', persistent: true });
   });
 
   it('says nothing for an account with no chats yet, and names each new list', () => {

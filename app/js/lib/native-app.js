@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════
-   La Forge — the phone and tablet app (iPhone, iPad and Android)
+   LaForge — the phone and tablet app (iPhone, iPad and Android)
    The app (mobile/, Capacitor) runs this same page in a native web view,
    which sets window.Capacitor. In a browser or the desktop app
    NativeApp.isApp() is false and nothing here runs.

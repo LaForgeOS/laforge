@@ -166,7 +166,7 @@ jobs:
 
       - uses: actions/upload-artifact@v5
         with:
-          name: la-forge-android-${{ inputs.version }}-${{ github.run_number }}.${{ github.run_attempt }}
+          name: laforge-android-${{ inputs.version }}-${{ github.run_number }}.${{ github.run_attempt }}
           path: |
             mobile/android/app/build/outputs/bundle/release/app-release.aab
             mobile/android/app/build/outputs/apk/debug/app-debug.apk

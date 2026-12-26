@@ -1,4 +1,4 @@
-; Part of the Windows uninstaller. La Forge takes laforge:// links when it
+; Part of the Windows uninstaller. LaForge takes laforge:// links when it
 ; starts (main.js), and nothing else gives them back. An update runs this
 ; too, and keeps them.
 !macro customUnInstall

@@ -1,4 +1,4 @@
-// api.laforgeos.com: La Forge's own address for its Supabase project, so
+// api.laforgeos.com: LaForge's own address for its Supabase project, so
 // sign-in callbacks and the OAuth binding cookie live on a laforgeos.com host
 // while api.nicespaceship.ai keeps serving nicespaceship.ai. It forwards to one
 // fixed project only, so it can't be used to reach anything else.

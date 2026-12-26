@@ -18,7 +18,7 @@ html[data-voice="off"] .tc * { animation-play-state:paused; }
 @keyframes tc-spin { to { transform:rotate(360deg); } }
 @keyframes tc-spin-rev { to { transform:rotate(-360deg); } }
 
-/* NICE: La Forge, drawn on a canvas by lib/theme-cores.js (Forge), which
+/* NICE: LaForge, drawn on a canvas by lib/theme-cores.js (Forge), which
    reads data-jv-state and --jv-vol itself. Here it only fills its box. */
 .tc-nice { overflow:hidden; }
 

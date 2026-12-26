@@ -74,7 +74,7 @@ const VoiceView = (() => {
     const where = d.platform === 'darwin' ? 'System Settings, under Privacy & Security, Microphone'
       : d.platform === 'win32' ? 'Settings, under Privacy & security, Microphone'
       : 'your system settings';
-    return `The microphone is blocked. Allow La Forge in ${where}, then start again.`;
+    return `The microphone is blocked. Allow LaForge in ${where}, then start again.`;
   }
 
   // A browser, on a phone above all, plays no sound the user has not asked
@@ -193,7 +193,7 @@ const VoiceView = (() => {
     // to read is asked about meanwhile: that keeps the keyboard.
     if (navigator.userActivation?.hasBeenActive !== false && !document.querySelector('.theme-keep')) el.querySelector('#voice-stage').focus({ preventScroll: true, focusVisible: Utils.byKey() });
 
-    if (!can) { _say('Voice needs a browser with speech recognition, such as Chrome, Edge or Safari, or the La Forge desktop app.'); return; }
+    if (!can) { _say('Voice needs a browser with speech recognition, such as Chrome, Edge or Safari, or the LaForge desktop app.'); return; }
     // Nobody has asked to talk yet: a theme was picked (#/voice?start=tap), or
     // the page was opened by its address, before the account is known. The
     // address says so for the page drawn again (a change of theme).

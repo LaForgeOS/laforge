@@ -10,11 +10,11 @@
  *    the web), and terminals, IDEs and script editors can be clicked and
  *    scrolled but not typed into (commands go through run_command, where
  *    the user approves them);
- *  - La Forge itself, password managers and the system's password prompts
+ *  - LaForge itself, password managers and the system's password prompts
  *    are never used;
  *  - nothing is typed into a password field or a card field, and no text
  *    that looks like a card number is typed anywhere;
- *  - a bar says "La Forge is controlling your computer" while it does, with
+ *  - a bar says "LaForge is controlling your computer" while it does, with
  *    a Stop button, and ⌘⇧Esc stops it from anywhere;
  *  - every action, refused ones too, goes in the session's log.
  *
@@ -244,14 +244,14 @@ const CODE_APPS = ['com.apple.Terminal', 'com.googlecode.iterm2', 'dev.warp.', '
   'rider64.exe', 'clion64.exe', 'rubymine64.exe', 'datagrip64.exe', 'rustrover64.exe', 'fleet.exe', 'studio64.exe',
   'sublime_text.exe', 'zed.exe', 'notepad++.exe', 'codex.exe', 'kiro.exe', 'trae.exe', 'qtcreator.exe', 'eclipse.exe'];
 // Never used: password managers and the system's own password and
-// Touch ID prompts. La Forge itself is added by the host.
+// Touch ID prompts. LaForge itself is added by the host.
 const NEVER = ['com.1password.', 'com.agilebits.', 'com.bitwarden.desktop', 'com.apple.Passwords', 'com.apple.keychainaccess',
   'com.lastpass.LastPass', 'org.keepassxc.keepassxc', 'in.sinew.Enpass-Desktop', 'com.dashlane.', 'com.nordpass.',
   'com.apple.SecurityAgent', 'com.apple.loginwindow', 'com.apple.LocalAuthentication.UIAgent', 'com.apple.coreautha',
   'com.apple.CoreAuthentication', 'com.laforgeos.desktop', 'com.github.Electron',
   '1password.exe', 'bitwarden.exe', 'keepass.exe', 'keepassxc.exe', 'lastpass.exe', 'dashlane.exe', 'nordpass.exe', 'enpass.exe',
   'roboform.exe', 'keeperpasswordmanager.exe', 'proton pass.exe', 'consent.exe', 'logonui.exe', 'credentialuibroker.exe',
-  'lockapp.exe', 'credwiz.exe', 'la forge.exe'];
+  'lockapp.exe', 'credwiz.exe', 'laforge.exe', 'la forge.exe'];
 
 // Ignoring case: Windows's exe names have none that counts.
 const _matches = (list, id) => {
@@ -372,7 +372,7 @@ function _luhn(d) {
  *   ask(app, tier) → Promise<boolean>: the user's answer to "let Code use this app?"
  *   indicator  { show(), hide() }: the bar, its Stop button and hotkey
  *   onStop()   tells the page the user stopped it
- *   own        { pid, bundleId, path }: La Forge itself
+ *   own        { pid, bundleId, path }: LaForge itself
  *   platform   'darwin' or 'win32' (process.platform): key codes and words
  *   points     { toDevice(p), fromDevice(p) }: display points to the
  *              helper's and back (Windows: Electron's DIPs to physical
@@ -450,13 +450,13 @@ function createComputerHost(deps) {
 
   function _check() {
     if (destroyed) throw _err('EGONE', 'Computer control has closed.');
-    if (!d.enabled()) throw _err('EOFF', 'Computer control is off. The user can turn it on in La Forge\'s Settings, under Code.');
+    if (!d.enabled()) throw _err('EOFF', 'Computer control is off. The user can turn it on in LaForge\'s Settings, under Code.');
     if (stopped) throw _err('ESTOPPED', 'The user stopped computer control. Do not take any more actions on the computer in this turn.');
   }
 
   async function _trusted() {
     const info = await d.helper.call('info');
-    if (!info.trusted) throw _err('EPERM', 'La Forge does not have Accessibility permission, which it needs to use the mouse and keyboard. Ask the user to turn on La Forge in System Settings > Privacy & Security > Accessibility (La Forge\'s Settings, under Code, opens it), then try again.');
+    if (!info.trusted) throw _err('EPERM', 'LaForge does not have Accessibility permission, which it needs to use the mouse and keyboard. Ask the user to turn on LaForge in System Settings > Privacy & Security > Accessibility (LaForge\'s Settings, under Code, opens it), then try again.');
   }
 
   const _geo = () => geometry(d.display());
@@ -468,12 +468,12 @@ function createComputerHost(deps) {
     if (tier === 'never') {
       const own = d.own && (app.pid === d.own.pid || (d.own.bundleId && app.bundleId === d.own.bundleId));
       throw _err('EAPP', own
-        ? 'That is La Forge itself, which Code does not control. Move or hide its window, or ask the user.'
+        ? 'That is LaForge itself, which Code does not control. Move or hide its window, or ask the user.'
         : name + ' is never controlled by Code: it holds passwords or asks for them. Ask the user to do this step.');
     }
     if (!allows(tier, need)) throw _err('EAPP', `Code can't ${what} in ${name}. ${TIER_WORDS[tier]}`);
     // Windows keeps a normal app's input away from one run as administrator.
-    if (app.elevated) throw _err('EAPP', `${name} is running as administrator, and Windows doesn't let La Forge control it. Ask the user to do this step, or to reopen ${name} normally.`);
+    if (app.elevated) throw _err('EAPP', `${name} is running as administrator, and Windows doesn't let LaForge control it. Ask the user to do this step, or to reopen ${name} normally.`);
     const key = keyOf(app);
     if (approved.has(key)) return;
     if (refused.has(key)) throw _err('EDENIED', `The user did not allow Code to control ${name}. Do not try again; ask the user or take another approach.`);
@@ -487,7 +487,7 @@ function createComputerHost(deps) {
       throw _err('EDENIED', `The user did not allow Code to control ${name}.`);
     }
     approved.set(key, name);
-    // The question brought La Forge forward: the app goes back in front.
+    // The question brought LaForge forward: the app goes back in front.
     if (app.pid) {
       await d.helper.call('activate', { pid: app.pid }).catch(() => {});
       await d.sleep(300);
@@ -527,11 +527,11 @@ function createComputerHost(deps) {
   async function _screenshot() {
     const access = d.screenAccess ? d.screenAccess() : 'unknown';
     if (access === 'denied' || access === 'restricted') {
-      throw _err('EPERM', 'La Forge does not have Screen Recording permission, which it needs to see the screen. Ask the user to turn on La Forge in System Settings > Privacy & Security > Screen & System Audio Recording, then quit and reopen La Forge.');
+      throw _err('EPERM', 'LaForge does not have Screen Recording permission, which it needs to see the screen. Ask the user to turn on LaForge in System Settings > Privacy & Security > Screen & System Audio Recording, then quit and reopen LaForge.');
     }
     const geo = _geo();
     const img = await d.capture({ display: d.display(), width: geo.imageWidth, height: geo.imageHeight });
-    if (!img || img.isEmpty()) throw _err('EPERM', win ? 'The screen could not be captured. It may be locked, or showing a User Account Control prompt.' : 'The screen could not be captured. La Forge may need Screen Recording permission: System Settings > Privacy & Security > Screen & System Audio Recording.');
+    if (!img || img.isEmpty()) throw _err('EPERM', win ? 'The screen could not be captured. It may be locked, or showing a User Account Control prompt.' : 'The screen could not be captured. LaForge may need Screen Recording permission: System Settings > Privacy & Security > Screen & System Audio Recording.');
     let shot = img;
     const s = shot.getSize();
     if (s.width !== geo.imageWidth || s.height !== geo.imageHeight) shot = shot.resize({ width: geo.imageWidth, height: geo.imageHeight, quality: 'good' });
@@ -542,7 +542,7 @@ function createComputerHost(deps) {
     const geo = _geo();
     const rect = zoomRect(geo, region);
     const full = await d.capture({ display: d.display(), width: Math.round(geo.width * geo.scaleFactor), height: Math.round(geo.height * geo.scaleFactor) });
-    if (!full || full.isEmpty()) throw _err('EPERM', win ? 'The screen could not be captured.' : 'The screen could not be captured. La Forge may need Screen Recording permission.');
+    if (!full || full.isEmpty()) throw _err('EPERM', win ? 'The screen could not be captured.' : 'The screen could not be captured. LaForge may need Screen Recording permission.');
     const fs = full.getSize();
     // The capture may come back a little off the size asked for.
     const kx = fs.width / Math.round(geo.width * geo.scaleFactor), ky = fs.height / Math.round(geo.height * geo.scaleFactor);

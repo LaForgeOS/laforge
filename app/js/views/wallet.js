@@ -49,7 +49,7 @@ const WalletView = (() => {
   // In words, for every page that shows it.
   const creditLeft = () => (_known() ? _usd(_left()) : _known() === false ? 'Could not load' : '…');
 
-  // The models a person compares prices on: La Forge's own, cheapest first.
+  // The models a person compares prices on: LaForge's own, cheapest first.
   function _priced() {
     const all = (typeof ModelCatalog !== 'undefined' && ModelCatalog.MODEL_CATALOG) || [];
     return all.map(m => ({ id: m.id, name: m.name, cost: LLMConfig.listCost(m.id) }))
@@ -220,7 +220,7 @@ const WalletView = (() => {
                 </div>`;
               }).join('')}
             </div>
-            <p class="wallet-note">Each web search on a paid model adds 1 to 3 cents. A picture is about 8 cents. The voices of La Forge and Cyberpunk are free; the other themes' cost $0.08 per 1,000 characters, or $0.16 in <span class="whole">16-BIT</span> and The Office.</p>
+            <p class="wallet-note">Each web search on a paid model adds 1 to 3 cents. A picture is about 8 cents. The voices of LaForge and Cyberpunk are free; the other themes' cost $0.08 per 1,000 characters, or $0.16 in <span class="whole">16-BIT</span> and The Office.</p>
           </div>
         </section>
 

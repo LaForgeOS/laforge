@@ -294,7 +294,7 @@ describe('RemoteHost', () => {
     expect(got).toEqual([expect.objectContaining({ t: 'snap', s: expect.objectContaining({ folder: 'site' }) })]);
   });
 
-  // La Forge opened again here: a new page, which has heard no phone yet.
+  // LaForge opened again here: a new page, which has heard no phone yet.
   async function openAgain() {
     RemoteHost._links.forEach(l => l.close());
     RemoteHost._links.clear();
@@ -309,8 +309,8 @@ describe('RemoteHost', () => {
     return { changed, tell: code.watch.mock.calls.at(-1)[0], close: () => opened._links.forEach(l => l.close()) };
   }
 
-  // The phone may have been signed out while La Forge was closed here.
-  it('shows a paired phone nothing after La Forge was opened again until the phone has spoken, and says it is there', async () => {
+  // The phone may have been signed out while LaForge was closed here.
+  it('shows a paired phone nothing after LaForge was opened again until the phone has spoken, and says it is there', async () => {
     await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
     const again = await openAgain();
     again.tell({ folder: 'site', busy: true, thread: [{ role: 'user', text: 'secret' }], ask: null });
@@ -342,7 +342,7 @@ describe('RemoteHost', () => {
     await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
     got.length = 0;
     await phone.send({ t: 'hello', device: 'iPhone', user: '' });
-    expect(got).toEqual([{ t: 'refused', why: 'Sign in to La Forge on this device first, with the same account as your computer.' }]);
+    expect(got).toEqual([{ t: 'refused', why: 'Sign in to LaForge on this device first, with the same account as your computer.' }]);
     tell(work);
     await settled();
     expect(got).toHaveLength(1);
@@ -356,7 +356,7 @@ describe('RemoteHost', () => {
     await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
     got.length = 0;
     await signIn({ id: 'u2' });
-    expect(got).toEqual([{ t: 'refused', why: 'This device and your computer are signed in to different La Forge accounts.' }]);
+    expect(got).toEqual([{ t: 'refused', why: 'This device and your computer are signed in to different LaForge accounts.' }]);
     tell(work);
     await settled();
     await phone.send({ t: 'get', user: 'u1' });
@@ -377,7 +377,7 @@ describe('RemoteHost', () => {
     expect(got).toEqual([]);
     await signIn(null);
     await signIn(null);
-    expect(got).toEqual([{ t: 'refused', why: 'Sign in to La Forge on your computer first.' }]);
+    expect(got).toEqual([{ t: 'refused', why: 'Sign in to LaForge on your computer first.' }]);
     tell(work);
     await settled();
     expect(got).toHaveLength(1);

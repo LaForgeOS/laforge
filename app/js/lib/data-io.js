@@ -1,6 +1,6 @@
 /* ═══════════════════════════════════════════════════════════════════
    Data Import / Export
-   Backup and restore this device's La Forge data (chats, settings) as JSON:
+   Backup and restore this device's LaForge data (chats, settings) as JSON:
    the signed-in account's chats and notes, and the settings. What belongs
    to the device itself, or to another account on it, stays out of a file
    and is never written from one.
@@ -76,7 +76,7 @@ const DataIO = (() => {
     const user = State.get('user');
     const envelope = {
       version: '1.0',
-      app: 'La Forge',
+      app: 'LaForge',
       exportDate: new Date().toISOString(),
       userEmail: user?.email || null,
       localStorage: lsData,
@@ -91,7 +91,7 @@ const DataIO = (() => {
       if (!await Utils.saveFile(name, blob)) return;
       // The desktop app asks where to save it, and Cancel there is not told here.
       if (window.NiceDesktop) return;
-      note = { title: 'Data exported', message: 'Your La Forge data has been saved to a file.', type: 'system' };
+      note = { title: 'Data exported', message: 'Your LaForge data has been saved to a file.', type: 'system' };
     } catch {
       note = { title: 'Could not export', message: 'The file could not be saved. Try again.', type: 'error' };
     }
@@ -127,7 +127,7 @@ const DataIO = (() => {
     reader.onload = async (e) => {
       try {
         const envelope = _parsed(e.target.result);
-        if (!_whole(envelope)) { _fail('That file is not a La Forge export, or it is damaged.'); return; }
+        if (!_whole(envelope)) { _fail('That file is not a LaForge export, or it is damaged.'); return; }
 
         const entries = Object.entries(envelope.localStorage).filter(([key]) => _portable(key));
         const when = envelope.exportDate ? new Date(envelope.exportDate) : NaN;
@@ -143,7 +143,7 @@ const DataIO = (() => {
         const theirs = left.filter(key => key !== guest);
         const taken = uid && theirs.length === 1 && !entries.some(([key]) => key === Utils.KEYS.chats(uid)) ? theirs[0].slice('nice-chats-'.length) : null;
         if (taken) {
-          if (!_areChats(envelope.localStorage[theirs[0]])) { _fail('That file is not a La Forge export, or it is damaged.'); return; }
+          if (!_areChats(envelope.localStorage[theirs[0]])) { _fail('That file is not a LaForge export, or it is damaged.'); return; }
           left.splice(left.indexOf(theirs[0]), 1);
           for (const name of [Utils.KEYS.chats, Utils.KEYS.memory]) {
             const val = envelope.localStorage[name(taken)];
@@ -174,7 +174,7 @@ const DataIO = (() => {
             ? ' Chats in the file that were made while signed out are left out. To import them, sign out first.' : '');
         if (!chats && !count && !themes && !notes) { _fail('There is nothing in that file to import here.' + others); return; }
         const message = (isNaN(when) ? said : `From ${when.toLocaleDateString()}: ${said[0].toLowerCase()}${said.slice(1)}`) + others;
-        if (!await Confirm.ask({ title: 'Import La Forge data?', message, confirm: 'Import' })) return;
+        if (!await Confirm.ask({ title: 'Import LaForge data?', message, confirm: 'Import' })) return;
         // Signed out or switched while the question was up: the file was
         // sorted for the account that asked.
         if (_userId() !== uid) return;

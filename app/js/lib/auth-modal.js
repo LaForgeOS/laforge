@@ -24,7 +24,7 @@ const AuthModal = (() => {
   // The foot of the sign-in page and of this window.
   const FOOT = `
           <div class="auth-foot">
-            <p>La Forge open source · Apache 2.0</p>
+            <p>LaForge open source · Apache 2.0</p>
             <nav class="auth-foot-links" aria-label="Legal">
               <a class="auth-foot-link" href="https://laforgeos.com/privacy" target="_blank" rel="noopener noreferrer">Privacy</a>
               <a class="auth-foot-link" href="https://laforgeos.com/terms" target="_blank" rel="noopener noreferrer">Terms</a>
@@ -33,7 +33,7 @@ const AuthModal = (() => {
   // Said to everyone who signs up: an address that has an account already gets
   // no email, and the server doesn't say which it was.
   const SIGNED_UP = 'Check your email to confirm your account. Already have one? Sign in instead.';
-  const HEADINGS = { signin: 'Sign in to La Forge', signup: 'Create your La Forge account' };
+  const HEADINGS = { signin: 'Sign in to LaForge', signup: 'Create your LaForge account' };
 
   /* `message` says what needs an account. A screen reader hears it; on
      screen the form speaks for itself, unless the window came up with

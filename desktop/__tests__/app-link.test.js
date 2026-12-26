@@ -30,7 +30,7 @@ describe('laforge:// links', () => {
   });
 
   it('finds the link among a launch\'s arguments', () => {
-    expect(linkFromArgv(['C:\\La Forge\\La Forge.exe', '--allow-file-access', 'laforge://auth?code=abc'])).toBe('laforge://auth?code=abc');
+    expect(linkFromArgv(['C:\\LaForge\\LaForge.exe', '--allow-file-access', 'laforge://auth?code=abc'])).toBe('laforge://auth?code=abc');
     expect(linkFromArgv(['/usr/bin/laforge', '.'])).toBeNull();
     expect(linkFromArgv(undefined)).toBeNull();
   });

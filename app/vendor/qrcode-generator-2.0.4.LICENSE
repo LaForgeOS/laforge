@@ -1,5 +1,5 @@
 qrcode-generator 2.0.4 (dist/qrcode.js), vendored as app/vendor/qrcode-generator-2.0.4.js.
-The file is as published. The pairing screen of La Forge Remote loads it to draw
+The file is as published. The pairing screen of LaForge Remote loads it to draw
 the code a phone scans.
 
 qrcode-generator 2.0.4  (MIT)

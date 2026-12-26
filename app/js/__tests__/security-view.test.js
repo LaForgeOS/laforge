@@ -1,5 +1,5 @@
 /**
- * Security shows only what La Forge really holds for the account: how you
+ * Security shows only what LaForge really holds for the account: how you
  * sign in, the apps you connected, your own API keys (desktop), what Code may
  * do and where chats are kept. No sample threats, score or checklist.
  */
@@ -149,7 +149,7 @@ describe('SecurityView', () => {
   });
 
   it('does not say the chats are in the account while the newest are not', async () => {
-    let behind = 'Your newest chats are only on this device. The last copy was 2 hours ago, and La Forge keeps trying.';
+    let behind = 'Your newest chats are only on this device. The last copy was 2 hours ago, and LaForge keeps trying.';
     vi.stubGlobal('ChatSync', { enabled: () => true, behind: () => behind, EVENT: 'nice:chat-synced' });
     const { el } = await mount({ user: USER, mcp_connections: [] });
     const data = () => el.querySelector('#sec-data').textContent;

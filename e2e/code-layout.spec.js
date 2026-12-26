@@ -263,7 +263,7 @@ test.describe('Code layout', () => {
       await page.keyboard.press('Escape');
       await trigger.click();
       // Its rows sit under their group's name, the current model checked and in hand.
-      await expect(pop.locator('.mode-menu-group-name').first()).toHaveText('La Forge');
+      await expect(pop.locator('.mode-menu-group-name').first()).toHaveText('LaForge');
       // What is true of every priced model is said once, as the group's description.
       const about = await pop.locator('.mode-menu-group').first().getAttribute('aria-describedby');
       await expect(page.locator('[id="' + about + '"]')).toHaveText(/asks first/);
@@ -775,7 +775,7 @@ test.describe('Code layout', () => {
     }
   });
 
-  test('axe finds nothing wrong with Code, in the light and the dark La Forge', async ({ page }) => {
+  test('axe finds nothing wrong with Code, in the light and the dark LaForge', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await openCode(page, { width: 1280, height: 800, sessions: [session(1, [...turn(0, 'error'), ...turn(1)])] });
     const found = [];

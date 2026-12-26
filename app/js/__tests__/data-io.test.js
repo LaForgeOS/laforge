@@ -45,7 +45,7 @@ describe('DataIO', () => {
       save.mockResolvedValueOnce(true);
       await DataIO.exportData();
       expect(save.mock.lastCall[0]).toMatch(/^nice-export-\d{4}-\d\d-\d\d\.json$/);
-      expect(note.mock.calls).toEqual([[{ title: 'Data exported', message: 'Your La Forge data has been saved to a file.', type: 'system' }]]);
+      expect(note.mock.calls).toEqual([[{ title: 'Data exported', message: 'Your LaForge data has been saved to a file.', type: 'system' }]]);
       // The phone's share sheet, closed without keeping the file.
       save.mockResolvedValueOnce(false);
       await DataIO.exportData();
@@ -293,7 +293,7 @@ describe('DataIO', () => {
   it('says in plain words when a file is not an export, is damaged, or has nothing for this account', async () => {
     State.set('user', { id: 'me-111' });
     localStorage.setItem(Utils.KEYS.chats('me-111'), record('Mine', 'as it was'));
-    const bad = 'That file is not a La Forge export, or it is damaged.';
+    const bad = 'That file is not a LaForge export, or it is damaged.';
     const whole = JSON.stringify({ version: '1.0', localStorage: { 'ns-theme': 'matrix' } });
     for (const text of ['', 'not json', 'null', '[]', '"x"', whole.slice(0, -9), '{"version":"1.0"}', '{"version":"1.0","localStorage":null}', '{"version":"1.0","localStorage":"x"}']) {
       const out = await imported(text);

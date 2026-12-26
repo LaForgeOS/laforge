@@ -10,7 +10,7 @@
        Windows the screen can be captured;
      - on a Mac, the updater ships and knows where to look;
      - it can't be started as plain Node (ELECTRON_RUN_AS_NODE) to run
-       someone else's script as La Forge;
+       someone else's script as LaForge;
    writes what it found to that file as JSON, and quits: 0 when all pass. */
 const fs = require('fs');
 const os = require('os');

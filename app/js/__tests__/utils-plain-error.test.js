@@ -15,7 +15,7 @@ afterEach(() => vi.restoreAllMocks());
 describe('Utils.plainError', () => {
   it('says the same thing for every browser\'s dropped connection', () => {
     online(true);
-    const want = "Couldn't reach La Forge. Check your connection and try again.";
+    const want = "Couldn't reach LaForge. Check your connection and try again.";
     for (const m of ['TypeError: Failed to fetch', 'Failed to fetch', 'Load failed', 'network error', 'NetworkError when attempting to fetch resource.', 'Failed to send a request to the Edge Function',
       // Given up on, with no answer (lib/supabase.js), in each browser's words.
       'AbortError: signal is aborted without reason', 'AbortError: Fetch is aborted', 'AbortError: The operation was aborted. ']) {
@@ -51,7 +51,7 @@ describe('Utils.plainError', () => {
       expect(Utils.plainError(new Error(m), 'Try again.'), m).toBe('Try again.');
     }
     for (const m of ['network error', 'The reply was cut off: network error']) {
-      expect(Utils.plainError(new Error(m), 'x'), m).toBe("Couldn't reach La Forge. Check your connection and try again.");
+      expect(Utils.plainError(new Error(m), 'x'), m).toBe("Couldn't reach LaForge. Check your connection and try again.");
     }
   });
 

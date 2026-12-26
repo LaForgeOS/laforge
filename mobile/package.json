@@ -2,7 +2,7 @@
   "name": "laforge-mobile",
   "version": "1.0.0",
   "private": true,
-  "description": "La Forge for iPhone, iPad and Android, built with Capacitor around the web app",
+  "description": "LaForge for iPhone, iPad and Android, built with Capacitor around the web app",
   "license": "Apache-2.0",
   "engines": {
     "node": ">=24"

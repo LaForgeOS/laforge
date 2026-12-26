@@ -1343,8 +1343,8 @@ const NiceChatView = (() => {
      opens it in the side panel; one that is a page (HTML, or SVG) gets
      Preview instead, which opens it there in a frame of its own
      (public/artifact-frame.html): sandboxed to scripts, with no origin, so
-     its code can't reach La Forge's storage or session, and its own
-     policy, since La Forge's would stop its scripts.
+     its code can't reach LaForge's storage or session, and its own
+     policy, since LaForge's would stop its scripts.
      In the panel the code can be changed by hand and saved into the reply,
      so later turns read it as it now is; or a change can be asked for, of
      all of it or of the part selected, and the reply's new code opens in
@@ -2561,7 +2561,7 @@ const NiceChatView = (() => {
       _setDraft(_place(), box.value);
       _grow(box);
     };
-    const blocked = () => _tell('Microphone blocked', 'Allow microphone access for La Forge to record.');
+    const blocked = () => _tell('Microphone blocked', 'Allow microphone access for LaForge to record.');
     sr.onerror = (ev) => {
       const why = ev && ev.error;
       if (why === 'not-allowed' || why === 'service-not-allowed') blocked();
@@ -2908,7 +2908,7 @@ const NiceChatView = (() => {
     return _ownKey(id) || (typeof OwnKeys !== 'undefined' && !!OwnKeys.blocked && OwnKeys.blocked(id));
   }
 
-  // On the user's own key: an own-key model, or a La Forge one they pay for with their key.
+  // On the user's own key: an own-key model, or a LaForge one they pay for with their key.
   function _ownKey(id) {
     if (typeof OwnKeys === 'undefined') return false;
     return OwnKeys.isOwnKey(typeof LLMConfig !== 'undefined' && LLMConfig.resolve ? LLMConfig.resolve(id) : id);
@@ -3157,7 +3157,7 @@ const NiceChatView = (() => {
   function _systemPrompt(search, chat, media) {
     const project = chat && chat.project_id ? ChatStore.project(chat.project_id) : null;
     const texts = ((project && project.files) || []).filter(f => !ChatStore.isProjectMedia(f));
-    return 'You are a helpful assistant in NICE, the chat in La Forge, an app where people chat with AI models. '
+    return 'You are a helpful assistant in NICE, the chat in LaForge, an app where people chat with AI models. '
       + 'Answer clearly and directly. Use Markdown for structure when it helps.'
       + ' Write formulas in plain text with Unicode symbols, as in E = mc²: LaTeX is not drawn here.'
       + ' You cannot save anything between chats yourself: if the user asks you to remember something for later chats, say they can add it in Settings, under Memory, or ask NICE to remember it.'
@@ -3503,9 +3503,9 @@ const NiceChatView = (() => {
   // headers allow framing (browser-proxy says so). Never a page a reply
   // chose to read. Sandboxed to scripts alone: no origin of its own (its
   // script can't touch cookies or storage), no forms, no popups (Open in a
-  // new tab is for that) and no way to move La Forge's page; no referrer
+  // new tab is for that) and no way to move LaForge's page; no referrer
   // and no device permissions. The panel names its host so it can't pass
-  // for La Forge. The text stays what the model reads.
+  // for LaForge. The text stays what the model reads.
   function _canFrame(url) {
     if (!url || !/^https:\/\//i.test(url)) return false;
     const page = (typeof ChatBrowse !== 'undefined' ? ChatBrowse.page(url) : null) || _keptPage(url);
@@ -4567,7 +4567,7 @@ const NiceChatView = (() => {
     const say = (title, message, type) => { if (typeof Notify !== 'undefined') Notify.send({ title, message, type }); };
     const back = () => _el?.querySelector('[data-act="chat-menu"]')?.focus();
     const ok = typeof Confirm !== 'undefined' && Confirm.ask
-      ? await Confirm.ask({ title: 'Share this chat by link?', message: "Anyone with the link can read the conversation as it is now. It's kept in the link itself, not on La Forge's servers, and files go by name only.", confirm: 'Copy link' })
+      ? await Confirm.ask({ title: 'Share this chat by link?', message: "Anyone with the link can read the conversation as it is now. It's kept in the link itself, not on LaForge's servers, and files go by name only.", confirm: 'Copy link' })
       : true;
     if (!ok) { back(); return; }
     const r = await ChatShare.link(chat, ChatStore.messages(chat.id));

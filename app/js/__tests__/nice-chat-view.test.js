@@ -5497,7 +5497,7 @@ describe('NiceChatView, a reply that ends badly', () => {
     expect(ChatStore.messages(c.id)[3]).toMatchObject({ status: 'error', text: 'The model sent back an empty reply.' });
   });
 
-  it('still swaps a long or technical failure of a La Forge model for plain words', async () => {
+  it('still swaps a long or technical failure of a LaForge model for plain words', async () => {
     localStorage.setItem('nice-chat-model', 'grok-4-3');
     const c = ChatStore.createChat();
     mount('/chat/' + c.id, { id: c.id });

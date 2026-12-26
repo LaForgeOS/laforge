@@ -132,7 +132,7 @@ describe('CodeSessions', () => {
     ];
     expect(CodeSessions.historyOf(thread)).toEqual([
       { role: 'user', content: 'rename it' },
-      { role: 'assistant', content: 'Renamed.\n\n[La Forge note: tools used in this turn: Edit a.js; Run npm test.]' },
+      { role: 'assistant', content: 'Renamed.\n\n[LaForge note: tools used in this turn: Edit a.js; Run npm test.]' },
       { role: 'user', content: 'what did you do?' },
       { role: 'assistant', content: 'I renamed it.' },
     ]);
@@ -151,7 +151,7 @@ describe('CodeSessions', () => {
     ];
     const h = CodeSessions.historyOf(stopped);
     expect(h.map(m => m.role)).toEqual(['user', 'assistant', 'user', 'assistant', 'user', 'assistant']);
-    expect(h[1].content).toBe('[La Forge note: this turn ended before it was answered: it was stopped, failed, or the app was closed.]\n\n[La Forge note: tools used in this turn: Edit b.js.]');
+    expect(h[1].content).toBe('[LaForge note: this turn ended before it was answered: it was stopped, failed, or the app was closed.]\n\n[LaForge note: tools used in this turn: Edit b.js.]');
     expect(h[3].content).toBe('Done.');
     expect(h[5].content).toContain('Run npm test');
     // An answer with no words is no answer: no empty turn goes to a provider.

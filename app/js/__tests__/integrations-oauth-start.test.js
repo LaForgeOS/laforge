@@ -198,7 +198,7 @@ describe('IntegrationsView in the desktop app', () => {
     expect(connectorStart).toHaveBeenCalledWith('stripe', 'jwt-abc');
     expect(fetch).not.toHaveBeenCalled();
     expect(loc.href).toBe(START_PAGE);
-    expect(lastToast()).toMatchObject({ title: 'Finish in your browser', message: 'Sign in to Stripe in your browser, then come back to La Forge.' });
+    expect(lastToast()).toMatchObject({ title: 'Finish in your browser', message: 'Sign in to Stripe in your browser, then come back to LaForge.' });
   });
 
   it('opens one browser tab for a double-click on Connect, and lets a later click start again', async () => {
@@ -269,7 +269,7 @@ describe('IntegrationsView claiming a desktop sign-in', () => {
   it('says so when the sign-in was started for another account, or expired', async () => {
     window.NiceDesktop = { isDesktop: true, connectorClaim: vi.fn(async () => { throw { code: 'EOTHERACCOUNT' }; }) };
     await IntegrationsView.desktopConnected('stripe', CLAIM);
-    expect(lastToast()).toMatchObject({ title: 'Not connected', message: 'This sign-in was started for a different La Forge account.', type: 'error' });
+    expect(lastToast()).toMatchObject({ title: 'Not connected', message: 'This sign-in was started for a different LaForge account.', type: 'error' });
     window.NiceDesktop.connectorClaim = vi.fn(async () => { throw { code: 'EEXPIRED' }; });
     await IntegrationsView.desktopConnected('stripe', CLAIM);
     expect(lastToast()).toMatchObject({ title: 'Not connected', message: 'This sign-in expired. Connect Stripe again.' });
@@ -289,7 +289,7 @@ describe('IntegrationsView claiming a desktop sign-in', () => {
     expect(lastToast()).toMatchObject({ title: 'Google connected', message: 'Your Google account is now linked.' });
     connectorClaim.mockRejectedValue({ code: 'ENOTHING' });
     await IntegrationsView.desktopConnected('google', CLAIM);
-    expect(lastToast()).toMatchObject({ title: 'Not connected', message: 'No box was ticked on Google\'s page. Connect again and tick the ones La Forge may read.', type: 'error' });
+    expect(lastToast()).toMatchObject({ title: 'Not connected', message: 'No box was ticked on Google\'s page. Connect again and tick the ones LaForge may read.', type: 'error' });
   });
 
   it('says a sign-in declined at the provider did not connect, and claims nothing', async () => {
@@ -306,7 +306,7 @@ describe('IntegrationsView claiming a desktop sign-in', () => {
     window.NiceDesktop = { isDesktop: true, connectorClaim };
     await IntegrationsView.desktopConnected('stripe', CLAIM);
     expect(connectorClaim).not.toHaveBeenCalled();
-    expect(lastToast()).toMatchObject({ title: 'Sign in required', message: 'Sign in to La Forge to finish connecting Stripe.' });
+    expect(lastToast()).toMatchObject({ title: 'Sign in required', message: 'Sign in to LaForge to finish connecting Stripe.' });
   });
 });
 

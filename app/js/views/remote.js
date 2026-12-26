@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════
-   La Forge — Remote View
+   LaForge — Remote View
    On the computer (desktop app): pair a phone or tablet with a QR code, and
    see or remove the paired ones. Everywhere else, and as Code in the
    phone and tablet app: work Code on a paired computer, following its
@@ -82,8 +82,8 @@ const RemoteView = (() => {
     if (!open) _pairing = null;
     _el.innerHTML = `
       <div class="remote-page">
-        <p class="remote-lead">Work Code on this computer from your phone or tablet. It sends messages, follows the work and answers Code's questions; everything runs here, in the folder open in Code, with the same permissions. Messages are encrypted between your devices, so La Forge's servers only pass them along.</p>
-        ${!user ? '<p class="remote-note">Sign in to La Forge to pair a phone or see the paired ones.</p>' : open ? _pairingHTML(open) : '<button type="button" class="btn btn-primary btn-sm" id="remote-pair">Pair a phone or tablet</button>'}
+        <p class="remote-lead">Work Code on this computer from your phone or tablet. It sends messages, follows the work and answers Code's questions; everything runs here, in the folder open in Code, with the same permissions. Messages are encrypted between your devices, so LaForge's servers only pass them along.</p>
+        ${!user ? '<p class="remote-note">Sign in to LaForge to pair a phone or see the paired ones.</p>' : open ? _pairingHTML(open) : '<button type="button" class="btn btn-primary btn-sm" id="remote-pair">Pair a phone or tablet</button>'}
         ${!user ? '' : `<h2 class="remote-h">Paired devices</h2>
         ${paired.length ? `<ul class="remote-list">${paired.map(p => `
           <li class="remote-row">
@@ -111,8 +111,8 @@ const RemoteView = (() => {
       <div class="remote-pairing">
         <div class="remote-qr" id="remote-qr" role="img" aria-label="Pairing code"></div>
         <ol class="remote-steps">
-          <li>Install La Forge on your phone or tablet and sign in with the same account.</li>
-          <li>Open the Camera, point it at this code, and tap the La Forge link that appears.</li>
+          <li>Install LaForge on your phone or tablet and sign in with the same account.</li>
+          <li>Open the Camera, point it at this code, and tap the LaForge link that appears.</li>
         </ol>
         <p class="remote-note" id="remote-left"></p>
         <button type="button" class="btn btn-sm" id="remote-pair-cancel">Cancel</button>
@@ -200,8 +200,8 @@ const RemoteView = (() => {
     if (typeof NativeApp === 'undefined' || !NativeApp.isApp()) {
       _el.innerHTML = `
       <div class="remote-page remote-pair">
-        <h2 class="remote-pair-title">Remote is in the La Forge app</h2>
-        <p class="remote-lead">Open La Forge on your phone or tablet to message Code on your computer, follow its work and answer its questions.</p>
+        <h2 class="remote-pair-title">Remote is in the LaForge app</h2>
+        <p class="remote-lead">Open LaForge on your phone or tablet to message Code on your computer, follow its work and answer its questions.</p>
       </div>`;
       return;
     }
@@ -212,9 +212,9 @@ const RemoteView = (() => {
         <h2 class="remote-pair-title">Pair this device with your computer</h2>
         <p class="remote-lead">Then you can message Code, follow its work and answer its questions from here.</p>
         <ol class="remote-steps">
-          <li>On your computer, open La Forge and choose Remote in the account menu.</li>
+          <li>On your computer, open LaForge and choose Remote in the account menu.</li>
           <li>Click Pair a phone or tablet.</li>
-          <li>Open the Camera on this device, point it at the code and tap the La Forge link.</li>
+          <li>Open the Camera on this device, point it at the code and tap the LaForge link.</li>
         </ol>
       </div>`;
   }
@@ -233,7 +233,7 @@ const RemoteView = (() => {
     // session still being restored is waited for (_followUser).
     const account = _account();
     if (account === '' || (account && host.user && host.user !== account)) {
-      _note = account ? 'This device and your computer are signed in to different La Forge accounts.' : 'Sign in to La Forge on this device first, with the same account as your computer.';
+      _note = account ? 'This device and your computer are signed in to different LaForge accounts.' : 'Sign in to LaForge on this device first, with the same account as your computer.';
       _setStatus('refused');
       return;
     }
@@ -259,8 +259,8 @@ const RemoteView = (() => {
   }
 
   // A computer that isn't answering, or turned this device away, is tried
-  // again every few seconds, so the phone comes back by itself once La
-  // Forge is open there and signed in to the same account. Only while the
+  // again every few seconds, so the phone comes back by itself once
+  // LaForge is open there and signed in to the same account. Only while the
   // page is in front. It is sent past _ask, which would start the wait for
   // an answer over each time. One that has said nothing for a while is asked
   // if it is there: one gone to sleep doesn't say goodbye.
@@ -332,7 +332,7 @@ const RemoteView = (() => {
 
   function _onBody(body) {
     _heard = Date.now();
-    // La Forge was opened again on the computer: what is on screen is from
+    // LaForge was opened again on the computer: what is on screen is from
     // before, so it is asked for anew.
     if (body.t === 'here') { _ask({ t: 'hello', device: _deviceName() }); return; }
     if (_awayTimer) { clearTimeout(_awayTimer); _awayTimer = 0; }
@@ -371,7 +371,7 @@ const RemoteView = (() => {
     if (_status === 'waiting') return `Reaching ${name}…`;
     if (_status === 'away' && navigator.onLine === false) return 'This device is offline.';
     if (_status === 'away' && _lost) return 'Lost the connection. Trying again…';
-    if (_status === 'away') return `${name.charAt(0).toUpperCase() + name.slice(1)} isn't answering. Open La Forge there and keep it running.`;
+    if (_status === 'away') return `${name.charAt(0).toUpperCase() + name.slice(1)} isn't answering. Open LaForge there and keep it running.`;
     if (_status === 'refused') return _note;
     if (!_snap) return '';
     if (!_snap.folder) return `Connected to ${name}. Open a folder in Code there to start.`;
@@ -581,13 +581,13 @@ const RemoteView = (() => {
    */
   function acceptLink(url) {
     const p = Remote.readPairLink(url);
-    if (!p) return 'That isn\'t a La Forge pairing code.';
+    if (!p) return 'That isn\'t a LaForge pairing code.';
     if (p.expires && p.expires < Date.now()) return 'That pairing code has run out. Make a new one on your computer.';
     const user = _user();
-    if (!user) return 'Sign in to La Forge on this device first, with the same account as your computer, then scan the code again.';
+    if (!user) return 'Sign in to LaForge on this device first, with the same account as your computer, then scan the code again.';
     // A code the app makes always names its account. One that names none was
     // made elsewhere, and what is typed here would go to whoever made it.
-    if (p.userId !== user.id) return 'That code is for a different La Forge account. Sign in with the account you use on your computer.';
+    if (p.userId !== user.id) return 'That code is for a different LaForge account. Sign in with the account you use on your computer.';
     Remote.savePair({ id: p.id, key: p.key, role: 'host', name: p.name, user: user.id, created: Date.now() });
     _hostPair = null;
     // In the phone app Code is Remote; in a browser it's its own page.

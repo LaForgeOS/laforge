@@ -7,7 +7,7 @@
    whole conversation estimated (TokenConfig.estimateInputTokens, about
    four characters a token, a file by what it holds) and labelled as
    approximate.
-   The tokens here are the model's text tokens, not La Forge's balance.
+   The tokens here are the model's text tokens, not LaForge's balance.
 ═══════════════════════════════════════════════════════════════════ */
 const ContextMeter = (() => {
   const BUSY_AT = 0.8;

@@ -819,7 +819,7 @@ describe('IntegrationsView cards follow the loaded connections', () => {
     try {
       expect(await back('google_connected=true&google_missing=gmail,drive')).toEqual(['Connected without Gmail and Drive: their boxes were not ticked. To add them, disconnect Google Workspace and connect it again.']);
       expect(await back('google_connected=true&google_missing=<b>x</b>')).toEqual(['Your Google account is now linked.']);
-      expect(await back('google_error=nothing_ticked')).toEqual(['No box was ticked on Google\'s page. Connect again and tick the ones La Forge may read.']);
+      expect(await back('google_error=nothing_ticked')).toEqual(['No box was ticked on Google\'s page. Connect again and tick the ones LaForge may read.']);
       expect(await back('cf_browser_error=declined')).toEqual(['Signing in to Cloudflare Browser didn\'t finish. Connect it again when you\'re ready.']);
     } finally { globalThis.IntegrationsView = ours; window.location.hash = ''; }
   });

@@ -6,7 +6,7 @@
  *     there or the computer goes quiet,
  *   - a question too long to show whole can only be denied from the phone,
  *   - a phone told the computer isn't answering keeps trying, so it comes
- *     back by itself when La Forge is opened there,
+ *     back by itself when LaForge is opened there,
  *   - it finds out by itself when the computer goes quiet, or when its own
  *     connection is lost, and says which of the two it is,
  *   - a message stays the user's until the computer has it: turned down,
@@ -222,13 +222,13 @@ describe('RemoteView on the phone: the conversation', () => {
 });
 
 describe('RemoteView on the phone: a computer that was away', () => {
-  it('comes back by itself once La Forge is open on the computer', async () => {
+  it('comes back by itself once LaForge is open on the computer', async () => {
     await openPhone();
     expect(statusText()).toBe('Reaching your Mac…');
     vi.advanceTimersByTime(6100);
-    expect(statusText()).toBe("Your Mac isn't answering. Open La Forge there and keep it running.");
+    expect(statusText()).toBe("Your Mac isn't answering. Open LaForge there and keep it running.");
     expect(q('#remote-input').disabled).toBe(true);
-    // The user opens La Forge on the Mac, and touches nothing on the phone.
+    // The user opens LaForge on the Mac, and touches nothing on the phone.
     await attachComputer();
     vi.advanceTimersByTime(5100);
     await settle();
@@ -271,7 +271,7 @@ describe('RemoteView on the phone: a computer that was away', () => {
     expect(computer.heard.length).toBe(before);
   });
 
-  it('asks again when La Forge is opened again on the computer, so what it shows is not from before', async () => {
+  it('asks again when LaForge is opened again on the computer, so what it shows is not from before', async () => {
     await attachComputer(() => ({ t: 'snap', s: { ...SNAP, busy: true } }));
     await openPhone();
     expect(el.textContent).toContain('Stop');
@@ -307,7 +307,7 @@ describe('RemoteView on the phone: a connection that ends without a word', () =>
     // The Mac goes to sleep: no goodbye.
     computer.link.close();
     await pass(32000);
-    expect(statusText()).toBe("Your Mac isn't answering. Open La Forge there and keep it running.");
+    expect(statusText()).toBe("Your Mac isn't answering. Open LaForge there and keep it running.");
     expect(q('.remote-status .status-dot').className).toContain('dot-r');
     // Told to a screen reader, and once.
     const said = q('.remote-status-text'), words = said.firstChild;
@@ -325,7 +325,7 @@ describe('RemoteView on the phone: a connection that ends without a word', () =>
     input.focus(); input.value = 'Half a sentence';
     computer.link.close();
     await pass(32000);
-    expect(statusText()).toBe("Your Mac isn't answering. Open La Forge there and keep it running.");
+    expect(statusText()).toBe("Your Mac isn't answering. Open LaForge there and keep it running.");
     expect(input.disabled).toBe(false);
     expect(document.activeElement).toBe(input);
     q('#remote-prompt').dispatchEvent(new Event('submit', { cancelable: true }));
@@ -461,8 +461,8 @@ describe('RemoteView on the phone: a message that did not go', () => {
 describe('RemoteView on the phone: whose work it shows', () => {
   const secret = { ...SNAP, thread: [{ role: 'user', text: 'secret work' }] };
   const thread = () => q('#remote-thread').textContent;
-  const SIGN_IN = 'Sign in to La Forge on this device first, with the same account as your computer.';
-  const OTHER = 'This device and your computer are signed in to different La Forge accounts.';
+  const SIGN_IN = 'Sign in to LaForge on this device first, with the same account as your computer.';
+  const OTHER = 'This device and your computer are signed in to different LaForge accounts.';
   const hellos = (c) => c.heard.filter(b => b.t === 'hello').map(b => b.user);
 
   it('asks a signed-out device to sign in, says nothing to the computer, and connects once it is signed in', async () => {
@@ -643,7 +643,7 @@ describe('RemoteView.listen: pairing links', () => {
     await settle();
     app.open({ url: link });
     expect(toasts()).toEqual(["Couldn't pair"]);
-    expect(Notify.send.mock.calls[0][0].message).toContain('Sign in to La Forge on this device first');
+    expect(Notify.send.mock.calls[0][0].message).toContain('Sign in to LaForge on this device first');
     expect(hosts()).toEqual([]);
     // They sign in, and scan the same code.
     State.set('user', { id: 'u1' });
@@ -731,7 +731,7 @@ describe('RemoteView.listen: pairing links', () => {
     launch = Promise.resolve({ url: link });
     RemoteView.listen();
     await settle();
-    expect(Notify.send.mock.calls[0][0].message).toContain('a different La Forge account');
+    expect(Notify.send.mock.calls[0][0].message).toContain('a different LaForge account');
     // They sign in with the right account, and scan it with the app closed.
     State.set('user', { id: 'u1' });
     vi.advanceTimersByTime(20000);
@@ -768,7 +768,7 @@ describe('RemoteView.listen: pairing links', () => {
     State.set('user', { id: 'u1' });
     const made = Remote.newPairing({ name: "Someone else's computer", userId: '' }).link;
     localStorage.clear();
-    expect(RemoteView.acceptLink(made)).toContain('a different La Forge account');
+    expect(RemoteView.acceptLink(made)).toContain('a different LaForge account');
     expect(hosts()).toEqual([]);
     expect(RemoteView.acceptLink(link)).toBe('');
     expect(hosts().map(p => p.name)).toEqual(['your Mac']);
@@ -801,7 +801,7 @@ describe('RemoteView with no computer paired', () => {
   });
 
   it("says in a phone's browser that Remote is in the app, with no steps that can't work", () => {
-    expect(text()).toContain('Remote is in the La Forge app');
+    expect(text()).toContain('Remote is in the LaForge app');
     expect(text()).not.toContain('Camera');
   });
 
@@ -835,7 +835,7 @@ describe('RemoteView on the computer', () => {
       State.set('user', null);
       RemoteView.render(el);
       expect(names()).toEqual([]);
-      expect(el.textContent).toContain('Sign in to La Forge to pair a phone or see the paired ones.');
+      expect(el.textContent).toContain('Sign in to LaForge to pair a phone or see the paired ones.');
       expect(q('.remote-h')).toBeNull();
     } finally { globalThis.RemoteHost = real; }
   });

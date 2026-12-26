@@ -79,7 +79,7 @@ jobs:
         run: |
           set -uo pipefail
           ls -l "dist/win-unpacked/resources/laforge-computer.exe"
-          powershell -NoProfile -Command "\$p = Start-Process -FilePath 'dist/win-unpacked/La Forge.exe' -PassThru -Wait; exit \$p.ExitCode"
+          powershell -NoProfile -Command "\$p = Start-Process -FilePath 'dist/win-unpacked/LaForge.exe' -PassThru -Wait; exit \$p.ExitCode"
           code=$?
           cat "$LAFORGE_SMOKE_OUT" || echo "The app wrote no result."
           exit $code
@@ -87,4 +87,4 @@ jobs:
       # As the release does (desktop-release.yml).
       - name: Check no other code runs in it
         working-directory: desktop
-        run: node scripts/sealed-check.js "dist/win-unpacked/La Forge.exe"
+        run: node scripts/sealed-check.js "dist/win-unpacked/LaForge.exe"

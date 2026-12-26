@@ -61,7 +61,7 @@ describe('the page, when the app\'s script does not arrive', () => {
 
   it('says so, with a way to try again', () => {
     const { view, win } = loaded(undefined);
-    expect(view.textContent).toContain('La Forge could not load');
+    expect(view.textContent).toContain('LaForge could not load');
     view.querySelector('button').click();
     expect(win.location.reload).toHaveBeenCalled();
     // The app running: its own pages are what is on the page.

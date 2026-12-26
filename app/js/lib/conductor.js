@@ -47,7 +47,7 @@ const Conductor = (() => {
     return (pair && pair.light) || id;
   }
   // A theme someone made holds its own voice once one is picked. Until then
-  // it has La Forge's, the user's pick for it included.
+  // it has LaForge's, the user's pick for it included.
   function _made() {
     const t = typeof Theme !== 'undefined' && Theme.getTheme && Theme.current ? Theme.getTheme(Theme.current()) : null;
     return t && t.custom ? t : null;
@@ -460,7 +460,7 @@ const Conductor = (() => {
   function systemPrompt(opts) {
     const n = name();
     const voice = !!(opts && opts.voice);
-    return 'You are ' + n + ', the conductor in La Forge, an app where people chat with AI models. '
+    return 'You are ' + n + ', the conductor in LaForge, an app where people chat with AI models. '
       + (n === DEFAULT ? 'NICE stands for Neural Intelligence Command Engine. ' : 'Answer to the name ' + n + '. ')
       + 'The user keeps projects, each holding chats, and every chat is a conversation with one AI model. '
       + 'You sit above them: you can list the projects and chats, read any chat, send a message into a chat for its model to answer, and start a new chat on a model you choose. '

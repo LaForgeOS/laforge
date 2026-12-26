@@ -256,7 +256,7 @@ describe('ChatSync', () => {
         await ChatSync.sync();
         const rec = JSON.parse(localStorage.getItem(Utils.KEYS.chatSync('u1')));
         localStorage.setItem(Utils.KEYS.chatSync('u1'), JSON.stringify({ ...rec, at: Date.now() - 3 * 3600000 }));
-        expect(ChatSync.behind()).toBe('Your newest chats are only on this device. The last copy was 3h ago, and La Forge keeps trying.');
+        expect(ChatSync.behind()).toBe('Your newest chats are only on this device. The last copy was 3h ago, and LaForge keeps trying.');
         expect(told).toHaveBeenCalledTimes(3);
         globalThis.SB.client = table.client;
         await ChatSync.sync();
@@ -268,7 +268,7 @@ describe('ChatSync', () => {
       down();
       chat('First');
       await ChatSync.sync();
-      expect(ChatSync.behind()).toBe('Your chats are only on this device so far. La Forge keeps trying.');
+      expect(ChatSync.behind()).toBe('Your chats are only on this device so far. LaForge keeps trying.');
       ChatSync.setEnabled(false);
       expect(ChatSync.behind()).toBe('');
       globalThis.SB = { client: table.client, isOnline: () => true };
@@ -292,7 +292,7 @@ describe('ChatSync', () => {
     });
 
     it('says it of files alone once the chats are all copied, and of the chats first', async () => {
-      const said = 'Some of your files are only on this device so far. La Forge keeps trying.';
+      const said = 'Some of your files are only on this device so far. LaForge keeps trying.';
       globalThis.FileSync = { behind: () => said, tidy: () => {}, forget: () => {}, clear: async () => true };
       try {
         const bad = chat('Turned away');

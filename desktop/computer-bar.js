@@ -1,5 +1,5 @@
 /**
- * NICE Desktop — the "La Forge is controlling your computer" bar
+ * NICE Desktop — the "LaForge is controlling your computer" bar
  *
  * A small window at the bottom of the main display, above every other
  * window and on every Space, shown while Code's agent uses the computer
@@ -25,7 +25,7 @@ function barHtml() {
     a:hover{background:#e8453a}
     kbd{font:inherit;opacity:.75;font-weight:400;margin-left:4px}`;
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>${css}</style></head>
-<body><div class="bar" role="status"><span class="dot" aria-hidden="true"></span><span class="msg">La Forge is controlling your computer</span><a href="${STOP_URL}">Stop<kbd>${HOTKEY_LABEL}</kbd></a></div></body></html>`;
+<body><div class="bar" role="status"><span class="dot" aria-hidden="true"></span><span class="msg">LaForge is controlling your computer</span><a href="${STOP_URL}">Stop<kbd>${HOTKEY_LABEL}</kbd></a></div></body></html>`;
 }
 
 /** deps: { BrowserWindow, screen, globalShortcut, onStop } */
@@ -57,13 +57,13 @@ function createBar({ BrowserWindow, screen, globalShortcut, onStop }) {
       focusable: false,
       hasShadow: true,
       alwaysOnTop: true,
-      // A panel on the Mac: it takes clicks without making La Forge the app in front.
+      // A panel on the Mac: it takes clicks without making LaForge the app in front.
       ...(process.platform === 'darwin' ? { type: 'panel' } : {}),
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false },
     });
     win.setAlwaysOnTop(true, 'screen-saver');
     // skipTransformProcessType: without it Electron makes the whole app a
-    // background one for this call, and La Forge loses its Dock icon and its
+    // background one for this call, and LaForge loses its Dock icon and its
     // place in the app switcher until it is quit. A panel needs no such
     // change to sit over a full-screen app.
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });

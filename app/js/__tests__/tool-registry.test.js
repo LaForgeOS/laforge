@@ -254,7 +254,7 @@ describe('ToolRegistry', () => {
       expect(writes('list_things', { destructiveHint: true })).toBe(true);
       // A name that says it writes is believed over a server that says it doesn't.
       expect(writes('delete_things', { readOnlyHint: true })).toBe(true);
-      // La Forge's own tools are known, whatever their names.
+      // LaForge's own tools are known, whatever their names.
       expect(ToolRegistry.isSideEffect('calculator')).toBe(false);
     });
 

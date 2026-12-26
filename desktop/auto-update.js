@@ -4,7 +4,7 @@
  * (electron-builder.config.js sets `autoUpdate` in the packaged
  * package.json when it signs) updates itself: soon after it starts and every
  * six hours it asks for a newer release, downloads it in the background,
- * and installs it when La Forge quits, or at once if the person chooses
+ * and installs it when LaForge quits, or at once if the person chooses
  * Restart. macOS checks the new copy carries the same signature first.
  *
  * Releases come from https://github.com/LaForgeOS/laforge/releases/latest/
@@ -12,21 +12,21 @@
  * (LaForge-mac-arm64.zip, LaForge-mac-x64.zip) that the release workflow
  * publishes beside the disk images.
  *
- * macOS can still refuse the copy that was downloaded: La Forge opened
+ * macOS can still refuse the copy that was downloaded: LaForge opened
  * straight from its disk image or from Downloads can't be replaced where it
  * is, and a copy whose signature doesn't match is turned away. The updater
  * hands the file to macOS only after it has said the download is done, so
  * the refusal comes as an error after "ready". Then the update is not
  * ready, whatever was said: the status becomes `refused`, Restart is taken
  * back, and the person is sent to the download page instead. It stays so
- * until La Forge is started again; asking again would only be refused again.
+ * until LaForge is started again; asking again would only be refused again.
  *
- * Once an update is ready, no newer one is asked for until La Forge has
+ * Once an update is ready, no newer one is asked for until LaForge has
  * restarted: a second download handed to macOS would undo the first. Check
  * for Updates asks GitHub instead (main.js) and says when a still newer
  * release is out; it downloads by itself after the restart.
  *
- * A La Forge that is opened while the installer is still at work makes way
+ * A LaForge that is opened while the installer is still at work makes way
  * for it (createPendingInstall, below).
  *
  * Windows, and a Mac build that isn't signed, keep update-check.js: a banner
@@ -178,7 +178,7 @@ function createAutoUpdate({ updater, onReady = () => {}, onRefused = () => {}, l
     return { status, version, error, failures };
   }
 
-  /** Quits, installs the downloaded update and opens La Forge again. */
+  /** Quits, installs the downloaded update and opens LaForge again. */
   function install() {
     if (status !== 'ready') return false;
     updater.quitAndInstall(false, true);
@@ -188,7 +188,7 @@ function createAutoUpdate({ updater, onReady = () => {}, onRefused = () => {}, l
   return { start, check, state, install };
 }
 
-// How long La Forge makes way for one installer, counted from the first
+// How long LaForge makes way for one installer, counted from the first
 // time: a hung one must not keep it closed.
 const MAKE_WAY_MS = 45 * 1000;
 // $1 opens the app in LAFORGE_APP when the installer's processes, $3 and
@@ -208,26 +208,26 @@ exec "$open" "$app"`;
 /**
  * An update that is ready, and the installer that puts it in.
  *
- * Once La Forge has quit, the installer (Squirrel's ShipIt) checks the new
+ * Once LaForge has quit, the installer (Squirrel's ShipIt) checks the new
  * copy and swaps it in. That shows nothing and can take ten seconds, and
- * the installer gives up if La Forge is open again by then. So someone who
- * quit La Forge and opened it at once stayed on the old version, and
+ * the installer gives up if LaForge is open again by then. So someone who
+ * quit LaForge and opened it at once stayed on the old version, and
  * nothing said why.
  *
- * A La Forge that starts while the installer is at work therefore leaves
+ * A LaForge that starts while the installer is at work therefore leaves
  * at once, before it has opened anything. A small shell script waits for
- * the installer to end and opens La Forge again, now the new one.
+ * the installer to end and opens LaForge again, now the new one.
  *
  * The version that is ready is noted in a file: without that note, a start
- * costs no more than looking for it. And La Forge just starts whenever
+ * costs no more than looking for it. And LaForge just starts whenever
  * anything here fails, or when the installer is still there MAKE_WAY_MS
- * after La Forge first made way.
+ * after LaForge first made way.
  *
  * file: where the note is kept. version, appPath: this copy's own.
  * find, start: child_process's spawnSync and spawn (or stand-ins in tests).
  */
 function createPendingInstall({ file, version, appPath, bundleId, fs = require('fs'), find = spawnSync, start = spawn, now = Date.now, log = () => {} }) {
-  /** An update is ready: the installer waits for La Forge to quit. */
+  /** An update is ready: the installer waits for LaForge to quit. */
   function note(ready) {
     try { fs.writeFileSync(file, JSON.stringify({ version: ready })); } catch (e) { log('update not noted: ' + e.message); }
   }
@@ -257,7 +257,7 @@ function createPendingInstall({ file, version, appPath, bundleId, fs = require('
       const ids = isNewer(noted.version, version) && waited >= 0 && waited < MAKE_WAY_MS ? installers() : [];
       if (!ids.length) { forget(); return false; }
       // First of all, so that an installer that never ends can't keep
-      // La Forge from starting.
+      // LaForge from starting.
       fs.writeFileSync(file, JSON.stringify({ version: noted.version, since }));
       // Opened several times, all of them stop waiting at the same moment.
       const looks = Math.ceil((MAKE_WAY_MS - waited) / LOOK_EVERY_MS);

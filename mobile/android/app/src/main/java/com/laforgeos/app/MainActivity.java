@@ -7,7 +7,7 @@ import androidx.activity.EdgeToEdge;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.WebViewListener;
 
-/** The app's web view, with La Forge's own native pieces registered on it. */
+/** The app's web view, with LaForge's own native pieces registered on it. */
 public class MainActivity extends BridgeActivity {
 
     @Override

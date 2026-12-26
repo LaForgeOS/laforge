@@ -73,7 +73,7 @@ const TwoStep = (() => {
     for (const f of (list && list.all) || []) {
       if (f.factor_type === 'totp' && f.status !== 'verified') await mfa.unenroll({ factorId: f.id });
     }
-    const { data, error } = await mfa.enroll({ factorType: 'totp', friendlyName: NAME, issuer: 'La Forge' });
+    const { data, error } = await mfa.enroll({ factorType: 'totp', friendlyName: NAME, issuer: 'LaForge' });
     if (error) throw error;
     return { id: data.id, qr: data.totp.qr_code, secret: data.totp.secret };
   }
@@ -174,14 +174,14 @@ const TwoStep = (() => {
             <button type="button" class="btn btn-sm btn-primary" data-done>Done</button>
           </div>
         </div>`);
-      const text = 'La Forge recovery codes\n\n' + codes.join('\n') + '\n';
+      const text = 'LaForge recovery codes\n\n' + codes.join('\n') + '\n';
       const note = dlg.querySelector('.two-step-error');
       dlg.querySelector('[data-copy]').addEventListener('click', async () => {
         try { await navigator.clipboard.writeText(text); note.textContent = 'Copied.'; }
         catch { note.textContent = 'Could not copy. Select the codes and copy them yourself.'; }
       });
       dlg.querySelector('[data-download]').addEventListener('click', async () => {
-        try { await Utils.saveFile('la-forge-recovery-codes.txt', new Blob([text], { type: 'text/plain' })); }
+        try { await Utils.saveFile('laforge-recovery-codes.txt', new Blob([text], { type: 'text/plain' })); }
         catch { note.textContent = 'Could not save. Copy the codes and keep them somewhere safe.'; }
       });
       const done = dlg.querySelector('[data-done]');
@@ -223,9 +223,9 @@ const TwoStep = (() => {
     const s = await start();
     const dlg = _open('two-step-setup', 'Turn on two-step sign-in', `
       <form class="two-step-form" novalidate>
-        <p class="settings-row-desc">Each time you sign in, La Forge will ask for a code from your authenticator app, and your account's data stays locked until you enter it. Scan this with an authenticator app, such as Google Authenticator, 1Password or Authy.</p>
+        <p class="settings-row-desc">Each time you sign in, LaForge will ask for a code from your authenticator app, and your account's data stays locked until you enter it. Scan this with an authenticator app, such as Google Authenticator, 1Password or Authy.</p>
         <img class="two-step-qr" src="${Utils.escAttr(s.qr)}" alt="QR code for your authenticator app" width="180" height="180">
-        <p class="settings-row-desc">Or type this setup key into the app: <code class="two-step-secret">${_esc(s.secret)}</code>. Keep it somewhere safe: it adds La Forge to a new phone.</p>
+        <p class="settings-row-desc">Or type this setup key into the app: <code class="two-step-secret">${_esc(s.secret)}</code>. Keep it somewhere safe: it adds LaForge to a new phone.</p>
         ${_codeField('two-step-setup-code')}
         <div class="two-step-actions">
           <button type="button" class="btn btn-sm" data-cancel>Cancel</button>
@@ -246,7 +246,7 @@ const TwoStep = (() => {
       if (codes.length) { await showCodes(codes); _emit(); }
       if (typeof Notify !== 'undefined') {
         Notify.send(codes.length
-          ? { title: 'Two-step sign-in is on', message: 'La Forge will ask for a code each time you sign in.', type: 'success' }
+          ? { title: 'Two-step sign-in is on', message: 'LaForge will ask for a code each time you sign in.', type: 'success' }
           : { title: 'Two-step sign-in is on', message: 'Recovery codes could not be made. Make them in Security, so a lost phone does not lock you out.', type: 'warning' });
       }
     });
@@ -265,7 +265,7 @@ const TwoStep = (() => {
       const factorId = f.id;
       const dlg = _open('two-step-ask', 'Enter your code', `
         <form class="two-step-form" novalidate>
-          <p class="settings-row-desc">Two-step sign-in is on for this account. Open your authenticator app and enter the code it shows for La Forge.</p>
+          <p class="settings-row-desc">Two-step sign-in is on for this account. Open your authenticator app and enter the code it shows for LaForge.</p>
           ${_codeField('two-step-ask-code')}
           <div class="two-step-actions">
             <button type="button" class="btn btn-sm two-step-alt" data-recover>Use a recovery code</button>

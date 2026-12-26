@@ -1,6 +1,6 @@
 ---
 name: Feature request
-about: An idea for La Forge
+about: An idea for LaForge
 labels: enhancement
 ---
 

@@ -7,14 +7,14 @@
    banner comes once it is ready, with Restart. Elsewhere (Windows) the
    banner links to the download page.
 
-   macOS can still turn a downloaded update away (La Forge run from its
+   macOS can still turn a downloaded update away (LaForge run from its
    disk image or from Downloads can't be replaced where it is). Then
    Restart would do nothing, so the banner takes it back and links to the
    download page. The app says so (onUpdateRefused); and a Restart that
    comes back false asks again what there is, whatever the reason.
 
    Dismissing the banner hides that version's banner for good; a
-   downloaded update still installs when La Forge quits. "Ready" and "is
+   downloaded update still installs when LaForge quits. "Ready" and "is
    out" are dismissed apart: someone who waved "ready" away still has to
    hear that the update was not installed after all.
 
@@ -64,7 +64,7 @@ const DesktopUpdate = (() => {
       const text = document.createElement('span');
       let action;
       if (r.ready) {
-        text.textContent = 'La Forge ' + r.latest + ' is ready. Restart to finish updating.';
+        text.textContent = 'LaForge ' + r.latest + ' is ready. Restart to finish updating.';
         action = document.createElement('button');
         action.type = 'button';
         action.textContent = 'Restart';
@@ -75,7 +75,7 @@ const DesktopUpdate = (() => {
           if (going === false && banner.isConnected) { drop(); ask(); }
         });
       } else {
-        text.textContent = 'La Forge ' + r.latest + ' is out. You have ' + r.current + '.';
+        text.textContent = 'LaForge ' + r.latest + ' is out. You have ' + r.current + '.';
         action = document.createElement('a');
         action.href = r.url;
         action.target = '_blank';

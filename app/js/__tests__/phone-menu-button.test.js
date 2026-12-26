@@ -1,5 +1,5 @@
 /**
- * The phone's menu: closed, the top bar shows the La Forge mark alone on
+ * The phone's menu: closed, the top bar shows the LaForge mark alone on
  * every page, which opens the sidebar; open, the sidebar's own close button
  * sits in the mark's place, drawn as an X on a phone (the sidebar icon on
  * desktop and tablet, where the sidebar docks beside the page).
@@ -14,7 +14,7 @@ const button = (id) => html.match(new RegExp(`<button[^>]*id="${id}"[\\s\\S]*?</
 const icons = (b) => [...b.matchAll(/<use href="(#[^"]+)"/g)].map(m => m[1]);
 
 describe('the phone menu button', () => {
-  it('is the La Forge mark alone, on every page', () => {
+  it('is the LaForge mark alone, on every page', () => {
     const open = button('mobile-sidebar-toggle');
     expect(icons(open)).toEqual(['#icon-laforge']);
     expect(open).toContain('aria-label="Open menu"');

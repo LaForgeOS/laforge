@@ -28,11 +28,11 @@ const Theme = (() => {
   // `no` is the number on a theme's card, its own for good: a new theme takes
   // the next one, and a number is never moved or given out again.
   const THEMES = [
-    // La Forge's own theme (NICE is who answers in it): light here, and dark, the default, below.
+    // LaForge's own theme (NICE is who answers in it): light here, and dark, the default, below.
     // Monochrome: black, white and grays only;
     // color appears only as indicator dots (--dot-* in theme.css). --accent
     // is ink, so CTAs, active nav and selection read black on white.
-    { id:'nice', no:1, name:'La Forge', desc:'Plain black on white.', persona:{ name:'NICE' }, chips:['Set up a project for my business','Recommend agents for marketing','What can NICE do for me?'], builtin:true, accent:'#0a0a0a', preview:['#ffffff','#0a0a0a','#a3a3a3'],
+    { id:'nice', no:1, name:'LaForge', desc:'Plain black on white.', persona:{ name:'NICE' }, chips:['Set up a project for my business','Recommend agents for marketing','What can NICE do for me?'], builtin:true, accent:'#0a0a0a', preview:['#ffffff','#0a0a0a','#a3a3a3'],
       data:{ colors:{ '--bg':'#ffffff','--bg2':'#fafafa','--bg-alt':'#fafafa','--surface':'#ffffff','--surface2':'#f5f5f5','--border':'transparent','--border-hi':'#d4d4d4','--accent':'#0a0a0a','--accent2':'#262626','--text':'#0a0a0a','--fg':'#0a0a0a','--text-muted':'#525252','--text-dim':'#a3a3a3','--glow':'none','--glow-hi':'none','--panel-bg':'rgba(255,255,255,0.92)','--panel-border':'transparent' }, fonts:{ '--font-h':"'Inter', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'10px' },
       // Voice — NICE's own, made on the device (LocalVoice): free to use,
       // with nothing sent to a server. `voice` is one of Phonon's catalog.
@@ -40,8 +40,8 @@ const Theme = (() => {
     },
     // Its dark half. Same persona, same voice, same monochrome rule:
     // surfaces flip to near-black and ink flips to near-white. The Themes
-    // page (#/themes) shows both as La Forge, with a sun and a moon.
-    { id:'nice-dark', no:2, name:'La Forge', desc:'Plain white on black.', persona:{ name:'NICE' }, chips:['Set up a project for my business','Recommend agents for marketing','What can NICE do for me?'], builtin:false, accent:'#fafafa', preview:['#0a0a0a','#fafafa','#737373'],
+    // page (#/themes) shows both as LaForge, with a sun and a moon.
+    { id:'nice-dark', no:2, name:'LaForge', desc:'Plain white on black.', persona:{ name:'NICE' }, chips:['Set up a project for my business','Recommend agents for marketing','What can NICE do for me?'], builtin:false, accent:'#fafafa', preview:['#0a0a0a','#fafafa','#737373'],
       data:{ colors:{ '--bg':'#0a0a0a','--bg2':'#141414','--bg-alt':'#141414','--surface':'#141414','--surface2':'#1f1f1f','--border':'rgba(255,255,255,0.08)','--border-hi':'#404040','--accent':'#fafafa','--accent2':'#e5e5e5','--text':'#fafafa','--fg':'#fafafa','--text-muted':'#a3a3a3','--text-dim':'#737373','--glow':'none','--glow-hi':'none','--panel-bg':'rgba(20,20,20,0.92)','--panel-border':'rgba(255,255,255,0.08)','--nav-bg':'rgba(10,10,10,0.92)' }, fonts:{ '--font-h':"'Inter', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'10px' },
       voice:{ provider:'phonon', voice:'Delia', speed:1.0, label:'NICE' },
     },
@@ -776,7 +776,7 @@ const NICE = (() => {
 
   /* ── Sidebar ──
      Desktop: a docked sidebar, open by default, that the user can close
-     (remembered); closed, only the La Forge mark floats top left to open
+     (remembered); closed, only the LaForge mark floats top left to open
      it. Phones: a drawer over the page, opened from the mark in the
      mobile bar. */
   const _mobileMQ = window.matchMedia('(max-width:768px)');
@@ -882,7 +882,7 @@ const NICE = (() => {
       new MutationObserver(syncToggle).observe(sidebar, { attributes: true, attributeFilter: ['class'] });
       syncToggle();
     }
-    // Desktop and tablet: closed, the sidebar takes no room and the La Forge
+    // Desktop and tablet: closed, the sidebar takes no room and the LaForge
     // mark floats top left to open it. Focus follows the sidebar in and out.
     const floatBtn = document.getElementById('app-float-toggle');
     if (floatBtn) {
@@ -999,7 +999,7 @@ const NICE = (() => {
     syncMode();
     _initCodeAsk();
 
-    // On a phone the La Forge mark in the top bar opens and closes the
+    // On a phone the LaForge mark in the top bar opens and closes the
     // sidebar; its label and state follow the drawer however it moves.
     const mobileToggle = document.getElementById('mobile-sidebar-toggle');
     if (mobileToggle) {
@@ -1869,7 +1869,7 @@ const NICE = (() => {
     });
 
     // The one-time training-data consent ask (ConsentPrompt.init) is off:
-    // its wording covers missions, which La Forge does not have. Settings
+    // its wording covers missions, which LaForge does not have. Settings
     // shows the toggle only to someone who already opted in.
 
     // Check initial session
@@ -2136,7 +2136,7 @@ const NICE = (() => {
 
     window.addEventListener('appinstalled', () => {
       _deferredInstallPrompt = null;
-      if (typeof Notify !== 'undefined') Notify.send({ title: 'La Forge installed', message: 'La Forge is on this device.', type: 'success' });
+      if (typeof Notify !== 'undefined') Notify.send({ title: 'LaForge installed', message: 'LaForge is on this device.', type: 'success' });
     });
   }
 
@@ -2149,7 +2149,7 @@ const NICE = (() => {
   // A top banner rather than a toast: the prompt stays up until answered, and
   // a floating toast covered the newest chat message for that whole time.
   // A page that has only just opened, before the user has done anything,
-  // has nothing to lose: when it is the only La Forge window, it takes the
+  // has nothing to lose: when it is the only LaForge window, it takes the
   // update right away instead of asking. Other windows still running the
   // old files keep the prompt, and so does a worker too old to answer.
   const _QUIET_UPDATE_MS = 20000;
@@ -2184,7 +2184,7 @@ const NICE = (() => {
     banner.id = 'update-banner';
     banner.className = 'app-banner update-banner';
     banner.setAttribute('role', 'status');
-    banner.innerHTML = '<span>A new version of La Forge is ready.</span>'
+    banner.innerHTML = '<span>A new version of LaForge is ready.</span>'
       + '<button type="button" class="btn btn-xs btn-primary update-banner-reload">Reload</button>'
       + '<button type="button" class="update-banner-dismiss" aria-label="Dismiss">&times;</button>';
     banner.querySelector('.update-banner-reload').addEventListener('click', (e) => {
@@ -2367,7 +2367,7 @@ const NICE = (() => {
     const say = () => {
       if (typeof Notify === 'undefined' || Date.now() - saidAt < 60000) return;
       saidAt = Date.now();
-      Notify.send({ title: 'Something went wrong', message: "If it doesn't come right, reload La Forge.", type: 'system' });
+      Notify.send({ title: 'Something went wrong', message: "If it doesn't come right, reload LaForge.", type: 'system' });
     };
     window.onerror = function(msg, src, line, col, err) {
       const message = err?.message || (typeof msg === 'string' ? msg : 'Unknown error');
@@ -2830,7 +2830,7 @@ const NICE = (() => {
       console.error('[NICE] Startup failed:', err);
       const view = document.getElementById('app-view');
       if (!view || view.children.length) return;
-      view.innerHTML = '<div class="app-empty" role="alert"><h2>La Forge did not finish loading</h2>'
+      view.innerHTML = '<div class="app-empty" role="alert"><h2>LaForge did not finish loading</h2>'
         + '<p>Part of the app did not arrive, most often because of a weak connection.</p>'
         + '<div class="app-empty-acts"><button type="button" class="btn btn-primary btn-sm">Reload</button></div></div>';
       view.querySelector('button').addEventListener('click', () => location.reload());

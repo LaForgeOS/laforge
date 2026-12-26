@@ -302,7 +302,7 @@ describe('ModeMenu', () => {
   describe('with a longer list: groups, a line of text, a row that does something', () => {
     const LIST = [
       { info: 'Showing <open> models only.' },
-      { group: 'La Forge & co' },
+      { group: 'LaForge & co' },
       { id: 'a', label: 'Model A', note: 'Free' },
       { id: 'b', label: 'Model B', note: '' },
       { group: 'Your key' },
@@ -320,8 +320,8 @@ describe('ModeMenu', () => {
     it('names each group to a screen reader, and shows a line of text as text', () => {
       const { root, trigger } = mountList();
       expect([...root.querySelectorAll('.mode-menu-group')].map(g => [g.getAttribute('role'), g.getAttribute('aria-label'), [...g.querySelectorAll('.mode-menu-item')].map(o => o.dataset.value)]))
-        .toEqual([['group', 'La Forge & co', ['a', 'b']], ['group', 'Your key', ['c']]]);
-      expect(root.querySelector('.mode-menu-group-name').textContent).toBe('La Forge & co');
+        .toEqual([['group', 'LaForge & co', ['a', 'b']], ['group', 'Your key', ['c']]]);
+      expect(root.querySelector('.mode-menu-group-name').textContent).toBe('LaForge & co');
       const info = root.querySelector('.mode-menu-info');
       expect(info.textContent).toBe('Showing <open> models only.');
       expect(info.querySelector('open')).toBeNull();

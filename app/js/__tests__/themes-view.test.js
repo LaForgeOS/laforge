@@ -14,10 +14,10 @@ loadModule('lib/theme-library.js');
 loadModule('views/themes.js');
 
 const THEMES = [
-  { id: 'nice', no: 1, name: 'La Forge', desc: 'Black on white.', builtin: true, preview: ['#ffffff', '#0a0a0a'],
+  { id: 'nice', no: 1, name: 'LaForge', desc: 'Black on white.', builtin: true, preview: ['#ffffff', '#0a0a0a'],
     data: { colors: { '--bg': '#ffffff', '--text': '#0a0a0a', '--accent': '#0a0a0a' }, fonts: { '--font-h': "'Inter', sans-serif", '--font-b': "'Inter', sans-serif" } },
     voice: { label: 'NICE' } },
-  { id: 'nice-dark', no: 2, name: 'La Forge', desc: 'White on black.', builtin: false, preview: ['#0a0a0a', '#fafafa'],
+  { id: 'nice-dark', no: 2, name: 'LaForge', desc: 'White on black.', builtin: false, preview: ['#0a0a0a', '#fafafa'],
     data: { colors: { '--bg': '#0a0a0a', '--text': '#fafafa', '--accent': '#fafafa' } } },
   { id: 'office', no: 3, name: 'The Office', desc: 'Plain business.', builtin: true, preview: ['#f0f0f2', '#0F52BA'],
     data: { colors: { '--bg': '#f0f0f2', '--accent': '#0F52BA' } } },
@@ -52,8 +52,8 @@ describe('ThemesView', () => {
   });
 
   it('names a dark twin apart from its light one', () => {
-    expect(ThemesView.displayName(THEMES[0])).toBe('La Forge');
-    expect(ThemesView.displayName(THEMES[1])).toBe('La Forge dark');
+    expect(ThemesView.displayName(THEMES[0])).toBe('LaForge');
+    expect(ThemesView.displayName(THEMES[1])).toBe('LaForge dark');
     expect(ThemesView.displayName(THEMES[3])).toBe('The Matrix');
   });
 
@@ -99,11 +99,11 @@ describe('ThemesView', () => {
   it('says light or dark with a sun or a moon, not in the name', async () => {
     const { el } = await mountView(ThemesView);
     const head = (id) => card(el, id).querySelector('.tcg-head');
-    expect(head('nice-dark').textContent.trim()).toBe('La Forge');
+    expect(head('nice-dark').textContent.trim()).toBe('LaForge');
     expect(head('nice-dark').querySelector('use').getAttribute('href')).toBe('#icon-moon');
     expect(head('nice-dark').querySelector('svg').getAttribute('aria-label')).toBe('Dark');
     expect(head('nice').querySelector('use').getAttribute('href')).toBe('#icon-sun');
-    expect(card(el, 'nice-dark').querySelector('.themes-use').getAttribute('aria-label')).toBe('Use La Forge dark');
+    expect(card(el, 'nice-dark').querySelector('.themes-use').getAttribute('aria-label')).toBe('Use LaForge dark');
   });
 
   it('puts the theme on with Use, or a click anywhere on the card, and opens the voice screen', async () => {
@@ -180,7 +180,7 @@ describe('ThemesView', () => {
         type('mat'); expect(shown(el), v).toEqual(['matrix']);
         type('#007'); expect(shown(el), v).toEqual(['matrix']);
         type('morpheus'); expect(shown(el), v).toEqual(['matrix']);
-        type('La Forge dark'); expect(shown(el), v).toEqual(['nice-dark']);
+        type('LaForge dark'); expect(shown(el), v).toEqual(['nice-dark']);
         type('light'); expect(shown(el), v).toEqual(['nice', 'office']);
         type(' '); expect(shown(el), v).toHaveLength(THEMES.length);
       }

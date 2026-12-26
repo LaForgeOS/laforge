@@ -3,9 +3,9 @@
    Runs JavaScript a model wrote (the run_code tool in a chat with data
    files) and answers with what it printed and returned. The code runs in
    public/code-frame.html, framed hidden and sandboxed to scripts with no
-   origin, in a worker it starts per run: it can't reach La Forge's
-   storage, session or the network, and a run past MS is stopped. La
-   Forge's own policy would refuse to run it at all, which is why it goes
+   origin, in a worker it starts per run: it can't reach LaForge's
+   storage, session or the network, and a run past MS is stopped.
+   LaForge's own policy would refuse to run it at all, which is why it goes
    to a frame with a policy of its own.
 ═══════════════════════════════════════════════════════════════════ */
 const CodeRunner = (() => {

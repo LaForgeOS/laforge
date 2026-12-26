@@ -85,7 +85,7 @@ const CodeTools = (() => {
 
   async function _call(fn, api) {
     const h = host(api);
-    if (!h) throw new Error(api === 'browser' ? 'The browser is in the La Forge desktop app only.' : api === 'computer' ? 'Computer control is in the La Forge desktop app, on a Mac or Windows.' : 'Code runs in the La Forge desktop app; there is no folder open here.');
+    if (!h) throw new Error(api === 'browser' ? 'The browser is in the LaForge desktop app only.' : api === 'computer' ? 'Computer control is in the LaForge desktop app, on a Mac or Windows.' : 'Code runs in the LaForge desktop app; there is no folder open here.');
     try { return await fn(h); } catch (e) { _fail(e); }
   }
 

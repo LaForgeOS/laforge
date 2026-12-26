@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Whether a newer La Forge has been released. A Mac app signed with the
+ * Whether a newer LaForge has been released. A Mac app signed with the
  * Developer ID updates itself (auto-update.js) and asks here only for Check
  * for Updates' fallback. The Windows app, and a Mac build that isn't signed,
  * can't update themselves: the page asks here and shows a banner that links

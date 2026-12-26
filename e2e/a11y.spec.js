@@ -4,7 +4,7 @@ import { chromiumOnly } from './devices.js';
 /**
  * Every page of the app and what opens over it, tested with axe as
  * site/accessibility.html says: with something on each page, in the light
- * and the dark La Forge. A new page or window gets its line here. Code, as
+ * and the dark LaForge. A new page or window gets its line here. Code, as
  * the desktop app has it, is in code-layout.spec.js.
  */
 test.beforeEach(async ({ page }) => {

@@ -42,7 +42,7 @@ describe('the desktop build config', () => {
     const standIn = load();
     expect(standIn.appx.identityName).toBe('LaForge.StandIn');
     const { appx, protocols } = load({ MS_STORE_IDENTITY_NAME: '12345NiceSpaceship.LaForge', MS_STORE_PUBLISHER: 'CN=1A2B3C4D-0000-0000-0000-000000000000', MS_STORE_PUBLISHER_NAME: 'NICE SPACESHIP' });
-    expect(appx).toMatchObject({ identityName: '12345NiceSpaceship.LaForge', publisher: 'CN=1A2B3C4D-0000-0000-0000-000000000000', publisherDisplayName: 'NICE SPACESHIP', displayName: 'La Forge' });
+    expect(appx).toMatchObject({ identityName: '12345NiceSpaceship.LaForge', publisher: 'CN=1A2B3C4D-0000-0000-0000-000000000000', publisherDisplayName: 'NICE SPACESHIP', displayName: 'LaForge' });
     expect(appx.capabilities).toContain('microphone');
     expect(protocols[0].schemes).toEqual(['laforge']);
     // Without these, electron-builder puts its own stock pictures on the tiles.
@@ -68,8 +68,8 @@ describe('the desktop build config', () => {
     expect(() => load({ LAFORGE_TEST_BUILD: '1', MAC_SIGN_IDENTITY: 'Developer ID Application: Test (ABC123)' })).toThrow(/not signed or released/);
   });
 
-  // As loose files, any program on the computer could change a page, and La
-  // Forge ran it with its permissions and saved keys.
+  // As loose files, any program on the computer could change a page, and
+  // LaForge ran it with its permissions and saved keys.
   it('keeps all of its code in the archive, which Electron checks before it runs any', () => {
     for (const env of [{}, { CSC_LINK: 'MIIK...base64' }]) {
       const c = load(env);
@@ -149,7 +149,21 @@ describe('removing the app', () => {
 });
 
 describe('laforge:// in the built app', () => {
-  it('declares the laforge scheme, so macOS and Linux send its links to La Forge', () => {
+  // macOS's installer for updates renames an app whose file isn't called what
+  // its program is, and then doesn't open it again; and macOS shows the name
+  // in InfoPlist.strings only while the file is called CFBundleDisplayName.
+  it('keeps the Mac app\'s file name, and has macOS show LaForge', () => {
+    const { productName, mac } = load();
+    expect(productName).toBe('LaForge');
+    expect(mac.executableName).toBe('La Forge');
+    expect(mac.extendInfo).toMatchObject({ CFBundleDisplayName: mac.executableName, LSHasLocalizedDisplayName: true });
+    expect(mac.extendInfo).not.toHaveProperty('CFBundleExecutable');
+    const { from } = mac.extraResources.find(r => r.to === 'en.lproj/InfoPlist.strings');
+    const strings = require('fs').readFileSync(require('path').join(__dirname, '..', from), 'utf8');
+    expect(strings).toContain('"CFBundleDisplayName" = "LaForge";');
+  });
+
+  it('declares the laforge scheme, so macOS and Linux send its links to LaForge', () => {
     const c = load();
     const schemes = [].concat(c.protocols || []).flatMap(p => p.schemes || []);
     expect(schemes).toContain('laforge');

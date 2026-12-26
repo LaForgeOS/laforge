@@ -32,7 +32,7 @@ describe('something inside the app breaks', () => {
     breaks("Cannot read properties of undefined (reading 'id')");
     vi.advanceTimersByTime(61000);
     rejects("Failed to execute 'setItem' on 'Storage'");
-    expect(sent.map(n => [n.title, n.message])).toEqual(Array(2).fill(['Something went wrong', "If it doesn't come right, reload La Forge."]));
+    expect(sent.map(n => [n.title, n.message])).toEqual(Array(2).fill(['Something went wrong', "If it doesn't come right, reload LaForge."]));
     expect(log.mock.calls.map(c => c[0].message)).toEqual(["Cannot read properties of undefined (reading 'id')", "Failed to execute 'setItem' on 'Storage'"]);
   });
 

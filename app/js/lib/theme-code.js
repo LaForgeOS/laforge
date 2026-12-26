@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════
-   La Forge — reading the code of a theme
+   LaForge — reading the code of a theme
    The Code side of the Theme Editor has three files: Styles, Reactor (a
    drawing) and Words. A theme may come from someone else, so what is
    written is never given to the browser. It is read here piece by piece,

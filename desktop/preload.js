@@ -33,7 +33,7 @@ contextBridge.exposeInMainWorld('NiceDesktop', {
   /** Resolves to { current, latest, newer, url } for the newest release, or null when it couldn't tell.
    *  On a Mac that updates itself it also carries auto: true, and ready: true once the update has downloaded. */
   latestRelease: () => call('desktop:latest-release'),
-  /** Quits, installs the downloaded update and opens La Forge again; false when none is ready. */
+  /** Quits, installs the downloaded update and opens LaForge again; false when none is ready. */
   installUpdate: () => call('desktop:install-update'),
   /** fn({ current, latest }) when an update has downloaded. Returns an unsubscribe. */
   onUpdateReady: (fn) => {

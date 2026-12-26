@@ -858,7 +858,7 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
   background:var(--nav-bg-dk, transparent);
 }
 /* Closed on desktop and tablet: no rail. The sidebar takes no room and
-   leaves the tab order once it has slid shut; the La Forge mark floats top
+   leaves the tab order once it has slid shut; the LaForge mark floats top
    left over the page instead, and turns into the open-sidebar icon when
    hovered or focused. Header rows in that corner start after it, so it
    never covers a title or a toolbar. */
@@ -1553,7 +1553,7 @@ html:not([data-theme]) .app-main,
 .mobile-bar-btn:hover { color:var(--accent); }
 
 .mobile-bar-btn-nice {
-  /* The La Forge mark alone, as on desktop, in a 44px tap target. */
+  /* The LaForge mark alone, as on desktop, in a 44px tap target. */
   display:inline-flex; align-items:center; justify-content:center;
   width:44px; height:44px; padding:0; margin-left:-2px;
   border-radius:var(--radius, 8px);
@@ -2421,7 +2421,7 @@ html:not([data-theme]) .app-main,
 .vault-kind button:hover, .vault-pay button:hover { color:var(--text); }
 .vault-kind button:focus-visible, .vault-pay button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .vault-kind button[aria-pressed="true"], .vault-pay button[aria-pressed="true"] { background:var(--accent); color:var(--on-accent, var(--bg)); }
-/* A model card's "Pay with": La Forge tokens or the user's own key. */
+/* A model card's "Pay with": LaForge tokens or the user's own key. */
 .vault-pay-row { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-sm); }
 .vault-pay-label { font-size:var(--text-xs); color:var(--text-muted); }
 .vault-pay button { padding:2px 10px; font-size:var(--text-xs); }
@@ -3103,7 +3103,7 @@ button.themes-change { min-height:0; border:0; background:none; font-family:var(
   background:radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--c-accent) 20%, transparent), transparent 66%), var(--scene, none);
 }
 .tcg-core { --voice-core:94cqmin; position:absolute; top:50%; left:50%; width:var(--voice-core); height:var(--voice-core); transform:translate(-50%, -50%); pointer-events:none; }
-/* La Forge's core is drawn with sky round it, for a whole screen. */
+/* LaForge's core is drawn with sky round it, for a whole screen. */
 .tcg-core:has(> .tc-nice) { --voice-core:136cqmin; }
 .tcg-core:has(> .tc-office) { --voice-core:112cqmin; }
 .tcg-core:has(> .tc-cyber) { --voice-core:118cqmin; }
@@ -3426,7 +3426,7 @@ button.themes-change { min-height:0; border:0; background:none; font-family:var(
   background:var(--surface, var(--bg)); color:var(--text); font:inherit; font-size:var(--text-sm);
 }
 .memory-input:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
-/* Scheduled (ScheduledView): the chats La Forge sends at set times. */
+/* Scheduled (ScheduledView): the chats LaForge sends at set times. */
 .sched-intro { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; }
 .sched-intro .btn { flex-shrink:0; }
 .sched-empty { gap:8px; font-size:var(--text-sm); color:var(--text); }
@@ -8478,7 +8478,7 @@ html[data-voice="off"] .tc * { animation-play-state:paused; }
 @keyframes tc-spin { to { transform:rotate(360deg); } }
 @keyframes tc-spin-rev { to { transform:rotate(-360deg); } }
 
-/* NICE: La Forge, drawn on a canvas by lib/theme-cores.js (Forge), which
+/* NICE: LaForge, drawn on a canvas by lib/theme-cores.js (Forge), which
    reads data-jv-state and --jv-vol itself. Here it only fills its box. */
 .tc-nice { overflow:hidden; }
 

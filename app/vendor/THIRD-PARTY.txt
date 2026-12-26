@@ -1,4 +1,4 @@
-Licenses of other people's work in La Forge that has no license file of its
+Licenses of other people's work in LaForge that has no license file of its
 own beside it. The rest of this folder keeps each one next to what it is for.
 
 

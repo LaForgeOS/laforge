@@ -1,11 +1,11 @@
-// La Forge's computer-control helper for Windows: the mouse and keyboard
+// LaForge's computer-control helper for Windows: the mouse and keyboard
 // (SendInput), the app under a point or in front, and the field that has the
 // keyboard (UI Automation), for desktop/computer-host.js. The Mac helper,
 // computer-helper.swift, answers the same commands.
 //
 // It reads one JSON request per line on stdin, { id, cmd, ...args }, and
 // answers each with one line, { id, ok: true, ...result } or { id, ok: false,
-// error }. It exits when stdin closes, so it never outlives La Forge.
+// error }. It exits when stdin closes, so it never outlives LaForge.
 //
 // Points are the screen's physical pixels (the process is per-monitor DPI
 // aware); main.js converts from Electron's points. An action that carries
@@ -445,7 +445,7 @@ static class Program {
       return;
     }
     if (!File.Exists(path) || !(path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))) throw new Fail("Not an app.");
-    // Not from La Forge's folder: the app's own, as the Start menu would.
+    // Not from LaForge's folder: the app's own, as the Start menu would.
     var psi = new ProcessStartInfo(path) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(path) };
     Process.Start(psi);
   }

@@ -15,10 +15,10 @@ const LINKS = {
 };
 
 /* A problem is reported by email: anyone can send one, and GitHub's form
-   asks for an account there. The subject says which La Forge, and on what. */
+   asks for an account there. The subject says which LaForge, and on what. */
 function reportLink({ platform, version, system }) {
   const on = { darwin: 'macOS', win32: 'Windows' }[platform] || platform;
-  return 'mailto:hello@laforgeos.com?subject=' + encodeURIComponent(`La Forge ${version} on ${on} ${system}`);
+  return 'mailto:hello@laforgeos.com?subject=' + encodeURIComponent(`LaForge ${version} on ${on} ${system}`);
 }
 
 /**
@@ -38,7 +38,7 @@ function menuTemplate({ platform, act, packaged = false }) {
   const view = !packaged ? { role: 'viewMenu' } : {
     label: 'View',
     submenu: [
-      { label: 'Reload La Forge', click: act.reload },
+      { label: 'Reload LaForge', click: act.reload },
       { type: 'separator' },
       { role: 'resetZoom' },
       { role: 'zoomIn' },
@@ -51,7 +51,7 @@ function menuTemplate({ platform, act, packaged = false }) {
     label: 'Help',
     role: 'help',
     submenu: [
-      { label: 'La Forge Documentation', click: act.docs },
+      { label: 'LaForge Documentation', click: act.docs },
       { label: 'Keyboard Shortcuts', accelerator: 'CmdOrCtrl+/', click: act.shortcuts },
       { type: 'separator' },
       { label: 'Report a Problem…', click: act.report },
@@ -61,7 +61,7 @@ function menuTemplate({ platform, act, packaged = false }) {
       ...(mac ? [] : [
         { type: 'separator' },
         { label: 'Check for Updates…', click: act.checkUpdates },
-        { label: 'About La Forge', click: act.about },
+        { label: 'About LaForge', click: act.about },
       ]),
     ],
   };
@@ -77,19 +77,19 @@ function menuTemplate({ platform, act, packaged = false }) {
   };
   if (!mac) return [file, { role: 'editMenu' }, view, { role: 'windowMenu' }, help];
   return [
-    { label: 'La Forge', submenu: [
-      { label: 'About La Forge', click: act.about },
+    { label: 'LaForge', submenu: [
+      { label: 'About LaForge', click: act.about },
       { label: 'Check for Updates…', click: act.checkUpdates },
       { type: 'separator' },
       { label: 'Settings…', accelerator: 'Cmd+,', click: act.settings },
       { type: 'separator' },
       { role: 'services' },
       { type: 'separator' },
-      { role: 'hide', label: 'Hide La Forge' },
+      { role: 'hide', label: 'Hide LaForge' },
       { role: 'hideOthers' },
       { role: 'unhide' },
       { type: 'separator' },
-      { role: 'quit', label: 'Quit La Forge' },
+      { role: 'quit', label: 'Quit LaForge' },
     ] },
     file,
     { role: 'editMenu' },
@@ -144,8 +144,8 @@ function contextMenuTemplate(params, act) {
    ({ current, latest, newer, url } or null). */
 function updateMessage(answer) {
   if (!answer) return { message: 'Could not check for updates', detail: 'Check your connection and try again.', download: false };
-  if (answer.newer) return { message: `La Forge ${answer.latest} is out`, detail: `You have ${answer.current}. Download the new version and install it over this one; your chats and settings stay.`, download: true };
-  return { message: 'La Forge is up to date', detail: `You have the latest version, ${answer.current}.`, download: false };
+  if (answer.newer) return { message: `LaForge ${answer.latest} is out`, detail: `You have ${answer.current}. Download the new version and install it over this one; your chats and settings stay.`, download: true };
+  return { message: 'LaForge is up to date', detail: `You have the latest version, ${answer.current}.`, download: false };
 }
 
 /* What Check for Updates says on a Mac that updates itself, from
@@ -154,23 +154,23 @@ function updateMessage(answer) {
    the download page, is said instead. `refused` is an update macOS would
    not install: it is out, and the download page is the way to it.
    `newest` is a release newer than the one that is ready, when GitHub
-   knows of one: it can't be fetched until La Forge has restarted. */
+   knows of one: it can't be fetched until LaForge has restarted. */
 function autoUpdateMessage(state, current, { newest = null } = {}) {
   const v = state && state.version;
   switch (state && state.status) {
     case 'ready':
-      return { message: `La Forge ${v} is ready`, detail: 'Restart La Forge to finish updating. Your chats and settings stay.' + (newest ? ` La Forge ${newest} has come out since; it downloads by itself after the restart.` : ''), restart: true };
+      return { message: `LaForge ${v} is ready`, detail: 'Restart LaForge to finish updating. Your chats and settings stay.' + (newest ? ` LaForge ${newest} has come out since; it downloads by itself after the restart.` : ''), restart: true };
     case 'downloading':
       // A download that failed before is being tried again. Say so, with
       // the other way to get it, in place of "Downloading" every time.
-      if (v && state.failures > 0) return { message: `Trying again to download La Forge ${v}`, detail: 'The last try did not finish. Once one does, it installs when you next quit La Forge. Or download it yourself and install it over this one; your chats and settings stay.', restart: false, download: true };
+      if (v && state.failures > 0) return { message: `Trying again to download LaForge ${v}`, detail: 'The last try did not finish. Once one does, it installs when you next quit LaForge. Or download it yourself and install it over this one; your chats and settings stay.', restart: false, download: true };
       // falls through
     case 'checking':
-      return { message: v ? `Downloading La Forge ${v}` : 'Checking for updates', detail: 'It installs when you next quit La Forge, or choose Check for Updates again to restart once it’s ready.', restart: false };
+      return { message: v ? `Downloading LaForge ${v}` : 'Checking for updates', detail: 'It installs when you next quit LaForge, or choose Check for Updates again to restart once it’s ready.', restart: false };
     case 'refused':
-      return { message: `La Forge ${v} is out`, detail: `La Forge could not install it by itself. You have ${current}. Download the new version and install it over this one; your chats and settings stay. Keeping La Forge in the Applications folder lets it update itself.`, restart: false, download: true };
+      return { message: `LaForge ${v} is out`, detail: `LaForge could not install it by itself. You have ${current}. Download the new version and install it over this one; your chats and settings stay. Keeping LaForge in the Applications folder lets it update itself.`, restart: false, download: true };
     case 'idle':
-      return { message: 'La Forge is up to date', detail: `You have the latest version, ${current}.`, restart: false };
+      return { message: 'LaForge is up to date', detail: `You have the latest version, ${current}.`, restart: false };
     default:
       return null;
   }

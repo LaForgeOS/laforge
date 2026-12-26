@@ -5,13 +5,13 @@ import { join } from 'path';
 
 /**
  * A page a reply wrote, previewed beside the chat, under the site's own
- * security policies: La Forge's (_headers) on the app, the preview frame's
+ * security policies: LaForge's (_headers) on the app, the preview frame's
  * own in the frame's own tag, which is served here with no headers. Pinned:
  *   - the page's inline script runs in the frame,
- *   - the frame has no origin: its script can't read La Forge's storage,
+ *   - the frame has no origin: its script can't read LaForge's storage,
  *   - the frame's policy holds for the page written into it: https only,
  *   - it fits beside the chat on a desktop and over it on a phone,
- *   - a loop in it that never ends is stopped, and La Forge goes on.
+ *   - a loop in it that never ends is stopped, and LaForge goes on.
  */
 
 // The Content-Security-Policy _headers gives a path.
@@ -73,8 +73,8 @@ for (const [name, { viewport: size }] of Object.entries(SIZES)) {
   });
 }
 
-// Safari runs the frame on La Forge's own thread, which stood still with it.
-test('stops a page whose loop never ends, and La Forge goes on', async ({ page }) => {
+// Safari runs the frame on LaForge's own thread, which stood still with it.
+test('stops a page whose loop never ends, and LaForge goes on', async ({ page }) => {
   onlyAt('desktop');
   const out = await preview(page, '<!DOCTYPE html><p id="out">waiting</p><script>setTimeout(() => { try { for (let n = 0; ; n++); } catch { document.getElementById("out").textContent = document.compatMode + ", stopped"; } }, 300)</script>');
   await expect(out).toHaveText('CSS1Compat, stopped', { timeout: 20000 });

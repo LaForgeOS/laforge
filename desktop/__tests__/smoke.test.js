@@ -22,7 +22,7 @@ afterAll(() => {
   try { fs.rmSync(temp, { recursive: true, force: true }); } catch { /* still in use on Windows */ }
 });
 
-const UP = { title: 'La Forge', desktop: true, platform: process.platform, app: true, scripts: true, view: true };
+const UP = { title: 'LaForge', desktop: true, platform: process.platform, app: true, scripts: true, view: true };
 
 function run({ encryption = async () => true, page = async () => UP } = {}) {
   const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'nice-smoke-')), 'out.json');

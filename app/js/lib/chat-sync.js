@@ -657,8 +657,8 @@ const ChatSync = (() => {
     const files = () => (typeof FileSync !== 'undefined' && FileSync.behind ? FileSync.behind() : '');
     if (!left.length) return files();
     if (_failed || (SB.isOnline && !SB.isOnline())) {
-      return st.at ? `Your newest chats are only on this device. The last copy was ${Utils.timeAgo(st.at)}, and La Forge keeps trying.`
-        : 'Your chats are only on this device so far. La Forge keeps trying.';
+      return st.at ? `Your newest chats are only on this device. The last copy was ${Utils.timeAgo(st.at)}, and LaForge keeps trying.`
+        : 'Your chats are only on this device so far. LaForge keeps trying.';
     }
     const never = left.filter(it => _refused.get(_key(it)) === hash(it) || _bytes(JSON.stringify(it.data)) > ROW_BYTES);
     if (!never.length) return files();

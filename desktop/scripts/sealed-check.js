@@ -3,7 +3,7 @@
  * A built app must not run code it wasn't built with (electronFuses in
  * electron-builder.config.js). As another program on the computer could, this
  * changes a copy of the app in three ways, starts it each time as the start-up
- * check does (smoke.js), and fails if La Forge comes up:
+ * check does (smoke.js), and fails if LaForge comes up:
  *
  *   - a page in the archive is changed;
  *   - a page is changed and so is its fingerprint in the archive;
@@ -11,7 +11,7 @@
  *
  * Run on the built app after it passed its start-up check:
  *   node scripts/sealed-check.js "dist/mac-arm64/La Forge.app/Contents/MacOS/La Forge"
- *   node scripts/sealed-check.js "dist/win-unpacked/La Forge.exe"
+ *   node scripts/sealed-check.js "dist/win-unpacked/LaForge.exe"
  */
 
 const crypto = require('crypto');
@@ -49,7 +49,7 @@ function changed(archive, { fingerprint }) {
   return out;
 }
 
-/** Whether La Forge comes up, and how the start ended. */
+/** Whether LaForge comes up, and how the start ended. */
 function start(exe, dir) {
   const out = path.join(dir, 'smoke.json');
   fs.rmSync(out, { force: true });
@@ -72,7 +72,7 @@ function start(exe, dir) {
 async function main() {
   const built = path.resolve(process.argv[2] || '');
   const mac = process.platform === 'darwin';
-  // The whole app: La Forge.app, or the folder La Forge.exe is in.
+  // The whole app: La Forge.app, or the folder LaForge.exe is in.
   const app = mac ? path.resolve(built, '../../..') : path.dirname(built);
   const inApp = (...p) => path.join(...p, ...(mac ? ['Contents', 'Resources'] : ['resources']));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-sealed-'));

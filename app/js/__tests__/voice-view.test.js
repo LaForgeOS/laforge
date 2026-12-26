@@ -534,9 +534,9 @@ describe('VoiceView, when the microphone cannot be used', () => {
   });
 
   it.each([
-    ['darwin', 'The microphone is blocked. Allow La Forge in System Settings, under Privacy & Security, Microphone, then start again.'],
-    ['win32', 'The microphone is blocked. Allow La Forge in Settings, under Privacy & security, Microphone, then start again.'],
-    ['linux', 'The microphone is blocked. Allow La Forge in your system settings, then start again.'],
+    ['darwin', 'The microphone is blocked. Allow LaForge in System Settings, under Privacy & Security, Microphone, then start again.'],
+    ['win32', 'The microphone is blocked. Allow LaForge in Settings, under Privacy & security, Microphone, then start again.'],
+    ['linux', 'The microphone is blocked. Allow LaForge in your system settings, then start again.'],
   ])('names where to allow it in the desktop app, which has no site (%s)', async (platform, words) => {
     window.NiceDesktop = { isDesktop: true, platform };
     await open();

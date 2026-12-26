@@ -639,7 +639,7 @@ describe('AgentExecutor', () => {
       });
       // A server a person added is known by a row's id, so by its own name.
       ToolRegistry.register({ id: OWN_ID, name: 'search', source: 'My notes (home)', execute: async () => ({ source: 'own' }) });
-      // La Forge's own tool of that name is left out, as it always was.
+      // LaForge's own tool of that name is left out, as it always was.
       ToolRegistry.register({ id: LOCAL_ID, name: 'search', execute: async () => ({ source: 'local' }) });
 
       _scriptedResponses.push({

@@ -680,7 +680,7 @@ describe('a server that does not answer', () => {
     await vi.advanceTimersByTimeAsync(19000);
     expect(said).toBeNull();
     await vi.advanceTimersByTimeAsync(2000);
-    expect(said).toBe("Couldn't reach La Forge. Check your connection and try again.");
+    expect(said).toBe("Couldn't reach LaForge. Check your connection and try again.");
     expect(library).toBe(said);
     expect(wrote).toBeNull();
     await vi.advanceTimersByTimeAsync(60000);
@@ -699,6 +699,6 @@ describe('a server that does not answer', () => {
     await vi.advanceTimersByTimeAsync(155000);
     expect(said).toBeNull();
     await vi.advanceTimersByTimeAsync(20000);
-    expect(said).toBe("Couldn't reach La Forge. Check your connection and try again.");
+    expect(said).toBe("Couldn't reach LaForge. Check your connection and try again.");
   });
 });

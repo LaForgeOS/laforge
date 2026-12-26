@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════
-   La Forge — the font picker
+   LaForge — the font picker
    A window over the page with every family of Google Fonts (FontList),
    each name drawn in its own font, a search and a filter by kind. Opened
    by Themes and the Theme Editor through LazyViews, which loads it the

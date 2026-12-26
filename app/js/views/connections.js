@@ -1,6 +1,6 @@
 /* ═══════════════════════════════════════════════════════════════════
    NICE — Connectors View
-   The account menu's Connectors: the apps and MCP servers La Forge
+   The account menu's Connectors: the apps and MCP servers LaForge
    connects to (IntegrationsView). Models has its own page (#/models,
    VaultView) since 2026-12-02; before that the two were tabs here, so an
    old ?tab=models link moves on to Models. The route keeps its old name,

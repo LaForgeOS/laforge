@@ -129,11 +129,11 @@ const Router = (() => {
      a screen reader. A view whose pages have names of their own (a chat's)
      gives them in nameOf(params), and calls retitle when one changes. */
   let _params = {};
-  const _nameOf = (view) => (view.nameOf && view.nameOf(_params)) || view.title || 'La Forge';
+  const _nameOf = (view) => (view.nameOf && view.nameOf(_params)) || view.title || 'LaForge';
   function _entitle(name) {
     const srTitle = document.getElementById('app-page-title');
     if (srTitle && srTitle.textContent !== name) srTitle.textContent = name;
-    const tab = `${name} — La Forge`;
+    const tab = `${name} — LaForge`;
     if (document.title !== tab) document.title = tab;
   }
   function retitle() {
@@ -181,7 +181,7 @@ const Router = (() => {
 
     // Audit log: record navigation, without the name of a chat
     if (typeof AuditLog !== 'undefined') {
-      AuditLog.log('navigation', { path: Utils.loggedPath('#' + p), description: 'Navigated to ' + (view.title || 'La Forge') });
+      AuditLog.log('navigation', { path: Utils.loggedPath('#' + p), description: 'Navigated to ' + (view.title || 'LaForge') });
     }
 
     // Render new view with error boundary + transition
@@ -245,7 +245,7 @@ const Router = (() => {
     const head = document.getElementById('app-page-head');
     if (head) head.hidden = !!view.ownHead;
     const titleEl = document.getElementById('app-page-head-title');
-    if (titleEl) titleEl.textContent = view.title || 'La Forge';
+    if (titleEl) titleEl.textContent = view.title || 'LaForge';
     document.getElementById('app-page-actions')?.replaceChildren();
   }
 
@@ -285,7 +285,7 @@ const Router = (() => {
       '<h2 class="err-boundary-title">Something went wrong</h2>' +
       '<p class="err-boundary-msg">' + _e(typeof Utils !== 'undefined' && Utils.isNetworkError(err)
         ? Utils.plainError(err)
-        : 'This page could not be shown. Try again, or reload La Forge.') + '</p>' +
+        : 'This page could not be shown. Try again, or reload LaForge.') + '</p>' +
       '<details class="err-boundary-more"><summary>Technical details</summary>' +
         '<pre class="err-boundary-detail">' + _e(path) + '\n' + _e((err && err.message) || err) + '</pre></details>' +
       '<div class="err-boundary-actions">' +

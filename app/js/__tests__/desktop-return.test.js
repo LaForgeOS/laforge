@@ -30,7 +30,7 @@ describe('desktop-return', () => {
     expect(r.go).toHaveBeenCalledWith('laforge://connected?service=stripe');
     expect(r.open.getAttribute('href')).toBe('laforge://connected?service=stripe');
     expect(r.title).toBe('Connected');
-    expect(r.text).toBe('Return to La Forge to use it.');
+    expect(r.text).toBe('Return to LaForge to use it.');
   });
 
   it('hands a held connector sign-in back with its claim, then takes the claim out of the address', () => {
@@ -39,7 +39,7 @@ describe('desktop-return', () => {
     expect(r.go).toHaveBeenCalledWith('laforge://connected?service=stripe&claim=' + claim);
     expect(r.replaceState).toHaveBeenCalledWith(null, '', '/desktop-return');
     expect(r.title).toBe('Almost connected');
-    expect(r.text).toBe('Open La Forge to finish.');
+    expect(r.text).toBe('Open LaForge to finish.');
     // Not a claim: handed back without it.
     expect(land('?service=stripe&claim=bad').go).toHaveBeenCalledWith('laforge://connected?service=stripe');
   });
@@ -68,7 +68,7 @@ describe('desktop-return', () => {
     }
   });
 
-  it('never says how many services La Forge connects to, and uses no em dashes', () => {
+  it('never says how many services LaForge connects to, and uses no em dashes', () => {
     expect(HTML + SRC).not.toMatch(/—/);
     expect(HTML).not.toMatch(/\d+\+? (apps|services|connectors)/);
   });

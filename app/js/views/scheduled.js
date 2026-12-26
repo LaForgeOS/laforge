@@ -1,6 +1,6 @@
 /* ═══════════════════════════════════════════════════════════════════
    NICE — Scheduled View
-   The account menu's Scheduled: the chats La Forge sends for the account
+   The account menu's Scheduled: the chats LaForge sends for the account
    at set times (ChatSchedules). Each shows when it runs, its model, its
    connectors and how its latest run went, and can be turned off, run now,
    opened as a chat, changed or deleted. A run reads from the connectors it
@@ -121,7 +121,7 @@ const ScheduledView = (() => {
     _el.innerHTML = `
       <div class="settings-wrap sched-wrap">
         <div class="sched-intro">
-          <p class="settings-sub">La Forge sends these messages for you at the times you set, and puts each answer in its own chat. They can read from the connectors you pick, but never send, create, change or delete anything. Each costs what a chat's reply costs, from your credit, up to its limit a month.</p>
+          <p class="settings-sub">LaForge sends these messages for you at the times you set, and puts each answer in its own chat. They can read from the connectors you pick, but never send, create, change or delete anything. Each costs what a chat's reply costs, from your credit, up to its limit a month.</p>
           ${_signedIn() && !_editing && _items.length < ChatSchedules.MAX ? '<button type="button" class="btn btn-primary btn-sm" data-act="new">New scheduled chat</button>' : ''}
         </div>
         ${form}

@@ -1,6 +1,6 @@
-# Contributing to La Forge
+# Contributing to LaForge
 
-Thanks for helping. La Forge is open source under the Apache License 2.0, and contributions are welcome: bug reports, fixes, features, docs and themes.
+Thanks for helping. LaForge is open source under the Apache License 2.0, and contributions are welcome: bug reports, fixes, features, docs and themes.
 
 ## Before you start
 

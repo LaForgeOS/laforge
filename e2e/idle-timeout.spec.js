@@ -1,7 +1,7 @@
 import { test, expect } from './test.js';
 
 /**
- * The idle sign-out across two tabs of La Forge, on a fake clock. Signing
+ * The idle sign-out across two tabs of LaForge, on a fake clock. Signing
  * out ends the session in every tab, so a tab left alone must not sign
  * the user out while they work in another. Pinned:
  *   - a tab untouched for an hour stays signed in while the other is used,

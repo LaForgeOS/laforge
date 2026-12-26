@@ -304,7 +304,7 @@ const AgentExecutor = (() => {
 
   // The name a tool goes out under: _callName's, or when another tool has
   // it, that with the tool's own app in front (linear_list_issues). Null for
-  // a tool of La Forge's own, which has no app.
+  // a tool of LaForge's own, which has no app.
   function _offeredName(tool, taken) {
     const name = _callName(tool);
     if (!taken.has(name)) return name;
@@ -1154,7 +1154,7 @@ const AgentExecutor = (() => {
      fallback) since the fallback chain can cross provider families. */
   async function _callLLM(blueprint, systemPrompt, messages, spaceshipId, toolsSchema, callOpts) {
     // A model on the user's own key (desktop app) is called as given: no
-    // plan check, no NICE fallback chain, no nice-ai. A La Forge model the
+    // plan check, no NICE fallback chain, no nice-ai. A LaForge model the
     // user pays for with their key goes to its twin there (LLMConfig
     // .resolve); the blueprint keeps the catalog id.
     const picked = blueprint && blueprint.config && blueprint.config.llm_engine;
@@ -1344,7 +1344,7 @@ const AgentExecutor = (() => {
         ...(data.web_search && data.web_search.note ? { note: String(data.web_search.note) } : {}),
       } : null;
 
-      // The model that answered, by its La Forge id: a fallback's, or the
+      // The model that answered, by its LaForge id: a fallback's, or the
       // free model nice-ai switched to when the user couldn't pay for this
       // one. Callers price a reply by it (nice-ai debits nothing on a
       // downgrade).
@@ -1765,7 +1765,7 @@ const AgentExecutor = (() => {
      waiting out a slow model. The app answers it whole. */
   async function _invokeOwnKey(body, streamOpts, shouldStop) {
     const llm = typeof window !== 'undefined' && window.NiceDesktop && window.NiceDesktop.llm;
-    if (!llm) return { data: null, error: { message: 'Models on your own API key run in the La Forge desktop app.' } };
+    if (!llm) return { data: null, error: { message: 'Models on your own API key run in the LaForge desktop app.' } };
     try {
       if (streamOpts && typeof OwnKeys !== 'undefined' && OwnKeys.chatStream) return { data: await OwnKeys.chatStream(body, streamOpts), error: null };
       if (!streamOpts && typeof shouldStop === 'function' && typeof OwnKeys !== 'undefined' && OwnKeys.chatStream && OwnKeys.canStream && OwnKeys.canStream()) {

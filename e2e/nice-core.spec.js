@@ -1,7 +1,7 @@
 import { test, expect } from './test.js';
 
 /**
- * NICE's voice-screen centerpiece: La Forge, drawn on a canvas frame by
+ * NICE's voice-screen centerpiece: LaForge, drawn on a canvas frame by
  * frame. Pinned:
  *   - it draws, sized for the screen's pixel ratio, and keeps moving,
  *   - it stops while the tab is hidden and goes on when it's back,

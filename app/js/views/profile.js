@@ -41,7 +41,7 @@ const ProfileView = (() => {
     el.innerHTML = `
       <div class="auth-wrap">
         <div class="auth-card">
-          <h1 class="sr-only" id="profile-auth-title">Sign in to La Forge</h1>
+          <h1 class="sr-only" id="profile-auth-title">Sign in to LaForge</h1>
           <div class="auth-core" aria-hidden="true"></div>
 
           <div class="auth-tabs">
@@ -173,7 +173,7 @@ const ProfileView = (() => {
 
         <div class="profile-section">
           <h3 class="profile-section-title">Referral program</h3>
-          <p style="font-size:.82rem;color:var(--text-muted);margin-bottom:12px;">Share your referral link to invite a friend to La Forge.</p>
+          <p style="font-size:.82rem;color:var(--text-muted);margin-bottom:12px;">Share your referral link to invite a friend to LaForge.</p>
           <div class="profile-row">
             <span class="profile-row-label">Referral code</span>
             <span class="profile-row-val profile-callsign mono">${user.id.slice(0, 8).toUpperCase()}</span>
@@ -276,7 +276,7 @@ const ProfileView = (() => {
 
   function _switchTab(tab) {
     const title = document.getElementById('profile-auth-title');
-    if (title) title.textContent = tab === 'signup' ? 'Create your La Forge account' : 'Sign in to La Forge';
+    if (title) title.textContent = tab === 'signup' ? 'Create your LaForge account' : 'Sign in to LaForge';
     document.querySelectorAll('.auth-tab').forEach(t => { t.classList.toggle('active', t.dataset.tab === tab); t.setAttribute('aria-pressed', String(t.dataset.tab === tab)); });
     document.getElementById('form-signin').style.display = tab === 'signin' ? '' : 'none';
     document.getElementById('form-signup').style.display = tab === 'signup' ? '' : 'none';

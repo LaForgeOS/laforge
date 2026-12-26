@@ -11,7 +11,7 @@ public struct CapacitorView: UIViewControllerRepresentable {
     public func updateUIViewController(_ vc: CAPBridgeViewController, context: Context) {}
 }
 
-/// The app's web view, with La Forge's own native pieces registered on it.
+/// The app's web view, with LaForge's own native pieces registered on it.
 class LaForgeBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(WebAuthPlugin())
