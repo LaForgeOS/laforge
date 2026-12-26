@@ -21,7 +21,7 @@ const { spawn, execFileSync } = require('child_process');
 const { createComputerHost, createHelper, geometry } = require('../computer-host');
 const { outFor, findCsc } = require('./computer-helper');
 
-const LINE_1 = 'Hello from La Forge';
+const LINE_1 = 'Hello from LaForge';
 const LINE_2 = 'Typed with SendInput, 2 + 2 = 4 (ok)';
 
 /** An app of its own, with a password field in the middle of the screen. */

@@ -107,7 +107,7 @@ const FileSync = (() => {
     if (!_left.why.size || _left.uid !== _userId()) return '';
     const used = new Set(typeof ChatStore !== 'undefined' ? ChatStore.fileMessageIds() : []);
     const why = [..._left.why].filter(([key]) => used.has(key)).map(([, w]) => w);
-    if (why.includes('again')) return 'Some of your files are only on this device so far. La Forge keeps trying.';
+    if (why.includes('again')) return 'Some of your files are only on this device so far. LaForge keeps trying.';
     if (why.includes('full')) return 'Your account has no room for more files, so your newest ones are only on this device.';
     return !why.length ? '' : why.length === 1 ? 'A file is too large to copy to your account, so it is only on this device.'
       : 'Some of your files are too large to copy to your account, so they are only on this device.';

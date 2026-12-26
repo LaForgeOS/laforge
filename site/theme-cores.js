@@ -1,10 +1,10 @@
 /* Copied from app/js/lib/theme-cores.js. app/js/__tests__/site-theme-cores.test.js fails when the two drift. */
 /* ═══════════════════════════════════════════════════════════════════
-   La Forge — Theme cores
+   LaForge — Theme cores
    The centerpiece each theme shows on the voice screen, beside HAL's eye
    and the JARVIS reactor which have modules of their own:
 
-     nice       La Forge: agents on three orbits round a core of points,
+     nice       LaForge: agents on three orbits round a core of points,
                 drawn on a canvas
      lcars      a warp core between two console brackets
      grid       a disc of light
@@ -46,7 +46,7 @@ const ThemeCores = (() => {
     return out;
   }
 
-  /* ── NICE: La Forge. A small sphere of points at the middle, five agents
+  /* ── NICE: LaForge. A small sphere of points at the middle, five agents
      riding three dotted orbits round it, and signals passing along the
      links between them, as on genxdev.com. Drawn on a canvas, so it is
      the one core here that is not markup and styles; Forge below paints
@@ -721,7 +721,7 @@ const ThemeCores = (() => {
       +   '<rect class="tc-of-tongue" x="219" y="226" width="34" height="46" rx="17" fill="url(#tc-of-bz)"/>'
       +   '<rect class="tc-of-bezel" x="136" y="84" width="222" height="152" rx="12" fill="url(#tc-of-bz)"/>'
       +   '<use class="tc-of-logo" href="#icon-laforge" x="150" y="88.5" width="12" height="12"/>'
-      +   '<text class="tc-of-name" x="166" y="98">LA FORGE</text>'
+      +   '<text class="tc-of-name" x="166" y="98">LAFORGE</text>'
       +   '<text class="tc-of-name tc-of-model" x="346" y="98" text-anchor="end">IP PHONE</text>'
       +   '<path class="tc-of-lit" d="M147 85.200H347"/>'
       +   '<rect class="tc-of-frame" x="146.500" y="100.500" width="157" height="119" rx="5"/>'

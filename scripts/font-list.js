@@ -39,7 +39,7 @@ function write(fonts) {
   const lines = [];
   for (let i = 0; i < rows.length; i += 12) lines.push('    ' + JSON.stringify(rows.slice(i, i + 12).join('|')));
   return `/* ═══════════════════════════════════════════════════════════════════
-   La Forge — the Google Fonts on offer (FontPicker)
+   LaForge — the Google Fonts on offer (FontPicker)
    Written by scripts/font-list.js: run it again for a newer list, don't
    edit this by hand. Most used first; the digit before a name is its kind.
 ═══════════════════════════════════════════════════════════════════ */

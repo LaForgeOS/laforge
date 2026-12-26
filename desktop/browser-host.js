@@ -678,7 +678,7 @@ function pagePick(args) {
         const end = () => { for (const t of TAIL) W.removeEventListener(t, tail, true); if (W.__nicePickTail === end) delete W.__nicePickTail; };
         for (const t of TAIL) W.addEventListener(t, tail, true);
         W.__nicePickTail = end;
-        // Counted from the press, as La Forge counts it, not from the click that follows.
+        // Counted from the press, as LaForge counts it, not from the click that follows.
         const held = Date.now() - downAt;
         setTimeout(() => {
           if (!pressing) { end(); return; }
@@ -1637,7 +1637,7 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey,
       if (!c.isDestroyed() && !replaced) {
         try { await _withTimeout(c.executeJavaScriptInIsolatedWorld(WORLD_ID, [{ code: _script(pageUnpick) }]), SCRIPT_TIMEOUT_MS, 'Closing the picker'); } catch {}
       }
-      // The keyboard goes back to La Forge, for the message about the pick.
+      // The keyboard goes back to LaForge, for the message about the pick.
       _picking--;
       // Not asked of the window: closed, it throws.
       if (!replaced) {

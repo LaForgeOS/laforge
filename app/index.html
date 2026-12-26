@@ -8,22 +8,22 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#0a0a0a" />
-  <meta name="description" content="La Forge: the open-source app where AI models work together. Chat with many models in NICE, build with them in Code." />
-  <meta property="og:title" content="La Forge" />
-  <meta property="og:description" content="La Forge: the open-source workspace for AI models. Chat with any model in NICE, or let Code work in a folder on your computer." />
+  <meta name="description" content="LaForge: the open-source app where AI models work together. Chat with many models in NICE, build with them in Code." />
+  <meta property="og:title" content="LaForge" />
+  <meta property="og:description" content="LaForge: the open-source workspace for AI models. Chat with any model in NICE, or let Code work in a folder on your computer." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://laforgeos.com/app/" />
   <meta property="og:image" content="https://laforgeos.com/assets/laforge-share.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content="La Forge, the open-source AI workspace" />
-  <meta property="og:site_name" content="La Forge" />
+  <meta property="og:image:alt" content="LaForge, the open-source AI workspace" />
+  <meta property="og:site_name" content="LaForge" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:site" content="@nicespaceship" />
-  <meta name="twitter:title" content="La Forge" />
-  <meta name="twitter:description" content="La Forge: the open-source workspace for AI models. Chat with any model in NICE, or let Code work in a folder on your computer." />
+  <meta name="twitter:title" content="LaForge" />
+  <meta name="twitter:description" content="LaForge: the open-source workspace for AI models. Chat with any model in NICE, or let Code work in a folder on your computer." />
   <meta name="twitter:image" content="https://laforgeos.com/assets/laforge-share.png" />
-  <title>La Forge</title>
+  <title>LaForge</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="/assets/laforge/laforge-mark-dark.svg" type="image/svg+xml" /><link rel="icon" href="/assets/laforge/laforge-mark-light.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
@@ -259,7 +259,7 @@
      for a privacy policy link. With JS, signed-out visitors get the same links
      in the sign-in window. -->
 <noscript>
-  <p class="noscript-legal">La Forge runs in your browser and needs JavaScript. <a href="https://laforgeos.com/privacy">Privacy Policy</a> · <a href="https://laforgeos.com/terms">Terms of Service</a></p>
+  <p class="noscript-legal">LaForge runs in your browser and needs JavaScript. <a href="https://laforgeos.com/privacy">Privacy Policy</a> · <a href="https://laforgeos.com/terms">Terms of Service</a></p>
 </noscript>
 
 <!-- MATRIX RAIN CANVAS -->
@@ -276,7 +276,7 @@
 <canvas id="snes-canvas" aria-hidden="true"></canvas>
 
 <!-- Hidden page title for router / screen readers -->
-<span id="app-page-title" class="sr-only">La Forge</span>
+<span id="app-page-title" class="sr-only">LaForge</span>
 
 <!-- ═══ SIDEBAR (Full-height, Claude/ChatGPT style) ═══ -->
 <nav class="app-sidebar" id="app-sidebar" aria-label="Main navigation">
@@ -407,7 +407,7 @@
 <!-- The open sidebar's edge on desktop and tablet: drag to resize (Resizer). -->
 <div class="pane-resizer side-resizer" data-resize="sidebar" role="separator" aria-orientation="vertical" aria-label="Resize the sidebar" aria-controls="app-sidebar" aria-valuenow="280" tabindex="0"></div>
 
-<!-- Mobile top bar (hidden on desktop): the La Forge mark, which opens the
+<!-- Mobile top bar (hidden on desktop): the LaForge mark, which opens the
      sidebar, where the chats and the account menu live. Open, the sidebar
      shows its own close button (an X on a phone) in the mark's place. -->
 <div class="app-mobile-bar" id="app-mobile-bar">
@@ -434,7 +434,7 @@
   </div>
 </main>
 
-<!-- Desktop and tablet with the sidebar closed: no rail, just the La Forge
+<!-- Desktop and tablet with the sidebar closed: no rail, just the LaForge
      mark floating top left. Hovered or focused it turns into the
      open-sidebar icon; it opens the sidebar. After <main>, so in the Mac
      app its no-drag area outranks the header rows' drag areas under it. -->
@@ -468,7 +468,7 @@
   // for the storage throws, and the app can't start.
   try { localStorage.removeItem('nice-room'); }
   catch (e) {
-    document.getElementById('app-view').innerHTML = '<div class="app-empty" role="alert"><h2>La Forge needs cookies</h2>'
+    document.getElementById('app-view').innerHTML = '<div class="app-empty" role="alert"><h2>LaForge needs cookies</h2>'
       + '<p>Your browser blocks them for this site. Allow them, then reload the page.</p></div>';
   }
 
@@ -485,7 +485,7 @@
     // visit): say so, or the page stays empty.
     if (typeof Router !== 'undefined') return;
     const view = document.getElementById('app-view');
-    view.innerHTML = '<div class="err-boundary" role="alert"><h1 class="err-boundary-title">La Forge could not load</h1>'
+    view.innerHTML = '<div class="err-boundary" role="alert"><h1 class="err-boundary-title">LaForge could not load</h1>'
       + '<p class="err-boundary-msg">Check your connection, then try again.</p>'
       + '<div class="err-boundary-actions"><button type="button" class="btn btn-sm btn-primary">Reload</button></div></div>';
     view.querySelector('button').addEventListener('click', () => location.reload());

@@ -171,6 +171,6 @@ describe('BrowserTools.fetchPage', () => {
     expect(await said(400, { error: 'Too many redirects' })).toBe('Too many redirects');
     expect(await said(403, { error: 'Enter your sign-in code to go on.' })).toBe('Enter your sign-in code to go on.');
     globalThis.fetch = vi.fn(async () => { throw new TypeError('Failed to fetch'); });
-    await expect(window.BrowserTools.fetchPage('https://p.test/')).rejects.toThrow("Couldn't reach La Forge. Check your connection and try again.");
+    await expect(window.BrowserTools.fetchPage('https://p.test/')).rejects.toThrow("Couldn't reach LaForge. Check your connection and try again.");
   });
 });

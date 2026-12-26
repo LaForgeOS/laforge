@@ -205,7 +205,7 @@ const Utils = (() => {
 
   /* The browser gives a site about five million characters of storage, the
      chats, the settings and the sign-in together. Two things keep it usable
-     when it fills up. makeRoom lets go of what La Forge can do without, one
+     when it fills up. makeRoom lets go of what LaForge can do without, one
      kind a call: connectors' tool lists and the activity log first, then a
      damaged copy of the chats. True when something went, so the write that
      failed is worth another try. */
@@ -454,7 +454,7 @@ const Utils = (() => {
     if (_NET.test(msg)) {
       return navigator.onLine === false
         ? "You're offline. Try again when you're back online."
-        : "Couldn't reach La Forge. Check your connection and try again.";
+        : "Couldn't reach LaForge. Check your connection and try again.";
     }
     if (!msg || msg.length > 200 || _TECH.test(msg)) return fallback;
     return msg;

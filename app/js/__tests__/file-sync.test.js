@@ -182,7 +182,7 @@ describe('FileSync', () => {
     expect(FileSync.behind()).toBe('');
     broken = () => true;
     await FileSync.upload('m1', [PIC]);
-    expect(FileSync.behind()).toBe('Some of your files are only on this device so far. La Forge keeps trying.');
+    expect(FileSync.behind()).toBe('Some of your files are only on this device so far. LaForge keeps trying.');
     expect(told).toHaveBeenCalledTimes(1);
     broken = () => false;
     await FileSync.upload('m1', [PIC]);

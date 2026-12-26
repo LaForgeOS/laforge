@@ -301,7 +301,7 @@ const BrowserPanel = (() => {
     if (br && br.onPickKey && !_offPickKey) _offPickKey = br.onPickKey(() => { if (_mounted && _target()) togglePick(); });
   }
 
-  // ⇧⌘S in La Forge's own page, while a panel that can pick shows.
+  // ⇧⌘S in LaForge's own page, while a panel that can pick shows.
   function _onKey(e) {
     const br = browser();
     if (!br || !br.pick || !_mounted || !_mounted.opts.onPick || e.repeat || !e.shiftKey || e.altKey || (String(e.key).toLowerCase() !== 's' && e.code !== 'KeyS')) return;

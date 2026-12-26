@@ -36,7 +36,7 @@
       label: 'Getting started',
       icon: 'play',
       marketingIcon: 'fa-play',
-      description: 'Sign in, start a chat, and find your way around La Forge.',
+      description: 'Sign in, start a chat, and find your way around LaForge.',
     },
     {
       id: 'account',
@@ -60,7 +60,7 @@
       label: 'AI models',
       icon: 'cpu',
       marketingIcon: 'fa-microchip',
-      description: 'Turn La Forge\'s models on or off, or add models on your own API keys and servers.',
+      description: 'Turn LaForge\'s models on or off, or add models on your own API keys and servers.',
     },
     {
       id: 'tokens',
@@ -76,7 +76,7 @@
       label: 'Keyboard',
       icon: 'terminal',
       marketingIcon: 'fa-keyboard',
-      description: 'The shortcuts for getting around La Forge without the mouse.',
+      description: 'The shortcuts for getting around LaForge without the mouse.',
     },
   ];
 
@@ -89,7 +89,7 @@
 
     get 'getting-started'() { return `
       <h1>Getting started</h1>
-      <p class="docs-lead">Welcome to La Forge, an open-source workspace for AI models. Chat with any model in NICE, or let Code work in a folder on your computer.</p>
+      <p class="docs-lead">Welcome to LaForge, an open-source workspace for AI models. Chat with any model in NICE, or let Code work in a folder on your computer.</p>
 
       <h2>Quick start</h2>
       <ol>
@@ -107,13 +107,13 @@
         <dt>NICE, your conductor</dt>
         <dd>The button with the colored outline, above Projects, opens NICE (the Neural Intelligence Command Engine): one assistant that can see every project and chat on this device. Ask it where a project stands or what a chat decided, and it reads them and says which ones its answer comes from. It can search the web for anything current, and reads a page you link in your message; the pages its answer came from are listed under the reply. It can also put the models to work: it sends a message into a chat for that chat's model to answer, or starts a new chat on a model you name, and carries one model's work to another. Once it has read a chat, a page or a file, it asks you before it writes in a chat. A message it wrote is marked with its name in that chat, and the chats it is working with appear beside it as they are written. Each reply it asks for is charged like any other. Rename it from the menu on its button: hover the button and press the dots at its right. Left unnamed, it takes the theme's name: Computer in LCARS, Dwight in The Office.</dd>
         <dt>Voice</dt>
-        <dd>The round button beside NICE's opens a spoken conversation with it, in the theme's voice, with the theme's centerpiece on screen. Talk, pause, and it answers aloud. To interrupt, talk over it, click the centerpiece or press Space; Escape or End leaves. What was said is kept in NICE's conversation. In a browser it needs speech recognition (Chrome, Edge or Safari). The desktop app hears on your computer, and downloads what it needs the first time. NICE's own voice is made on your device and costs nothing; the first time, it downloads about 44 MB. You can choose which voice it speaks in: the button with the voice's name, beside the microphone, lists them, and a click on one plays a line in it and keeps it. Cyberpunk's is made there too. The other themes' voices are charged by the characters spoken, from your credit (see Pricing). La Forge says the price and asks before the first one speaks. Without credit, a free voice speaks for them. Either way the model's tokens are charged as usual.</dd>
+        <dd>The round button beside NICE's opens a spoken conversation with it, in the theme's voice, with the theme's centerpiece on screen. Talk, pause, and it answers aloud. To interrupt, talk over it, click the centerpiece or press Space; Escape or End leaves. What was said is kept in NICE's conversation. In a browser it needs speech recognition (Chrome, Edge or Safari). The desktop app hears on your computer, and downloads what it needs the first time. NICE's own voice is made on your device and costs nothing; the first time, it downloads about 44 MB. You can choose which voice it speaks in: the button with the voice's name, beside the microphone, lists them, and a click on one plays a line in it and keeps it. Cyberpunk's is made there too. The other themes' voices are charged by the characters spoken, from your credit (see Pricing). LaForge says the price and asks before the first one speaks. Without credit, a free voice speaks for them. Either way the model's tokens are charged as usual.</dd>
         <dt>Connectors</dt>
         <dd>Connect your apps and MCP servers.</dd>
         <dt>Models</dt>
-        <dd>Choose the models you use: La Forge's, ones on your own API keys, or ones on your own servers.</dd>
+        <dd>Choose the models you use: LaForge's, ones on your own API keys, or ones on your own servers.</dd>
         <dt>Themes</dt>
-        <dd>Themes in the account menu opens the Themes page, to pick a look. The Theme Editor there makes one of your own from La Forge, light or dark, with a card you design, and can save it to a file to add again later. Under Reactor, say what you want at the center of the voice screen and a model draws it, then ask for changes. A model that is not free uses your credit. Its Code side has the same theme as code: styles, a reactor you draw in SVG, and the words for NICE, projects and chats. Library has themes other people made: look at one and add it. To share yours, press Share to the library in the Theme Editor. La Forge looks at it first, and once accepted it gets its own number. The font for every theme is in Settings.</dd>
+        <dd>Themes in the account menu opens the Themes page, to pick a look. The Theme Editor there makes one of your own from LaForge, light or dark, with a card you design, and can save it to a file to add again later. Under Reactor, say what you want at the center of the voice screen and a model draws it, then ask for changes. A model that is not free uses your credit. Its Code side has the same theme as code: styles, a reactor you draw in SVG, and the words for NICE, projects and chats. Library has themes other people made: look at one and add it. To share yours, press Share to the library in the Theme Editor. LaForge looks at it first, and once accepted it gets its own number. The font for every theme is in Settings.</dd>
       </dl>
     `; },
 
@@ -141,10 +141,10 @@
       <p>Under <strong>Your data</strong> in Settings, Export saves the chats and settings of this device to a file, and Import puts them back, here or on another device. Files and pictures are not in it.</p>
 
       <h2>Two-step sign-in</h2>
-      <p>Turn it on under <strong>Security</strong> in the account menu, and La Forge asks for a code from an authenticator app each time you sign in. Keep the recovery codes it gives you: if you lose your phone, one of them gets you back in. Each works once, and using one turns two-step sign-in off until you set it up again.</p>
+      <p>Turn it on under <strong>Security</strong> in the account menu, and LaForge asks for a code from an authenticator app each time you sign in. Keep the recovery codes it gives you: if you lose your phone, one of them gets you back in. Each works once, and using one turns two-step sign-in off until you set it up again.</p>
 
       <h2>Delete your account</h2>
-      <p><strong>Delete account</strong>, at the foot of Settings, deletes your account and what is saved with it: your chats, connections and billing records, and what La Forge keeps on that device. It can't be undone, so export your data first if you want a copy.</p>
+      <p><strong>Delete account</strong>, at the foot of Settings, deletes your account and what is saved with it: your chats, connections and billing records, and what LaForge keeps on that device. It can't be undone, so export your data first if you want a copy.</p>
     `; },
 
     get 'integrations'() { return `
@@ -152,11 +152,11 @@
       <p class="docs-lead">Connect the services you use through MCP (Model Context Protocol). Each connection belongs to your account, and you sign in once, at the service itself.</p>
 
       <h2>What you can connect</h2>
-      <p>The services below are ready to connect today, and we add more over time. La Forge renews each sign-in by itself. When a service wants you to sign in again, its card says Reconnect.</p>
+      <p>The services below are ready to connect today, and we add more over time. LaForge renews each sign-in by itself. When a service wants you to sign in again, its card says Reconnect.</p>
 
       <h3>Workspace &amp; communications</h3>
       <ul>
-        <li><strong>Google Workspace</strong> — Gmail (search, read, labels), Calendar (read events), Drive (search, read, create, upload, only files made by La Forge)</li>
+        <li><strong>Google Workspace</strong> — Gmail (search, read, labels), Calendar (read events), Drive (search, read, create, upload, only files made by LaForge)</li>
         <li><strong>Microsoft 365</strong> — Outlook Mail, Outlook Calendar, Contacts, OneDrive</li>
         <li><strong>Slack</strong> — messages, channels, threads, canvases, users (read &amp; write)</li>
       </ul>
@@ -187,7 +187,7 @@
         <li><strong>Miro</strong> — boards, items, connectors, tags, search&nbsp;(read-only)</li>
         <li><strong>Calendly</strong> — event types, availability, booked meetings</li>
         <li><strong>Zapier</strong> — runs actions in the apps you use with Zapier (the ones you turn on there show up as tools)</li>
-        <li><strong>Replicate</strong> — search and run thousands of open-source models (Flux, Stable Diffusion, Kling, Luma, Bark) — billed to <em>your</em> Replicate account, not La Forge</li>
+        <li><strong>Replicate</strong> — search and run thousands of open-source models (Flux, Stable Diffusion, Kling, Luma, Bark) — billed to <em>your</em> Replicate account, not LaForge</li>
       </ul>
 
       <h2>Coming soon</h2>
@@ -204,7 +204,7 @@
        attribute `data-models-table` is what docs.js targets. */
     get 'models'() { return `
       <h1>AI models</h1>
-      <p class="docs-lead">La Forge hosts its models, so you never need an API key. Turn them on or off under <strong>Models</strong> in the account menu, and the chat and Code offer the ones you switch on. In the desktop app you can also add models on your own API keys, or connect your own server: Ollama, LM Studio or llama.cpp on your computer, or any server that speaks OpenAI's API.</p>
+      <p class="docs-lead">LaForge hosts its models, so you never need an API key. Turn them on or off under <strong>Models</strong> in the account menu, and the chat and Code offer the ones you switch on. In the desktop app you can also add models on your own API keys, or connect your own server: Ollama, LM Studio or llama.cpp on your computer, or any server that speaks OpenAI's API.</p>
 
       <h2>Available models</h2>
       <table data-models-table>
@@ -218,7 +218,7 @@
       <ul>
         <li><strong>Default:</strong> Gemini 3.5 Flash-Lite (free for everyone)</li>
         <li><strong>Per chat:</strong> Pick a model in the menu under the box; the chat keeps it, and the next new chat starts on it</li>
-        <li><strong>Your own keys:</strong> Models on your own API keys join the menus in the desktop app; the provider bills you, not La Forge</li>
+        <li><strong>Your own keys:</strong> Models on your own API keys join the menus in the desktop app; the provider bills you, not LaForge</li>
         <li><strong>Your own servers:</strong> Under <strong>Models › Keys</strong> in the desktop app, add Ollama, LM Studio, llama.cpp or any OpenAI-compatible address. Its models join the menus, and requests go straight from your computer to the server</li>
       </ul>
 
@@ -231,7 +231,7 @@
       <p class="docs-lead">The paid AI models draw on your credit, in dollars. <span class="docs-buy">You add credit when you need it, and it never expires. </span>There are no plans or subscriptions.</p>
 
       <h2>What a reply costs</h2>
-      <p>A reply costs the text tokens it really uses: what it sends the model (the chat so far, its text and its files) and what the model writes, thinking included, each at the model's rate. Every model's rate per million tokens is on its card in Models, in the model menus and on the Credit page, with about what a short message costs. On some models a very long message costs more, all of it; its rate is beside the other. These tokens are the model's own count of text, not something you buy. Higher effort makes a model think longer, so it costs more; each web search adds 1 to 3 cents, and a picture is about 8 cents. The voices of La Forge and Cyberpunk are free; the other themes' cost $0.08 per 1,000 characters, or $0.16 in <span class="whole">16-BIT</span> and The Office. A reply you stop pays for what it wrote.</p>
+      <p>A reply costs the text tokens it really uses: what it sends the model (the chat so far, its text and its files) and what the model writes, thinking included, each at the model's rate. Every model's rate per million tokens is on its card in Models, in the model menus and on the Credit page, with about what a short message costs. On some models a very long message costs more, all of it; its rate is beside the other. These tokens are the model's own count of text, not something you buy. Higher effort makes a model think longer, so it costs more; each web search adds 1 to 3 cents, and a picture is about 8 cents. The voices of LaForge and Cyberpunk are free; the other themes' cost $0.08 per 1,000 characters, or $0.16 in <span class="whole">16-BIT</span> and The Office. A reply you stop pays for what it wrote.</p>
       <p>The arrow beside the model's name over a reply opens the tokens it used: the total, then what went in, what came out and what that came to in dollars. On a phone, they are in Details, under the reply. In Code, the agent calls the model at every step of a task, and each step sends the conversation so far, so steps grow as the task goes on; before a step that would cost more than 5¢, Code shows about what it costs and asks you to continue or stop. You can allow long steps on a model for the rest of a conversation. Scheduled chats have no one to ask: a step your credit can't cover stops the run, with the reason in its result, and isn't charged. A message on a model you can't pay for moves to the free model. The free models (Gemini 3.5 Flash-Lite and Gemma 4) cost nothing.</p>
 
       <div class="docs-buy">
@@ -252,7 +252,7 @@
 
     get 'keyboard'() { return `
       <h1>Keyboard shortcuts</h1>
-      <p class="docs-lead">Get around La Forge without the mouse. Press <kbd>?</kbd> at any time to see the shortcuts.</p>
+      <p class="docs-lead">Get around LaForge without the mouse. Press <kbd>?</kbd> at any time to see the shortcuts.</p>
 
       <h2>Shortcuts</h2>
       <table>

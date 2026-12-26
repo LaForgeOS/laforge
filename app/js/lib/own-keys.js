@@ -291,7 +291,7 @@ const OwnKeys = (() => {
   }
 
   /* ── Paid with the user's own key ──
-     A La Forge model can run on its maker's API with the user's key
+     A LaForge model can run on its maker's API with the user's key
      instead of tokens: the same model (ModelCatalog.ownTwin), billed by the
      maker. The choice is per model, on this computer only (Utils.KEYS
      .payWith: { [catalog id]: 'key' }; no entry is tokens). */
@@ -349,7 +349,7 @@ const OwnKeys = (() => {
     const maker = twinMaker(id) || 'provider';
     const g = typeof ModelCatalog !== 'undefined' && ModelCatalog.ownTwin && ModelCatalog.ownTwin(id) ? _groups.get(ModelCatalog.ownTwin(id).provider) : null;
     const why = !g ? `there is no ${maker} key on this computer` : g.error ? `your ${maker} key's models didn't load (${g.error})` : `your ${maker} key doesn't list this model`;
-    return `This model is set to pay with your own ${maker} key, but ${why}. Check Models › Keys, or switch it to La Forge credit on its card.`;
+    return `This model is set to pay with your own ${maker} key, but ${why}. Check Models › Keys, or switch it to LaForge credit on its card.`;
   }
 
   /* Waits for the key lists, so resolve() sees them, when a choice could
@@ -383,7 +383,7 @@ const OwnKeys = (() => {
      (no chatStream) does neither. */
   const EFFORT_PROVIDERS = ['anthropic', 'openai', 'google'];
   const canStream = () => { const llm = _llm(); return !!(llm && typeof llm.chatStream === 'function'); };
-  /* The twin a La Forge model set to the key runs on, known from the catalog
+  /* The twin a LaForge model set to the key runs on, known from the catalog
      before the key's model lists load (so the Effort menu is there on first
      paint); once they have loaded, only if the key lists it. */
   function _keyTwin(id) {
@@ -392,7 +392,7 @@ const OwnKeys = (() => {
     if (!t || (_checked && !twin(id))) return null;
     return t;
   }
-  /** Whether a model on a key takes effort levels: a La Forge model's twin, on one of those makers, in a desktop app that streams. */
+  /** Whether a model on a key takes effort levels: a LaForge model's twin, on one of those makers, in a desktop app that streams. */
   function effortOnKey(id) {
     if (!canStream()) return false;
     const t = _keyTwin(id);
@@ -402,7 +402,7 @@ const OwnKeys = (() => {
   /* Upstream models that take OpenAI's top level, "xhigh" (the app's Max;
      desktop/llm-host.js sends it on a streamed reply). Their model pages
      list it (checked 2026-12-04); GPT-6.2 Sol and Astra's pages list no
-     levels, so they stop at High until it's confirmed. La Forge's token
+     levels, so they stop at High until it's confirmed. LaForge's token
      prices have no OpenAI Max (TokenConfig), so this is for the key only. */
   const MAX_ON_KEY = new Set(['openai:gpt-6-luna', 'openai:gpt-6.1-terra']);
   /** Whether a model on the key offers Max beyond its token levels. */
@@ -445,7 +445,7 @@ const OwnKeys = (() => {
   /** A nice-ai-shaped request ({ model: 'byo:…', messages, … }) answered by the desktop app. Rejects with { code, message }. */
   function chat(body) {
     const llm = _llm();
-    if (!llm) return Promise.reject({ code: 'ENODESKTOP', message: 'Models on your own key run in the La Forge desktop app.' });
+    if (!llm) return Promise.reject({ code: 'ENODESKTOP', message: 'Models on your own key run in the LaForge desktop app.' });
     return llm.chat(body);
   }
 
@@ -464,7 +464,7 @@ const OwnKeys = (() => {
   /** Checks and saves a key for a provider (one key serves all its models). Rejects with { code, message }. */
   async function saveKey(provider, key) {
     const llm = _llm();
-    if (!llm) throw { code: 'ENODESKTOP', message: 'Keys are kept in the La Forge desktop app.' };
+    if (!llm) throw { code: 'ENODESKTOP', message: 'Keys are kept in the LaForge desktop app.' };
     const k = typeof key === 'string' ? key.trim() : '';
     if (!k) throw { code: 'EINVAL', message: 'Paste a key first.' };
     await llm.setKey(provider, k);
@@ -480,7 +480,7 @@ const OwnKeys = (() => {
      with { code, message }. */
   async function addEndpoint({ label, base, key } = {}) {
     const llm = _llm();
-    if (!llm || typeof llm.addEndpoint !== 'function') throw { code: 'ENODESKTOP', message: 'Update the La Forge desktop app to add your own servers.' };
+    if (!llm || typeof llm.addEndpoint !== 'function') throw { code: 'ENODESKTOP', message: 'Update the LaForge desktop app to add your own servers.' };
     if (!String(base || '').trim()) throw { code: 'EINVAL', message: 'Enter the server\'s address first.' };
     const out = await llm.addEndpoint({ label: String(label || '').trim(), base: String(base).trim(), key: typeof key === 'string' ? key.trim() : '' });
     const on = out && out.id ? _switchOnAdded(out.id, out.models) : 0;

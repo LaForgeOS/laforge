@@ -55,7 +55,7 @@ describe('the desktop app\'s update banner', () => {
   it('links to the download page when a newer release is out', async () => {
     const w = watch(desktop({ release: { current: '3.9.0', latest: '3.9.1', newer: true, url: URL } }));
     await w.ask();
-    expect(w.banner().querySelector('span').textContent).toBe('La Forge 3.9.1 is out. You have 3.9.0.');
+    expect(w.banner().querySelector('span').textContent).toBe('LaForge 3.9.1 is out. You have 3.9.0.');
     const a = w.banner().querySelector('a');
     expect([a.textContent, a.getAttribute('href'), a.target, a.rel]).toEqual(['Download', URL, '_blank', 'noopener']);
     expect(w.resized).toHaveBeenCalled();
@@ -78,7 +78,7 @@ describe('the desktop app\'s update banner', () => {
     const D = desktop();
     const w = watch(D);
     D.ready({ current: '3.9.1', latest: '3.9.2' });
-    expect(w.banner().querySelector('span').textContent).toBe('La Forge 3.9.2 is ready. Restart to finish updating.');
+    expect(w.banner().querySelector('span').textContent).toBe('LaForge 3.9.2 is ready. Restart to finish updating.');
     w.banner().querySelector('button.btn').click();
     await flush();
     expect(D.installUpdate).toHaveBeenCalledTimes(1);
@@ -93,7 +93,7 @@ describe('the desktop app\'s update banner', () => {
     expect(w.banner().querySelector('button.btn').textContent).toBe('Restart');
     D.refused({ current: '3.9.1', latest: '3.9.2', newer: true, url: URL });
     expect(w.stack.querySelectorAll('.update-banner')).toHaveLength(1);
-    expect(w.banner().querySelector('span').textContent).toBe('La Forge 3.9.2 is out. You have 3.9.1.');
+    expect(w.banner().querySelector('span').textContent).toBe('LaForge 3.9.2 is out. You have 3.9.1.');
     expect(w.banner().querySelector('a').getAttribute('href')).toBe(URL);
     expect(w.banner().querySelector('button.btn')).toBeNull();
   });
@@ -158,7 +158,7 @@ describe('the desktop app\'s update banner', () => {
     expect(w.banner()).toBeNull();
     // They were told it installs on quit. It won't: that has to be said.
     D.refused({ current: '3.9.1', latest: '3.9.2', newer: true, url: URL });
-    expect(w.banner().querySelector('span').textContent).toBe('La Forge 3.9.2 is out. You have 3.9.1.');
+    expect(w.banner().querySelector('span').textContent).toBe('LaForge 3.9.2 is out. You have 3.9.1.');
     // And that notice can be dismissed in its turn.
     w.banner().querySelector('.update-banner-dismiss').click();
     D.refused({ current: '3.9.1', latest: '3.9.2', newer: true, url: URL });

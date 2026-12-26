@@ -1,7 +1,7 @@
 /* ═══════════════════════════════════════════════════════════════════
-   La Forge — the themes people make
+   LaForge — the themes people make
    Ours (Theme.THEMES) are never changed. A theme made in the Theme Editor
-   starts as a copy of La Forge, light or dark, and keeps only what was
+   starts as a copy of LaForge, light or dark, and keeps only what was
    changed: a few colors, two fonts, the corners, a logo, a reactor, a voice,
    how its card looks, and what was written on the editor's Code side.
    build() lays those over the theme it came from and gives an entry like
@@ -20,9 +20,9 @@ const CustomThemes = (() => {
   const KEY = Utils.KEYS.myThemes;
   const TRIAL = Utils.KEYS.themeTrial;
   const MAX = 50, NAME_MAX = 40, DESC_MAX = 120, LINE_MAX = 40, RADIUS_MAX = 24;
-  // What a new theme can start from: La Forge, light and dark.
+  // What a new theme can start from: LaForge, light and dark.
   const STARTS = ['nice', 'nice-dark'];
-  // The reactors on offer, by the theme each is from. 'nice' is La Forge's.
+  // The reactors on offer, by the theme each is from. 'nice' is LaForge's.
   const REACTORS = ['nice', 'office', 'hal-9000', 'grid', 'matrix', 'lcars', 'jarvis', 'cyberpunk', 'rx-78-2', '16bit'];
   // The one drawn on the Code side.
   const OWN = 'own';
@@ -88,7 +88,7 @@ const CustomThemes = (() => {
     { key: 'quiet', label: 'Quiet text', from: '--text-muted', sets: ['--text-muted', '--text-dim'], more: true },
     { key: 'link', label: 'Links', from: '--link', sets: ['--link'], more: true },
   ];
-  // How La Forge's two look on screen, for the fields to start from: its
+  // How LaForge's two look on screen, for the fields to start from: its
   // own values are partly see-through, or set in the styles.
   const START_COLORS = {
     nice: { bg: '#eeeeee', panel: '#ffffff', text: '#0a0a0a', accent: '#0a0a0a', line: '#e2e2e2', menu: '#ffffff', quiet: '#525252', link: '#0b5fce' },
@@ -227,7 +227,7 @@ const CustomThemes = (() => {
   /** A theme as the text of a file, to keep or to give to someone. */
   function toFile(theme) {
     const t = bare(theme);
-    return JSON.stringify({ app: 'La Forge', type: 'theme', version: 1, theme: t }, null, 2);
+    return JSON.stringify({ app: 'LaForge', type: 'theme', version: 1, theme: t }, null, 2);
   }
   /** The theme in a file's text, as one more of the user's own and not kept
    *  yet. Null when there is none in it. */
@@ -309,9 +309,9 @@ const CustomThemes = (() => {
     if (picked.text || (start && picked.bg)) v['--prose'] = _mix(c.text, c.bg, 0.08);
     if (picked.quiet || (start && (picked.text || picked.bg))) Object.assign(v, { '--text-muted': c.quiet, '--text-dim': _mix(c.quiet, c.bg, 0.35) });
     if (picked.accent) Object.assign(v, { '--accent': c.accent, '--accent2': _mix(c.accent, c.text, 0.2) });
-    // The outline of NICE's button is La Forge's own until there is an accent to give it.
+    // The outline of NICE's button is LaForge's own until there is an accent to give it.
     if (picked.accent && start) v['--nice-ring'] = `linear-gradient(${c.accent}, ${c.accent})`;
-    // La Forge writes on its accent in the background's color.
+    // LaForge writes on its accent in the background's color.
     if (picked.accent && !start) v['--on-accent'] = _lum(c.accent) > 0.179 ? '#000000' : '#ffffff';
     if (picked.line) Object.assign(v, { '--border': c.line, '--border-hi': _mix(c.line, c.text, 0.25), '--panel-border': c.line });
     if (picked.link) v['--link'] = c.link;
@@ -376,7 +376,7 @@ const CustomThemes = (() => {
     return {
       id: t.id, custom: true, no: t.lib ? t.lib.no : undefined, by: t.lib ? t.lib.by : '', base: t.base, builtin: false, name: t.name,
       desc: t.desc || `Made from ${base.name}${t.base === 'nice' ? ' light' : t.base.endsWith('-dark') ? ' dark' : ''}.`,
-      // Which of our styles it wears. La Forge's two differ in shadows and
+      // Which of our styles it wears. LaForge's two differ in shadows and
       // the like, so a light copy given a dark background wears the dark ones.
       look: start ? (isDark(c.bg) ? 'nice-dark' : 'nice') : t.base,
       persona: words && words.assistant ? { ...base.persona, name: words.assistant } : base.persona, chips: base.chips,
@@ -399,7 +399,7 @@ const CustomThemes = (() => {
     };
   }
 
-  /** What is drawn inside an <svg> for a theme's logo: La Forge's without one. */
+  /** What is drawn inside an <svg> for a theme's logo: LaForge's without one. */
   function logoArt(logo) {
     if (_markOf(logo)) return `<svg viewBox="0 0 24 24"><path d="${MARKS[logo]}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     return logo ? `<image href="${Utils.escAttr(logo)}" width="100%" height="100%"/>` : '<use href="#icon-laforge"/>';

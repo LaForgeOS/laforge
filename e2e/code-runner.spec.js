@@ -3,12 +3,12 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 
 /**
- * CodeRunner under the site's own policies: La Forge's (_headers) on the
+ * CodeRunner under the site's own policies: LaForge's (_headers) on the
  * app, the code frame's own in the frame's own tag. The frame is served
  * here with no headers, as in the phone app and as laforgeos.com did until
  * its rule named the address Pages really answers on. Pinned:
  *   - code works out a figure from a CSV file it reads whole,
- *   - it can't read La Forge's storage or reach the network,
+ *   - it can't read LaForge's storage or reach the network,
  *   - a run that never ends is stopped, and the next run still works,
  *   - an error says what went wrong, not the worker's stack,
  *   - a CSV file is read as it was written: ZIP codes and order numbers keep

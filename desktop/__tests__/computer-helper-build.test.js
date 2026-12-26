@@ -61,7 +61,7 @@ describe('packaging without the helper', () => {
   });
 
   it('ships the helper in the Mac app\'s Resources', () => {
-    expect(config.mac.extraResources).toEqual([{ from: 'native/bin/laforge-computer', to: 'laforge-computer' }]);
+    expect(config.mac.extraResources).toContainEqual({ from: 'native/bin/laforge-computer', to: 'laforge-computer' });
   });
 });
 

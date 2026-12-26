@@ -26,8 +26,8 @@ difference, so nothing Mac-only ships without its Windows half being known.
 | Saved API keys | Encrypted by the system (Keychain) | Encrypted by the system (DPAPI) | `llm-host.js` `KeyStore` |
 | Folder safety checks | Knows `/Volumes` and `/System/Volumes/Data` | Drive letters; a file busy in another app is retried on rename | `code-host.js` |
 | Shortcuts in the built-in browser | Cmd | Ctrl | `browser-host.js` |
-| Updates | `electron-updater` from `releases/latest/download/latest-mac.yml` and the zips; Check for Updates downloads or offers Restart; opened while the installer is at work, La Forge makes way and opens by itself after it | Banner and Check for Updates link to the download page | `auto-update.js`, `update-check.js`, `main.js` |
-| Menu bar | La Forge menu with About, Check for Updates and Settings (Cmd+,) | Hidden until Alt; About and Check for Updates in Help, Settings in File (Ctrl+,) | `app-menu.js` |
+| Updates | `electron-updater` from `releases/latest/download/latest-mac.yml` and the zips; Check for Updates downloads or offers Restart; opened while the installer is at work, LaForge makes way and opens by itself after it | Banner and Check for Updates link to the download page | `auto-update.js`, `update-check.js`, `main.js` |
+| Menu bar | LaForge menu with About, Check for Updates and Settings (Cmd+,) | Hidden until Alt; About and Check for Updates in Help, Settings in File (Ctrl+,) | `app-menu.js` |
 | Closing the last window | App stays running | App quits, and asks first while Code is working | `main.js` |
 | Sign-in banner | Doubles as the title bar: drags the window, clears the window buttons | Sits under the window's own title bar | `app.css` (`.desktop-mac .app-banners`) |
 | Computer control | Swift helper (`native/computer-helper.swift`), built on install with Xcode's tools: mouse and keyboard (CGEvent), the app under a point or in front, the focused field (Accessibility, to refuse password fields). Signed and notarized with the app. Needs Accessibility and Screen Recording, which a signed release keeps across updates (an ad hoc local build is asked again). Stop hotkey ⌘⇧Esc | C# helper (`native/computer-helper.cs`), built on install with the `csc.exe` that comes with Windows: SendInput, UI Automation for the focused field (IsPassword), integrity levels to refuse apps run as administrator. Asks for no permissions. Points converted to physical pixels (`screen.dipToScreenPoint`). Keys as virtual-key codes, `cmd` taken as ctrl. Stop hotkey Ctrl+Shift+F12. Both screens through Electron's `desktopCapturer` | `computer-host.js`, `native/`, `scripts/computer-helper.js`, `main.js` |
@@ -48,7 +48,7 @@ To put it in the Store, once:
 
 1. Open a developer account in Partner Center (partner.microsoft.com,
    Apps and games).
-2. New product > MSIX or PWA app, and reserve the name La Forge.
+2. New product > MSIX or PWA app, and reserve the name LaForge.
 3. Product management > Product identity: copy Package/Identity/Name,
    Package/Identity/Publisher and Package/Properties/PublisherDisplayName
    into the repository's Actions variables `MS_STORE_IDENTITY_NAME`,
@@ -62,7 +62,7 @@ To put it in the Store, once:
    in pricing, properties, age rating, the listing (description,
    screenshots) and the privacy policy link, and submit for certification.
    It declares `runFullTrust` (a desktop app), which Partner Center asks the
-   reason for: La Forge runs Code's terminal and commands in the user's
+   reason for: LaForge runs Code's terminal and commands in the user's
    folders, and computer control.
 
 Each later release: download the artifact again and start a new submission
@@ -84,5 +84,5 @@ with the new packages.
   is captured. No one has turned it on in Settings on a real PC and given Code
   a task, and the runner's screen is at 100% scale only. A real PC or a Windows
   virtual machine (Parallels runs Windows 11 for Arm on Apple silicon) will.
-  It can't control an app running as administrator unless La Forge is too:
+  It can't control an app running as administrator unless LaForge is too:
   Windows rules, not ours to change. Settings and Code say so.

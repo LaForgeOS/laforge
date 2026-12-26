@@ -135,7 +135,7 @@ jobs:
           - os: windows-latest
             platform: win
             files: dist/LaForge-win-x64.exe dist/LaForge-win-arm64.exe
-            app: dist/win-unpacked/La Forge.exe
+            app: dist/win-unpacked/LaForge.exe
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     defaults:
@@ -348,7 +348,7 @@ jobs:
           set -euo pipefail
           files="out/LaForge-mac-arm64.dmg out/LaForge-mac-x64.dmg out/LaForge-mac-arm64.zip out/LaForge-mac-x64.zip out/latest-mac.yml out/LaForge-win-x64.exe out/LaForge-win-arm64.exe"
           ls -l $files
-          notes="La Forge $VERSION for Mac and Windows.
+          notes="LaForge $VERSION for Mac and Windows.
 
           Mac: LaForge-mac-arm64.dmg for Apple silicon (M1 and later), LaForge-mac-x64.dmg for an Intel Mac. A signed Mac app downloads new versions by itself, from the zips and latest-mac.yml here.
 
@@ -358,5 +358,5 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" $files --clobber
           else
-            gh release create "$TAG" $files --target "$SHA" --title "La Forge $VERSION" --notes "$notes" --latest
+            gh release create "$TAG" $files --target "$SHA" --title "LaForge $VERSION" --notes "$notes" --latest
           fi

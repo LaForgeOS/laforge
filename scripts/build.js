@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * La Forge bundle script
+ * LaForge bundle script
  * Joins the app's own scripts in load order and minifies them with esbuild.
  * build-site.js ships the result as the one script laforgeos.com/app loads;
  * run on its own it writes app/js/nice.bundle.js and nice.bundle.min.js

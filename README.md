@@ -1,6 +1,6 @@
-# La Forge
+# LaForge
 
-La Forge is an open-source workspace for working with AI models: **NICE**, a chat where many models work on your projects, and **Code**, a coding agent for the folders on your computer, with a browser beside it. Use your own models: API keys for the major providers, or your own server (Ollama, LM Studio, llama.cpp, or anything that speaks OpenAI's API) on your computer, your network or the cloud. La Forge's hosted models are there too, for when you'd rather not set anything up.
+LaForge is an open-source workspace for working with AI models: **NICE**, a chat where many models work on your projects, and **Code**, a coding agent for the folders on your computer, with a browser beside it. Use your own models: API keys for the major providers, or your own server (Ollama, LM Studio, llama.cpp, or anything that speaks OpenAI's API) on your computer, your network or the cloud. LaForge's hosted models are there too, for when you'd rather not set anything up.
 
 - Website: [laforgeos.com](https://laforgeos.com)
 - Licence: [Apache 2.0](LICENSE), © NICE SPACESHIP
@@ -14,7 +14,7 @@ La Forge is an open-source workspace for working with AI models: **NICE**, a cha
 - `site/`: the laforgeos.com front page.
 - `e2e/` and `app/js/__tests__/`: the Playwright and Vitest suites.
 
-The app talks to La Forge's hosted backend (sign-in, the model proxy, connections and billing), which stays private.
+The app talks to LaForge's hosted backend (sign-in, the model proxy, connections and billing), which stays private.
 
 ## Running it
 
@@ -30,7 +30,7 @@ npm run test:e2e:dist   # the same, against the built site in dist/
 npm run build:site   # what laforgeos.com serves, in dist/
 ```
 
-The web app signs in to La Forge's live service: chatting there needs an account, and paid models use its credit. With no account, use the desktop app, with your own API key or a model server on your computer.
+The web app signs in to LaForge's live service: chatting there needs an account, and paid models use its credit. With no account, use the desktop app, with your own API key or a model server on your computer.
 
 The desktop app:
 
@@ -38,7 +38,7 @@ The desktop app:
 cd desktop
 npm ci
 npm start            # run it from the repository
-npm run build:mac    # La Forge.app as a .dmg and .zip in desktop/dist/, signed ad hoc (no Apple account)
+npm run build:mac    # the Mac app as a .dmg and .zip in desktop/dist/, signed ad hoc (no Apple account)
 npm run build:win    # Windows installers (x64 and Arm) in desktop/dist/, unsigned
 ```
 
@@ -61,4 +61,4 @@ They bundle the same `app/`, `public/` and `assets/` as the desktop app and serv
 
 The app moved here from NICE SPACESHIP's earlier repository, [nicespaceship/nice](https://github.com/nicespaceship/nice), with its history. Pull request numbers in older commits refer to that repository. Blueprints (agent and project templates, crews and missions) stayed behind there.
 
-The names La Forge and NICE and the La Forge mark are trademarks of NICE SPACESHIP: see [TRADEMARKS.md](TRADEMARKS.md).
+The names LaForge and NICE and the LaForge mark are trademarks of NICE SPACESHIP: see [TRADEMARKS.md](TRADEMARKS.md).

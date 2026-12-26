@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════
-   La Forge — Remote
+   LaForge — Remote
    A phone or iPad works Code on the user's computer: it sends messages,
    follows the work and answers Code's questions, while everything runs
    on the computer.
@@ -13,7 +13,7 @@
    the key. The server passes along ciphertext it can't read or forge. A
    message carries which side sent it, when, and a one-time id, so an old,
    repeated or echoed one is dropped. The desktop also checks that the phone is
-   signed in to the same La Forge account.
+   signed in to the same LaForge account.
 ═══════════════════════════════════════════════════════════════════ */
 
 const Remote = (() => {
@@ -174,7 +174,7 @@ const Remote = (() => {
     const old = _links.get(_linkKey(pair));
     if (old) old.close();
     const client = typeof SB !== 'undefined' ? SB.client : null;
-    if (!client) throw new Error('La Forge can\'t reach its servers right now.');
+    if (!client) throw new Error('LaForge can\'t reach its servers right now.');
     const ch = client.channel(await topic(pair), { config: { broadcast: { self: false, ack: true } } });
     let live = false;
     ch.on('broadcast', { event: EVENT }, async ({ payload }) => {
@@ -278,7 +278,7 @@ const RemoteHost = (() => {
   // The account each phone last spoke for. A phone follows the work only
   // while that is the account signed in here: not one that was signed out
   // since, not the phone of whoever was signed in before, not a code still
-  // waiting to be scanned, and none that has said nothing since La Forge
+  // waiting to be scanned, and none that has said nothing since LaForge
   // was opened (_greet has it say hello).
   const _spoke = new Map();   // pair id → account id
   function _follows(id) {
@@ -292,9 +292,9 @@ const RemoteHost = (() => {
   }
 
   // Why a phone that speaks for `account` ('' for none) can't work here.
-  const _refusal = (account) => (!_user() ? 'Sign in to La Forge on your computer first.'
-    : account ? 'This device and your computer are signed in to different La Forge accounts.'
-      : 'Sign in to La Forge on this device first, with the same account as your computer.');
+  const _refusal = (account) => (!_user() ? 'Sign in to LaForge on your computer first.'
+    : account ? 'This device and your computer are signed in to different LaForge accounts.'
+      : 'Sign in to LaForge on this device first, with the same account as your computer.');
 
   // Someone else signed in here, or nobody: the phones that followed the
   // work are told so, and are sent nothing more. Whoever signed in has
@@ -355,7 +355,7 @@ const RemoteHost = (() => {
     } else {
       return;   // a pairing not yet taken up only answers hello
     }
-    // The user at work on their phone is using La Forge: the idle sign-out
+    // The user at work on their phone is using LaForge: the idle sign-out
     // here counts from it. Asking where things stand ('get') is not use.
     if (['send', 'answer', 'plan', 'stop'].includes(body.t) && typeof IdleTimeout !== 'undefined' && IdleTimeout.use) IdleTimeout.use();
     const code = _code();
@@ -381,7 +381,7 @@ const RemoteHost = (() => {
   }
 
   // A phone that followed the work hears where Code stands as soon as a
-  // channel that dropped is back. One that has not spoken since La Forge
+  // channel that dropped is back. One that has not spoken since LaForge
   // was opened here still shows what was so before, and is told only that
   // it can ask.
   function _greet(id) {
@@ -421,7 +421,7 @@ const RemoteHost = (() => {
   /** A new pairing for the QR code; it listens for the phone at once. */
   async function pair() {
     const user = _user();
-    if (!user) throw new Error('Sign in to La Forge first.');
+    if (!user) throw new Error('Sign in to LaForge first.');
     const platform = window.NiceDesktop && window.NiceDesktop.platform;
     const name = platform === 'darwin' ? 'your Mac' : platform === 'win32' ? 'your PC' : 'your computer';
     const made = Remote.newPairing({ name, userId: user.id });

@@ -1489,8 +1489,8 @@ describe.skipIf(process.platform === 'win32')('commands', () => {
   });
 });
 
-// Windows runs a command through cmd.exe and ends it with taskkill. What La
-// Forge asks of the two is checked here on every system.
+// Windows runs a command through cmd.exe and ends it with taskkill. What
+// LaForge asks of the two is checked here on every system.
 describe('commands as Windows is asked to run them', () => {
   const real = Object.getOwnPropertyDescriptor(process, 'platform');
   let started;

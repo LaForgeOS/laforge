@@ -39,7 +39,7 @@ describe('Router when a page fails to draw', () => {
 
   beforeEach(() => {
     window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
-    globalThis.Utils = { ...globalThis.Utils, isNetworkError: (e) => /Failed to fetch/.test(e.message), plainError: () => "Couldn't reach La Forge. Check your connection and try again." };
+    globalThis.Utils = { ...globalThis.Utils, isNetworkError: (e) => /Failed to fetch/.test(e.message), plainError: () => "Couldn't reach LaForge. Check your connection and try again." };
     host = document.createElement('div');
     document.body.appendChild(host);
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -50,7 +50,7 @@ describe('Router when a page fails to draw', () => {
     history.replaceState(null, '', '#/throws');
     RealRouter.init(host);
     expect(host.querySelector('.err-boundary-title').textContent).toBe('Something went wrong');
-    expect(host.querySelector('.err-boundary-msg').textContent).toBe('This page could not be shown. Try again, or reload La Forge.');
+    expect(host.querySelector('.err-boundary-msg').textContent).toBe('This page could not be shown. Try again, or reload LaForge.');
     const more = host.querySelector('details');
     expect(more.open).toBe(false);
     expect(more.textContent).toContain('Cannot read properties');
@@ -63,7 +63,7 @@ describe('Router when a page fails to draw', () => {
     expect(host.textContent).toBe('half drawn');
     later(new Error('TypeError: Failed to fetch'));
     await new Promise(r => setTimeout(r, 0));
-    expect(host.querySelector('.err-boundary-msg').textContent).toBe("Couldn't reach La Forge. Check your connection and try again.");
+    expect(host.querySelector('.err-boundary-msg').textContent).toBe("Couldn't reach LaForge. Check your connection and try again.");
   });
 
   it('leaves the next page alone when the failure lands after the user moved on', async () => {
@@ -105,7 +105,7 @@ describe('Router on a route with no view', () => {
     expect(host.textContent).toContain('There is no page at /no-such-place');
     expect(host.querySelector('a[href="#/"]').textContent).toBe('New chat');
     expect(document.getElementById('app-fixed-tabs').children).toHaveLength(0);
-    expect(document.title).toBe('Page not found — La Forge');
+    expect(document.title).toBe('Page not found — LaForge');
     expect(document.getElementById('app-page-title').textContent).toBe('Page not found');
     expect(current()).toEqual([]);
     // Leaving the not-found page destroys nothing twice.
@@ -351,12 +351,12 @@ describe('Router page header', () => {
     const said = document.getElementById('sr-announcer'), name = document.getElementById('app-page-title');
     history.replaceState(null, '', '#/head-named/7');
     RealRouter.init(host);
-    expect(document.title).toBe('Plan my week — La Forge');
+    expect(document.title).toBe('Plan my week — LaForge');
     expect(name.textContent).toBe('Plan my week');
     expect(said.textContent).toBe('Navigated to Plan my week');
     names[7] = 'Plan my month';
     RealRouter.retitle();
-    expect(document.title).toBe('Plan my month — La Forge');
+    expect(document.title).toBe('Plan my month — LaForge');
     expect(name.textContent).toBe('Plan my month');
     // Drawn again for a theme, it is the page they are on.
     said.textContent = '';
@@ -364,7 +364,7 @@ describe('Router page header', () => {
     expect(said.textContent).toBe('');
     history.replaceState(null, '', '#/head-named/8');
     RealRouter.refresh();
-    expect(document.title).toBe('Chat — La Forge');
+    expect(document.title).toBe('Chat — LaForge');
     // What a chat is called stays out of the log.
     expect(AuditLog.log.mock.calls.map(c => c[1].description)).toEqual(Array(3).fill('Navigated to Chat'));
   });

@@ -27,7 +27,7 @@ describe('what the repository says about itself', () => {
   });
 
   it('says what a copy you run yourself can do without an account', () => {
-    expect(read('README.md')).toMatch(/web app signs in to La Forge's live service/);
+    expect(read('README.md')).toMatch(/web app signs in to LaForge's live service/);
     expect(read('README.md')).toMatch(/With no account, use the desktop app/);
   });
 

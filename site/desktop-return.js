@@ -1,5 +1,5 @@
 /* laforgeos.com/desktop-return: the page the user's browser lands on after
-   signing in for the La Forge desktop app. It hands back to the app through
+   signing in for the LaForge desktop app. It hands back to the app through
    a laforge:// link (desktop/app-link.js) with only what the app needs:
 
      ?service=<id>&claim=<id>
@@ -40,9 +40,9 @@ const DesktopReturn = (() => {
   }
 
   const WORDS = {
-    connected: { true: ['Connected', 'Return to La Forge to use it.'], false: ['Not connected', 'Return to La Forge and try again.'] },
-    held: { true: ['Almost connected', 'Open La Forge to finish.'] },
-    auth: { true: ['Signed in', 'Return to La Forge to carry on.'], false: ['Sign-in did not finish', 'Return to La Forge and try again.'] },
+    connected: { true: ['Connected', 'Return to LaForge to use it.'], false: ['Not connected', 'Return to LaForge and try again.'] },
+    held: { true: ['Almost connected', 'Open LaForge to finish.'] },
+    auth: { true: ['Signed in', 'Return to LaForge to carry on.'], false: ['Sign-in did not finish', 'Return to LaForge and try again.'] },
   };
 
   function run(loc, go, replaceState) {

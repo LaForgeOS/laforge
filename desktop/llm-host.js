@@ -160,7 +160,7 @@ function normalizeBase(input) {
   if (!raw || raw.length > 500) fail('EINVAL', 'Enter the server\'s address, like http://localhost:11434/v1.');
   let u;
   try { u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : 'http://' + raw); }
-  catch { fail('EINVAL', 'That is not an address La Forge can call.'); }
+  catch { fail('EINVAL', 'That is not an address LaForge can call.'); }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') fail('EINVAL', 'The address must start with http:// or https://.');
   if (u.username || u.password) fail('EINVAL', 'Put the key in the key field, not in the address.');
   if (u.protocol === 'http:' && !_isPrivateHost(u.hostname)) {
@@ -273,7 +273,7 @@ class KeyStore {
   async _encrypt(key) {
     const buf = Buffer.from(await this.safe.encryptStringAsync(key));
     if (this.platform === 'linux' && buf.subarray(0, 3).toString('latin1') === BUILT_IN_KEY_TAG) {
-      fail('ENOSTORE', 'This computer has no secure key store available, so La Forge will not save the key.');
+      fail('ENOSTORE', 'This computer has no secure key store available, so LaForge will not save the key.');
     }
     return buf.toString('base64');
   }
@@ -323,7 +323,7 @@ class KeyStore {
   }
 
   async set(provider, key) {
-    if (!(await this._available())) fail('ENOSTORE', 'This computer has no secure key store available, so La Forge will not save the key.');
+    if (!(await this._available())) fail('ENOSTORE', 'This computer has no secure key store available, so LaForge will not save the key.');
     const enc = await this._encrypt(key);
     const data = this._load({ forWrite: true });
     data[provider] = enc;
@@ -576,7 +576,7 @@ function _splitSystem(messages) {
    "computer". This translates both ways, so the rest of the app only ever
    sees the plain tools, and a conversation can move to another model.
    Points are the same pixels of the screenshot either way. The members
-   La Forge has no use for (holding a button or a key down) are turned off. */
+   LaForge has no use for (holding a button or a key down) are turned off. */
 const COMPUTER_TOOLSET = 'computer_toolset_20260801';
 const COMPUTER_OFF = ['left_mouse_down', 'left_mouse_up', 'hold_key'];
 const _toolsetModel = (model) => /^claude-(opus|sonnet|haiku|fable|mythos)-([5-9]|\d\d)(-|$)/.test(String(model || ''));
@@ -629,7 +629,7 @@ function computerPlain(member, input) {
     case 'left_click_drag': return { name: 'computer_drag', input: { from: i.start_coordinate, to: i.coordinate, ...mods } };
     case 'scroll': return { name: 'computer_scroll', input: { ...at, direction: i.scroll_direction, amount: i.scroll_amount, ...mods } };
   }
-  // One La Forge doesn't run: the agent loop answers it as unavailable.
+  // One LaForge doesn't run: the agent loop answers it as unavailable.
   return { name: 'computer__' + member, input: i };
 }
 
@@ -1377,7 +1377,7 @@ function createLlmHost({ file, endpointsFile, safeStorage, fetch: fetchFn = glob
       const p = PROVIDERS[providerId];
       const k = typeof key === 'string' ? key.trim() : '';
       if (k.length < 8 || k.length > 1024 || /\s/.test(k)) fail('EINVAL', 'That does not look like an API key.');
-      if (!(await secureStoreAvailable(safeStorage))) fail('ENOSTORE', 'This computer has no secure key store available, so La Forge will not save the key.');
+      if (!(await secureStoreAvailable(safeStorage))) fail('ENOSTORE', 'This computer has no secure key store available, so LaForge will not save the key.');
       const models = await listModels(fetchFn, p, k);
       await _checkKey(fetchFn, p, k, models);
       await store.set(providerId, k);
@@ -1398,7 +1398,7 @@ function createLlmHost({ file, endpointsFile, safeStorage, fetch: fetchFn = glob
       const name = _cleanLabel(label) || new URL(url).host;
       const k = typeof key === 'string' ? key.trim() : '';
       if (k && (k.length > 1024 || /\s/.test(k))) fail('EINVAL', 'That does not look like an API key.');
-      if (k && !(await secureStoreAvailable(safeStorage))) fail('ENOSTORE', 'This computer has no secure key store available, so La Forge will not save the key.');
+      if (k && !(await secureStoreAvailable(safeStorage))) fail('ENOSTORE', 'This computer has no secure key store available, so LaForge will not save the key.');
       const list = endpoints.list();
       if (list.some(e => e.base === url)) fail('EINVAL', 'That server is already added.');
       const id = _newEndpointId(new Set(list.map(e => e.id)), url);

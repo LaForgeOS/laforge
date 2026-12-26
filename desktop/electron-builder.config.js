@@ -1,4 +1,4 @@
-/* electron-builder's config for the La Forge desktop app.
+/* electron-builder's config for the LaForge desktop app.
 
    The app's own files go in its asar archive, and so does the web app it
    serves through nice://app/ (app/, public/ and assets/, app-protocol.js
@@ -6,7 +6,7 @@
    tests, bundles or source-only files (as scripts/build-site.js leaves them
    out of the website). Electron checks the archive against the app itself
    (electronFuses): as loose files, any program on the computer could change
-   a page and have La Forge run it, with its permissions and saved keys.
+   a page and have LaForge run it, with its permissions and saved keys.
 
    Without a certificate the Mac app is signed ad hoc ("-"): no Apple
    account, but a whole, valid seal, which Apple silicon needs to run a
@@ -60,7 +60,7 @@ const web = (dir) => ({ from: path.join('..', dir), to: 'web/' + dir, filter: ['
 
 module.exports = {
   appId: 'com.laforgeos.desktop',
-  productName: 'La Forge',
+  productName: 'LaForge',
   directories: { output: 'dist' },
   files: [
     'package.json',
@@ -90,7 +90,7 @@ module.exports = {
   // laforge:// links, how the user's browser hands a sign-in back
   // (app-link.js): CFBundleURLTypes in the Mac app, the scheme in the Linux
   // .desktop file. On Windows the app registers it for the user when it runs.
-  protocols: [{ name: 'La Forge', schemes: ['laforge'] }],
+  protocols: [{ name: 'LaForge', schemes: ['laforge'] }],
   npmRebuild: false,
   asarUnpack: ['node_modules/node-pty/**'],
   // Transformers.js, which voice and dictation hear with, is not in git
@@ -109,8 +109,8 @@ module.exports = {
   // Electron's own switches, set in the app's binary before it is signed.
   // As Electron ships, any program on the computer can start the app as
   // plain Node (ELECTRON_RUN_AS_NODE=1), or with Node's inspector open, and
-  // run its own code as La Forge: with the Accessibility, Screen Recording
-  // and microphone permissions people gave La Forge, and the Keychain item
+  // run its own code as LaForge: with the Accessibility, Screen Recording
+  // and microphone permissions people gave LaForge, and the Keychain item
   // that encrypts their saved keys. The app needs none of the three itself
   // (its search worker is a thread, the terminal has its own helper). On
   // Windows node-pty would fork to list what runs in a terminal it closes;
@@ -130,6 +130,15 @@ module.exports = {
     enableEmbeddedAsarIntegrityValidation: true,
   },
   mac: {
+    // People see LaForge; the file is still La Forge.app, with the program
+    // La Forge in it. On an update macOS's installer renames an app that
+    // isn't called what its program is, and then doesn't open it again. So
+    // the two keep one name, and Finder, the Dock and System Settings take
+    // the shown one from en.lproj/InfoPlist.strings, which macOS uses as long
+    // as the file is called what CFBundleDisplayName says. The file can be
+    // renamed when everyone has to download the app afresh anyway, as after
+    // a change of the Apple account it is signed with.
+    executableName: 'La Forge',
     category: 'public.app-category.productivity',
     icon: '../assets/laforge/laforge-icon-1024.png',
     // One disk image per chip. The names carry no version, so the site's
@@ -140,8 +149,11 @@ module.exports = {
     // Contents/Resources/laforge-computer: signed with the app like every
     // Mach-O in it (ad hoc, or the Developer ID with the hardened runtime
     // and entitlementsInherit, which it doesn't need but runs under), so
-    // notarization takes it. Its Accessibility comes from La Forge's grant.
-    extraResources: [{ from: 'native/bin/laforge-computer', to: 'laforge-computer' }],
+    // notarization takes it. Its Accessibility comes from LaForge's grant.
+    extraResources: [
+      { from: 'native/bin/laforge-computer', to: 'laforge-computer' },
+      { from: 'build/InfoPlist.strings', to: 'en.lproj/InfoPlist.strings' },
+    ],
     artifactName: 'LaForge-mac-${arch}.${ext}',
     // "-": sign ad hoc, with no certificate. With a Developer ID (by name,
     // or found in CSC_LINK when undefined) it signs, hardens and notarizes.
@@ -151,7 +163,9 @@ module.exports = {
     entitlementsInherit: 'build/entitlements.mac.plist',
     notarize: signing,
     extendInfo: {
-      NSMicrophoneUsageDescription: 'La Forge uses the microphone only while you dictate into the prompt or talk in Voice, until you end it. What you say is turned into words on this Mac.',
+      CFBundleDisplayName: 'La Forge',
+      LSHasLocalizedDisplayName: true,
+      NSMicrophoneUsageDescription: 'LaForge uses the microphone only while you dictate into the prompt or talk in Voice, until you end it. What you say is turned into words on this Mac.',
     },
   },
   // Windows: one installer per chip, unsigned for now, so Windows SmartScreen
@@ -178,22 +192,22 @@ module.exports = {
   // manifest from `protocols` above; its tiles are in build/appx.
   appx: {
     identityName: process.env.MS_STORE_IDENTITY_NAME || 'LaForge.StandIn',
-    publisher: process.env.MS_STORE_PUBLISHER || 'CN=La Forge stand-in',
-    publisherDisplayName: process.env.MS_STORE_PUBLISHER_NAME || 'La Forge',
+    publisher: process.env.MS_STORE_PUBLISHER || 'CN=LaForge stand-in',
+    publisherDisplayName: process.env.MS_STORE_PUBLISHER_NAME || 'LaForge',
     applicationId: 'LaForge',
-    displayName: 'La Forge',
+    displayName: 'LaForge',
     backgroundColor: '#0a0a0a',
     // Voice and dictation; runFullTrust (a desktop app) is always added.
     capabilities: ['internetClient', 'microphone'],
     artifactName: 'LaForge-store-${arch}.${ext}',
   },
   // Installs for the user alone, with no admin prompt, and adds Start menu
-  // and desktop shortcuts named La Forge.
+  // and desktop shortcuts named LaForge.
   nsis: {
     oneClick: true,
     perMachine: false,
-    shortcutName: 'La Forge',
-    uninstallDisplayName: 'La Forge',
+    shortcutName: 'LaForge',
+    uninstallDisplayName: 'LaForge',
     // Chats, keys and settings stay for a reinstall; the download page says
     // where they are.
     deleteAppDataOnUninstall: false,

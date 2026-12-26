@@ -36,7 +36,7 @@ const SharedChatView = (() => {
       </header>
       <div class="nc-thread" id="nc-thread" role="log" aria-label="Shared conversation">
         <div class="nc-thread-inner">
-          <p class="nc-shared-note">A copy of a chat shared from La Forge, as it was when the link was made.${files ? ' Files show by name only.' : ''}</p>
+          <p class="nc-shared-note">A copy of a chat shared from LaForge, as it was when the link was made.${files ? ' Files show by name only.' : ''}</p>
           ${_chat.messages.map(_msgHTML).join('')}
         </div>
       </div>

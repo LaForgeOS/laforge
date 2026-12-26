@@ -13,7 +13,7 @@ const IntegrationsView = (() => {
      (e.g. the 'google' card matches google-gmail / google-calendar /
      google-drive rows written by the google-oauth callback). */
   const MCP_CATALOG = [
-    { id:'google',    name:'Google Workspace', desc:'Reads Gmail and Calendar. In Drive, only files La Forge made.', find:'email files', icon:'brand-google', tools:['gmail_search_messages','gmail_read_message','gmail_list_labels','calendar_list_events','calendar_get_event','calendar_list_calendars','drive_search_files','drive_get_file','drive_read_file','drive_upload_file','drive_create_folder'], transport:'streamable-http', auth:'oauth', cat:'workspace' },
+    { id:'google',    name:'Google Workspace', desc:'Reads Gmail and Calendar. In Drive, only files LaForge made.', find:'email files', icon:'brand-google', tools:['gmail_search_messages','gmail_read_message','gmail_list_labels','calendar_list_events','calendar_get_event','calendar_list_calendars','drive_search_files','drive_get_file','drive_read_file','drive_upload_file','drive_create_folder'], transport:'streamable-http', auth:'oauth', cat:'workspace' },
     { id:'microsoft', name:'Microsoft 365',    desc:'Outlook, Calendar, Contacts, OneDrive — read & write', find:'email files', icon:'brand-microsoft', tools:['outlook_search_messages','outlook_send_message','outlook_create_draft','calendar_ms_list_events','calendar_ms_create_event','contacts_ms_search','onedrive_search_files','onedrive_read_file','onedrive_upload_file'], transport:'streamable-http', auth:'oauth', cat:'workspace' },
     { id:'hubspot',   name:'HubSpot',           desc:'CRM objects, properties, campaigns — read & write',          icon:'brand-hubspot',   tools:['search_crm_objects','get_crm_objects','manage_crm_objects','search_properties','get_properties','search_owners','get_organization_details','get_user_details','get_campaign_contacts_by_type','get_campaign_analytics','get_campaign_asset_metrics'], transport:'streamable-http', auth:'oauth', cat:'crm' },
     { id:'github',    name:'GitHub',            desc:'Repos, issues, pull requests, code, releases, Actions — read & write', icon:'brand-github', tools:['search_code','search_issues','search_pull_requests','search_repositories','search_users','get_commit','get_file_contents','get_label','get_latest_release','get_me','get_release_by_tag','get_tag','get_team_members','get_teams','issue_read','pull_request_read','list_branches','list_commits','list_issue_types','list_issues','list_pull_requests','list_releases','list_tags'], transport:'streamable-http', auth:'oauth', cat:'dev' },
@@ -33,7 +33,7 @@ const IntegrationsView = (() => {
     { id:'monday',    name:'monday.com',        desc:'Boards, items, sub-items, updates, documents',           icon:'brand-monday', tools:['monday-list-boards','monday-get-board-groups','monday-list-items-in-groups','monday-list-subitems-in-items','monday-get-board-by-id','monday-get-item-by-id','monday-get-update','monday-list-documents','monday-get-document-content'], transport:'streamable-http', auth:'oauth', cat:'pm', comingSoon:true },
     { id:'klaviyo',   name:'Klaviyo',           desc:'Profiles, lists, segments, campaigns, flows, events, metrics', icon:'brand-klaviyo', tools:['get_profiles','get_profile','get_lists','get_list','get_segments','get_segment','get_campaigns','get_campaign','get_events','get_metrics','get_metric','get_flows','get_flow'], transport:'streamable-http', auth:'oauth', cat:'marketing' },
     { id:'miro',      name:'Miro',              desc:'Boards, items, connectors, tags, search — read-only',                icon:'brand-miro', tools:['list_boards','get_specific_board','list_items_on_board','get_specific_item','list_connectors_on_board','get_specific_connector','list_tags_on_board','get_tag','search_board_content'], transport:'streamable-http', auth:'oauth', cat:'design' },
-    { id:'replicate', name:'Replicate',         desc:'Bring your own Replicate account — search and run thousands of open-source models (Flux, Stable Diffusion, Kling, Luma, Bark) billed to your Replicate account, not La Forge', icon:'brand-replicate', tools:['search','search_docs','list_collections','get_collections','list_hardware','get_account','list_models','get_models','list_models_examples','get_models_readme','list_models_versions','get_models_versions','create_models','update_models','create_models_predictions','create_predictions','list_predictions','get_predictions','cancel_predictions','create_deployments','update_deployments','list_deployments','get_deployments','create_deployments_predictions','create_trainings','list_trainings','get_trainings','cancel_trainings'], transport:'streamable-http', auth:'oauth', cat:'media' },
+    { id:'replicate', name:'Replicate',         desc:'Bring your own Replicate account — search and run thousands of open-source models (Flux, Stable Diffusion, Kling, Luma, Bark) billed to your Replicate account, not LaForge', icon:'brand-replicate', tools:['search','search_docs','list_collections','get_collections','list_hardware','get_account','list_models','get_models','list_models_examples','get_models_readme','list_models_versions','get_models_versions','create_models','update_models','create_models_predictions','create_predictions','list_predictions','get_predictions','cancel_predictions','create_deployments','update_deployments','list_deployments','get_deployments','create_deployments_predictions','create_trainings','list_trainings','get_trainings','cancel_trainings'], transport:'streamable-http', auth:'oauth', cat:'media' },
     { id:'vercel',    name:'Vercel',            desc:'Deployments, projects, build & runtime logs',  icon:'brand-vercel', tools:['list_teams','list_projects','get_project','list_deployments','get_deployment','get_deployment_build_logs','get_runtime_logs','search_documentation'], transport:'streamable-http', auth:'oauth', cat:'dev', comingSoon:true },
     { id:'asana',     name:'Asana',             desc:'Projects, tasks, sections, comments',           icon:'brand-asana', tools:['list_workspaces','list_projects','get_project','list_tasks','get_task','search_tasks'], transport:'streamable-http', auth:'oauth', cat:'pm', comingSoon:true },
     { id:'figma',     name:'Figma',             desc:'Files, frames, components, design tokens', icon:'brand-figma', tools:['list_files','get_file','get_node','get_components','search_files'], transport:'streamable-http', auth:'oauth', cat:'design', comingSoon:true },
@@ -65,7 +65,7 @@ const IntegrationsView = (() => {
 
   // Google shows a box for each of its services, and connects only those
   // ticked. The rest come back as "gmail,drive".
-  const NOTHING_TICKED = 'No box was ticked on Google\'s page. Connect again and tick the ones La Forge may read.';
+  const NOTHING_TICKED = 'No box was ticked on Google\'s page. Connect again and tick the ones LaForge may read.';
   const _unticked = (list) => String(list || '').split(',').map(k => ({ gmail: 'Gmail', calendar: 'Calendar', drive: 'Drive' })[k]).filter(Boolean);
 
   // Back from a provider whose sign-in could not be saved
@@ -228,7 +228,7 @@ const IntegrationsView = (() => {
                   <option value="sse">SSE (Server-Sent Events)</option>
                 </select>
               </div>
-              <p class="auth-sub">The server has to work without a sign-in, or carry its access in the URL. La Forge can't keep a separate key or token for it yet.</p>
+              <p class="auth-sub">The server has to work without a sign-in, or carry its access in the URL. LaForge can't keep a separate key or token for it yet.</p>
               <div class="auth-error" id="mcp-error" role="alert"></div>
               <button type="submit" class="auth-submit">Connect server</button>
             </form>
@@ -855,7 +855,7 @@ const IntegrationsView = (() => {
   /* ── MCP Actions ──────────────────────────────────────────────── */
 
   /** OAuth functions are served from the API host on the app's own site:
-   *  api.laforgeos.com (the workers/api Worker) for La Forge, api.nicespaceship.ai
+   *  api.laforgeos.com (the workers/api Worker) for LaForge, api.nicespaceship.ai
    *  otherwise. The sign-in cookie /start sets is SameSite=Lax, so it only
    *  comes back on the provider's redirect when that host is same-site with
    *  the page. */
@@ -1053,7 +1053,7 @@ const IntegrationsView = (() => {
       } catch (_) { /* reported below */ } finally { _markStarting(service, false); }
       if (typeof Notify !== 'undefined') {
         Notify.send(started
-          ? { title: 'Finish in your browser', message: `Sign in to ${name} in your browser, then come back to La Forge.`, type: 'system' }
+          ? { title: 'Finish in your browser', message: `Sign in to ${name} in your browser, then come back to LaForge.`, type: 'system' }
           : { title: 'Connection failed', message: `Could not start connecting ${name}, please try again.`, type: 'error' });
       }
       return;
@@ -1101,12 +1101,12 @@ const IntegrationsView = (() => {
     if (claim && desk) {
       let session = null;
       try { session = await SB.auth.getSession(); } catch (_) { /* treated as signed out */ }
-      if (!session?.access_token) return say('Sign in required', `Sign in to La Forge to finish connecting ${name}.`, 'error');
+      if (!session?.access_token) return say('Sign in required', `Sign in to LaForge to finish connecting ${name}.`, 'error');
       try {
         done = await desk.connectorClaim(service, claim, session.access_token);
       } catch (e) {
         const code = e && e.code;
-        if (code === 'EOTHERACCOUNT') return say('Not connected', 'This sign-in was started for a different La Forge account.', 'error');
+        if (code === 'EOTHERACCOUNT') return say('Not connected', 'This sign-in was started for a different LaForge account.', 'error');
         if (code === 'EEXPIRED') return say('Not connected', `This sign-in expired. Connect ${name} again.`, 'error');
         if (code === 'ENOTHING') return say('Not connected', NOTHING_TICKED, 'error');
         return say('Connection failed', `Could not finish connecting ${name}, please try again.`, 'error');
@@ -1173,7 +1173,7 @@ const IntegrationsView = (() => {
           <h3 class="modal-title" id="disconnect-title">Disconnect ${_esc(_cardName(connId, catalogId))}?</h3>
         </div>
         <div class="modal-body">
-          <p class="intg-confirm-text" id="disconnect-desc">La Forge loses access to it right away. You can connect it again at any time.</p>
+          <p class="intg-confirm-text" id="disconnect-desc">LaForge loses access to it right away. You can connect it again at any time.</p>
           <div class="intg-confirm-actions">
             <button type="button" class="btn" id="disconnect-cancel">Cancel</button>
             <button type="button" class="btn btn-danger" id="disconnect-confirm"><span class="status-dot dot-r"></span> Disconnect</button>
@@ -1270,7 +1270,7 @@ const IntegrationsView = (() => {
     if (gone.size < rows.length) {
       Notify.send({ title: 'Disconnect failed', message: `Could not disconnect ${name}. It is still active, please try again.`, type: 'error' });
     } else {
-      Notify.send({ title: `${name} disconnected`, message: 'La Forge no longer has access to it.', type: 'system' });
+      Notify.send({ title: `${name} disconnected`, message: 'LaForge no longer has access to it.', type: 'system' });
     }
   }
 

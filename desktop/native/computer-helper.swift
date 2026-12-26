@@ -1,4 +1,4 @@
-// La Forge's computer-control helper for macOS.
+// LaForge's computer-control helper for macOS.
 //
 // The desktop app (computer-host.js) starts it and speaks to it in lines of
 // JSON on stdin and stdout: one request a line, { "id": 1, "cmd": "...", ... },
@@ -12,7 +12,7 @@
 // display, as Electron's screen module and CGEvent both use.
 //
 // Posting events needs Accessibility permission for the app that started
-// this helper (macOS asks for La Forge, not for the helper).
+// this helper (macOS asks for LaForge, not for the helper).
 
 import AppKit
 import ApplicationServices

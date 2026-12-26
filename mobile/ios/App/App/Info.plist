@@ -19,7 +19,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>La Forge</string>
+	<string>LaForge</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -46,11 +46,11 @@
 	     Voice, speech recognition for dictation, the camera for "Take
 	     Photo" in the file picker (the chat attaches images). -->
 	<key>NSCameraUsageDescription</key>
-	<string>La Forge uses the camera when you take a photo to attach to a chat.</string>
+	<string>LaForge uses the camera when you take a photo to attach to a chat.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>La Forge uses the microphone when you dictate a message or talk to NICE.</string>
+	<string>LaForge uses the microphone when you dictate a message or talk to NICE.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>La Forge turns what you say into text when you dictate a message.</string>
+	<string>LaForge turns what you say into text when you dictate a message.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

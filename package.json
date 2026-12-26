@@ -2,7 +2,7 @@
   "name": "laforge",
   "version": "0.1.0",
   "private": true,
-  "description": "La Forge: an open-source workspace for AI models",
+  "description": "LaForge: an open-source workspace for AI models",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",

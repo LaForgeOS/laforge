@@ -12,7 +12,7 @@
 const flight = () => {
   // You are reading the program that draws
   // this page, while it draws this page.
-  // It is public, like all of La Forge.
+  // It is public, like all of LaForge.
   // Read it, run it and make it yours:
   // github.com/LaForgeOS/laforge
 
@@ -37,7 +37,7 @@ const flight = () => {
     ['world', '#themes', '.themes-stage'],
     // A calm sea, under the prices.
     ['tide', '#pricing', '.plans'],
-    // All of it together, as La Forge.
+    // All of it together, as LaForge.
     ['mark', '.final', 'h2'],
     // And the forge that it came from.
     ['embers', '.foot', '.foot-base'],
@@ -294,7 +294,7 @@ void $see(out Light o){
   float glint=pow(max(0.,sin(at*.05+z*.031+time*1.7+up*4.)),12.);
   o.a=(.34+.7*smoothstep(-.6,1.8,up)+.5*over+.7*glint*smoothstep(-.4,1.4,up))*smoothstep(-1900.,-1100.,z)*smoothstep(520.,260.,z);o.z=4.+2.6*smoothstep(0.,2.,up)+2.*glint;
 }`,
-    // La Forge's mark. Its lights stand far apart in depth, and only from
+    // LaForge's mark. Its lights stand far apart in depth, and only from
     // where you are do they line up.
     mark: `uniform vec4 $seat,$more;
 void $see(out Light o){

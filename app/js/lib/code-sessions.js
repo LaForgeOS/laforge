@@ -4,7 +4,7 @@
    reload and a folder can hold several: one record
    (Utils.KEYS.codeSessions), sessions grouped by the folder they belong
    to (its path). Like the recent folders list, they go with the computer
-   and not with the La Forge account: they are about folders on its disk,
+   and not with the LaForge account: they are about folders on its disk,
    and Code works signed out too, on the user's own keys.
 
    A session is { id, title, createdAt, updatedAt, thread, history, tasks,
@@ -119,7 +119,7 @@ const CodeSessions = (() => {
     for (;;) {
       try { localStorage.setItem(_key(), json); return true; }
       catch {
-        // The quota is shared with everything else La Forge saves.
+        // The quota is shared with everything else LaForge saves.
         if (!_shrink(data, keep, dropped)) return false;
         json = JSON.stringify(data);
       }
@@ -164,18 +164,18 @@ const CodeSessions = (() => {
   }
 
   /* The conversation as plain turns that always alternate: each message
-     the user sent, and the answer it got. A line La Forge adds after the
+     the user sent, and the answer it got. A line LaForge adds after the
      answer names the tools the turn used. A turn with no answer (stopped,
      failed, or cut off by a reload) is not left out, since its tools may
      have changed files: it is answered by a line saying so. */
   function historyOf(thread) {
     const out = [];
     let user = null, tools = [];
-    const used = () => (tools.length ? '\n\n[La Forge note: tools used in this turn: ' + tools.slice(0, 30).join('; ') + '.]' : '');
+    const used = () => (tools.length ? '\n\n[LaForge note: tools used in this turn: ' + tools.slice(0, 30).join('; ') + '.]' : '');
     const close = (answer) => {
       if (!user) return;
       out.push({ role: 'user', content: _cut(_saidIn(user), TEXT_MAX) },
-        { role: 'assistant', content: answer == null ? '[La Forge note: this turn ended before it was answered: it was stopped, failed, or the app was closed.]' + used() : _cut(answer, TEXT_MAX) + used() });
+        { role: 'assistant', content: answer == null ? '[LaForge note: this turn ended before it was answered: it was stopped, failed, or the app was closed.]' + used() : _cut(answer, TEXT_MAX) + used() });
       user = null;
     };
     for (const m of thread || []) {

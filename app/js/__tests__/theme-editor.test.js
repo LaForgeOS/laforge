@@ -1,5 +1,5 @@
 /**
- * ThemeEditorView (#/theme-editor): start from La Forge, light or dark,
+ * ThemeEditorView (#/theme-editor): start from LaForge, light or dark,
  * change it beside a preview, and keep it. The app stays as it is until
  * Use, and what isn't saved is still there after a reload.
  */
@@ -58,7 +58,7 @@ beforeEach(() => {
 afterEach(() => { ThemeEditorView.destroy(); delete Router.headActions; Router.focusPage = () => {}; location.hash = ''; });
 
 describe('Theme Editor', () => {
-  it('starts from La Forge, light or dark, and from nothing else', () => {
+  it('starts from LaForge, light or dark, and from nothing else', () => {
     open();
     expect($('#app-page-head-title').textContent).toBe('New theme');
     expect([...el.querySelectorAll('.te-start')].map(a => a.getAttribute('href'))).toEqual(['#/theme-editor/nice', '#/theme-editor/nice-dark']);
@@ -453,7 +453,7 @@ describe('Theme Editor', () => {
     expect($('#te-src').value).toContain('.theme .prompt { border-radius: 9px; }');
     $('#te-save').click();
     expect(mine()[0]).toMatchObject({ id, colors: { bg: '#0c1a1d', accent: '#ff7755' } });
-    // Only what was changed is kept: the rest still follows La Forge.
+    // Only what was changed is kept: the rest still follows LaForge.
     expect(Object.keys(mine()[0].colors)).toHaveLength(2);
     $('[data-side="design"]').click();
   });

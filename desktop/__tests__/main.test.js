@@ -139,7 +139,7 @@ function startApp({ platform = process.platform, packaged = false, switches = nu
     if (packaged) { if (hadResources) Object.defineProperty(process, 'resourcesPath', hadResources); else delete process.resourcesPath; }
   }
   const restore = () => Object.defineProperty(process, 'platform', realPlatform);
-  const main = () => FakeWindow.getAllWindows().filter(w => w.opts && w.opts.title === 'La Forge');
+  const main = () => FakeWindow.getAllWindows().filter(w => w.opts && w.opts.title === 'LaForge');
   /** As the page calls: its main frame, on nice://app/app/. */
   const invoke = (channel, ...args) => {
     const sender = main()[0].webContents;
@@ -201,7 +201,7 @@ describe('the main process', () => {
     t.restore();
   });
 
-  it('opens the window again when La Forge is started a second time with its window closed', async () => {
+  it('opens the window again when LaForge is started a second time with its window closed', async () => {
     t = startApp({ platform: 'darwin' });
     await t.ready();
     t.main()[0].destroy();
@@ -457,7 +457,7 @@ describe('the main process', () => {
       await t.ready();
       const menu = t.electron.Menu.setApplicationMenu.mock.calls.at(-1)[0];
       menu.flatMap(m => m.submenu || []).find(i => i.label === 'Report a Problem…').click();
-      expect(t.electron.shell.openExternal).toHaveBeenCalledWith('mailto:hello@laforgeos.com?subject=La%20Forge%209.9.9%20on%20Windows%2010.0.26100');
+      expect(t.electron.shell.openExternal).toHaveBeenCalledWith('mailto:hello@laforgeos.com?subject=LaForge%209.9.9%20on%20Windows%2010.0.26100');
     } finally {
       delete process.getSystemVersion;
     }
@@ -476,7 +476,7 @@ describe('the main process', () => {
       const menu = t.electron.Menu.setApplicationMenu.mock.calls.at(-1)[0];
       menu.flatMap(m => m.submenu || []).find(i => i.label === 'Check for Updates…').click();
       await vi.waitFor(() => expect(t.dialog.showMessageBox).toHaveBeenCalled());
-      expect(t.dialog.showMessageBox.mock.calls[0][1]).toMatchObject({ message: 'The Microsoft Store keeps La Forge up to date', buttons: ['OK'] });
+      expect(t.dialog.showMessageBox.mock.calls[0][1]).toMatchObject({ message: 'The Microsoft Store keeps LaForge up to date', buttons: ['OK'] });
       expect(globalThis.fetch).not.toHaveBeenCalled();
       t.restore(); t = null;
       // The installer's copy registers them, and shows the banner.
@@ -507,7 +507,7 @@ describe('the main process', () => {
         item.click();
         await vi.waitFor(() => expect(t.dialog.showMessageBox).toHaveBeenCalled());
         expect(globalThis.fetch).toHaveBeenCalledTimes(2);
-        expect(t.dialog.showMessageBox.mock.calls[0][1]).toMatchObject({ message: 'La Forge 9.9.10 is out', buttons: ['Download', 'Later'] });
+        expect(t.dialog.showMessageBox.mock.calls[0][1]).toMatchObject({ message: 'LaForge 9.9.10 is out', buttons: ['Download', 'Later'] });
         // The banner learns of it too, without another ask.
         expect((await t.invoke('desktop:latest-release')).value).toMatchObject({ latest: '9.9.10', newer: true });
         expect(globalThis.fetch).toHaveBeenCalledTimes(2);
@@ -614,7 +614,7 @@ describe('the main process', () => {
       t.dialog.showMessageBox.mockResolvedValueOnce({ response: 0 });
       checkItem.click();
       await vi.waitFor(() => expect(t.dialog.showMessageBox).toHaveBeenCalled());
-      expect(t.dialog.showMessageBox.mock.calls[0][1]).toMatchObject({ message: 'La Forge 10.0.0 is out', buttons: ['Download', 'Later'], cancelId: 1 });
+      expect(t.dialog.showMessageBox.mock.calls[0][1]).toMatchObject({ message: 'LaForge 10.0.0 is out', buttons: ['Download', 'Later'], cancelId: 1 });
       await vi.waitFor(() => expect(t.electron.shell.openExternal).toHaveBeenCalledWith('https://laforgeos.com/download'));
       // It did not ask the updater again, to be refused again.
       expect(updater.checkForUpdates).not.toHaveBeenCalled();
@@ -646,8 +646,8 @@ describe('the main process', () => {
       });
       checkItem.click();
       await vi.waitFor(() => expect(t.dialog.showMessageBox).toHaveBeenCalledTimes(2));
-      expect(t.dialog.showMessageBox.mock.calls[0][1]).toMatchObject({ message: 'La Forge 10.0.0 is ready', buttons: ['Restart', 'Later'] });
-      expect(t.dialog.showMessageBox.mock.calls[1][1]).toMatchObject({ message: 'La Forge 10.0.0 is out', buttons: ['Download', 'Later'] });
+      expect(t.dialog.showMessageBox.mock.calls[0][1]).toMatchObject({ message: 'LaForge 10.0.0 is ready', buttons: ['Restart', 'Later'] });
+      expect(t.dialog.showMessageBox.mock.calls[1][1]).toMatchObject({ message: 'LaForge 10.0.0 is out', buttons: ['Download', 'Later'] });
       expect(updater.quitAndInstall).not.toHaveBeenCalled();
       t.restore(); t = null;
     } finally {
@@ -674,14 +674,14 @@ describe('the main process', () => {
       tags.push('desktop-v10.0.0');
       item.click();
       await vi.waitFor(() => expect(t.dialog.showMessageBox).toHaveBeenCalledTimes(1));
-      expect(t.dialog.showMessageBox.mock.calls[0][1]).toMatchObject({ message: 'La Forge 10.0.0 is ready', buttons: ['Restart', 'Later'] });
+      expect(t.dialog.showMessageBox.mock.calls[0][1]).toMatchObject({ message: 'LaForge 10.0.0 is ready', buttons: ['Restart', 'Later'] });
       expect(t.dialog.showMessageBox.mock.calls[0][1].detail).not.toContain('has come out since');
       // 10.1.0 comes out while 10.0.0 waits for its restart.
       tags.push('desktop-v10.1.0');
       item.click();
       await vi.waitFor(() => expect(t.dialog.showMessageBox).toHaveBeenCalledTimes(2));
-      expect(t.dialog.showMessageBox.mock.calls[1][1]).toMatchObject({ message: 'La Forge 10.0.0 is ready', buttons: ['Restart', 'Later'] });
-      expect(t.dialog.showMessageBox.mock.calls[1][1].detail).toContain('La Forge 10.1.0 has come out since');
+      expect(t.dialog.showMessageBox.mock.calls[1][1]).toMatchObject({ message: 'LaForge 10.0.0 is ready', buttons: ['Restart', 'Later'] });
+      expect(t.dialog.showMessageBox.mock.calls[1][1].detail).toContain('LaForge 10.1.0 has come out since');
       // The updater itself was not asked again: a second download would undo the first.
       expect(updater.checkForUpdates).not.toHaveBeenCalled();
       t.restore(); t = null;
@@ -739,7 +739,7 @@ describe('the main process', () => {
     it('shows that same window again from the Dock, the menu bar icon and a second start', async () => {
       const win = await open();
       win.show.mockClear();
-      for (const again of [() => t.app.emit('activate'), () => t.trays[0].menu.find(i => i.label === 'Open La Forge').click(), () => t.app.emit('second-instance')]) {
+      for (const again of [() => t.app.emit('activate'), () => t.trays[0].menu.find(i => i.label === 'Open LaForge').click(), () => t.app.emit('second-instance')]) {
         win.close();
         expect(win.isVisible()).toBe(false);
         again();
@@ -804,14 +804,14 @@ describe('the main process', () => {
         check.click();
         await vi.waitFor(() => expect(t.dialog.showMessageBox).toHaveBeenCalledTimes(2));
         expect(t.dialog.showMessageBox.mock.calls[1][0]).toBeUndefined();
-        expect(t.dialog.showMessageBox.mock.calls[1][1]).toMatchObject({ message: 'La Forge is up to date' });
+        expect(t.dialog.showMessageBox.mock.calls[1][1]).toMatchObject({ message: 'LaForge is up to date' });
       } finally {
         globalThis.fetch = realFetch;
       }
       t.restore();
     });
 
-    it('closes for good when La Forge quits', async () => {
+    it('closes for good when LaForge quits', async () => {
       const win = await open();
       t.app.emit('before-quit');
       expect(win.close()).toBe(true);
@@ -870,7 +870,7 @@ describe('the main process', () => {
         updater.emit('update-downloaded', { version: '10.0.0' });
         expect((await t.invoke('desktop:install-update')).value).toBe(true);
         updater.emit('error', new Error('Code signature did not pass validation'));
-        // La Forge runs on: Cmd+W must not end what the page is doing.
+        // LaForge runs on: Cmd+W must not end what the page is doing.
         expect(win.close()).toBe(false);
         expect(win.hide).toHaveBeenCalledTimes(1);
         t.restore(); t = null;
@@ -945,7 +945,7 @@ describe('the main process', () => {
         now.mockReturnValue(start + 3610000);
         t.dialog.showMessageBox.mockResolvedValueOnce({ response: 0 });
         await dies();
-        expect(t.dialog.showMessageBox.mock.calls[0].at(-1)).toMatchObject({ message: 'La Forge stopped working', buttons: ['Reload', 'Quit'] });
+        expect(t.dialog.showMessageBox.mock.calls[0].at(-1)).toMatchObject({ message: 'LaForge stopped working', buttons: ['Reload', 'Quit'] });
         expect(reload).toHaveBeenCalledTimes(3);
         now.mockReturnValue(start + 3620000);
         t.dialog.showMessageBox.mockResolvedValueOnce({ response: 1 });
@@ -958,7 +958,7 @@ describe('the main process', () => {
       t.restore();
     });
 
-    it('leaves a page alone that ended as it should, or because La Forge quits', async () => {
+    it('leaves a page alone that ended as it should, or because LaForge quits', async () => {
       t = startApp({ platform: 'darwin' });
       await t.ready();
       const { reload } = t.main()[0].webContents;
@@ -1016,7 +1016,7 @@ describe('the main process', () => {
       t.restore();
     });
 
-    it('asks on Windows when the window is closed, which ends La Forge there', async () => {
+    it('asks on Windows when the window is closed, which ends LaForge there', async () => {
       t = startApp({ platform: 'win32' });
       await t.ready();
       const win = t.main()[0];
@@ -1089,7 +1089,7 @@ describe('the main process', () => {
       expect(t.trays[0].listenerCount('click')).toBe(0);
       // The menu's own item is the way to the window.
       t.main()[0].destroy();
-      t.trays[0].menu.find(i => i.label === 'Open La Forge').click();
+      t.trays[0].menu.find(i => i.label === 'Open LaForge').click();
       expect(t.main()).toHaveLength(1);
       t.restore();
     });
@@ -1120,7 +1120,7 @@ describe('the main process', () => {
       t.restore();
     });
 
-    it('titles every dialog La Forge, not the name of its data folder', async () => {
+    it('titles every dialog LaForge, not the name of its data folder', async () => {
       const realFetch = globalThis.fetch;
       globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ tag_name: 'desktop-v9.9.9' }) }));
       const helper = vi.spyOn(fs, 'existsSync').mockImplementation((p) => /laforge-computer(\.exe)?$/.test(String(p)));
@@ -1140,7 +1140,7 @@ describe('the main process', () => {
         helper.mockRestore();
         await t.invoke('code:open-folder');
         expect(t.dialog.showMessageBox).toHaveBeenCalledTimes(4);
-        for (const call of t.dialog.showMessageBox.mock.calls) expect(call.at(-1), call.at(-1).message).toMatchObject({ title: 'La Forge' });
+        for (const call of t.dialog.showMessageBox.mock.calls) expect(call.at(-1), call.at(-1).message).toMatchObject({ title: 'LaForge' });
       } finally {
         helper.mockRestore();
         globalThis.fetch = realFetch;
@@ -1444,7 +1444,7 @@ describe('where the window was', () => {
     expect(t.main()[0].opts).not.toHaveProperty('y');
   });
 
-  it('comes back where it was, and as large, after La Forge is closed and started again', async () => {
+  it('comes back where it was, and as large, after LaForge is closed and started again', async () => {
     t = startApp({ platform: 'win32', displays: [LAPTOP] });
     await t.ready();
     t.main()[0].setBounds({ x: 60, y: 60, width: 1000, height: 700 });
@@ -1514,7 +1514,7 @@ describe('where the window was', () => {
     expect(t.main()[0].show).toHaveBeenCalled();
   });
 
-  it('opens the usual window when the file is not what La Forge wrote', async () => {
+  it('opens the usual window when the file is not what LaForge wrote', async () => {
     for (const text of ['', 'not json', '[1,2,3]', '{"x":"0","y":0,"width":1000,"height":700}', '{"x":-5000,"y":-5000,"width":1000,"height":700}', JSON.stringify({ x: 0, y: 0, width: 1e9, height: -1 })]) {
       const dir = tempDir();
       fs.writeFileSync(stateFile(dir), text);
@@ -1583,11 +1583,11 @@ describe('laforge:// links and connector sign-in in the browser', () => {
   it('takes a Windows link from a second launch\'s arguments, and from its own first launch', async () => {
     t = startApp({ platform: 'win32' });
     await t.ready();
-    t.app.emit('second-instance', {}, ['C:\\La Forge\\La Forge.exe', 'laforge://connected?service=github']);
+    t.app.emit('second-instance', {}, ['C:\\LaForge\\LaForge.exe', 'laforge://connected?service=github']);
     expect(t.main()[0].focus).toHaveBeenCalled();
     expect(await t.invoke('desktop:take-app-links')).toEqual({ ok: true, value: [{ kind: 'connected', service: 'github' }] });
     t.restore();
-    process.argv = ['C:\\La Forge\\La Forge.exe', 'laforge://connected?service=slack'];
+    process.argv = ['C:\\LaForge\\LaForge.exe', 'laforge://connected?service=slack'];
     t = startApp({ platform: 'win32' });
     await t.ready();
     expect(await t.invoke('desktop:take-app-links')).toEqual({ ok: true, value: [{ kind: 'connected', service: 'slack' }] });

@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════
-   La Forge — a reactor from a description
+   LaForge — a reactor from a description
    The Theme Editor's Reactor section takes a few words ("a blue jellyfish
    that pulses when it talks") and a model writes the drawing, in the SVG
    of the Code side (ThemeCode.drawing). What it writes is read as anything
@@ -28,7 +28,7 @@ const ReactorMaker = (() => {
   function _system() {
     const { MOVES, PACES, WHENS, SHAPES } = ThemeCode;
     const own = Object.entries(SHAPES).filter(([k]) => k !== 'svg').map(([k]) => `<${k}>`).join(' ');
-    return `You draw reactors for La Forge, an AI workspace. A reactor is the animated centerpiece of its voice screen: the thing people look at while they talk with the AI. You write each one as a single SVG in a restricted format.
+    return `You draw reactors for LaForge, an AI workspace. A reactor is the animated centerpiece of its voice screen: the thing people look at while they talk with the AI. You write each one as a single SVG in a restricted format.
 
 FORMAT
 Start with <svg viewBox="0 0 400 400"> and end with </svg>. The middle is 200,200.
@@ -136,7 +136,7 @@ Reply with the SVG alone: no words before or after it, no code fence.`;
     const spent = { micros: 0, downgraded: false, calls: 0 };
     let fixing = false;
     const convo = AgentExecutor.converse(
-      { id: null, name: 'La Forge', config: { llm_engine: model, system_prompt: _system(), model_profile: { temperature: 0.7, max_output_tokens: TOKENS_MAX } } },
+      { id: null, name: 'LaForge', config: { llm_engine: model, system_prompt: _system(), model_profile: { temperature: 0.7, max_output_tokens: TOKENS_MAX } } },
       { tools: [], maxSteps: 1, shouldStop, onDelta: (text) => { if (!shouldStop()) onStep({ fixing, shapes: (text.match(/<(circle|ellipse|rect|line|poly\w+|path|text)\b/g) || []).length }); } },
     );
     let say = _ask(String(words || '').replace(/\s+/g, ' ').trim().slice(0, WORDS_MAX), from, colors), why = '';

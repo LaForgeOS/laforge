@@ -1,7 +1,7 @@
 /* ═══════════════════════════════════════════════════════════════════
-   La Forge — the Theme Editor (#/theme-editor)
+   LaForge — the Theme Editor (#/theme-editor)
    Where people make themes of their own. Ours can't be changed: a new one
-   starts as a copy of La Forge, light or dark, and is the user's from
+   starts as a copy of LaForge, light or dark, and is the user's from
    there (CustomThemes keeps it). The controls stand beside a small chat,
    voice screen and card in the theme being made. The app around them stays
    as it is until Use is pressed, or Save on the theme in use. With the
@@ -99,9 +99,9 @@ const ThemeEditorView = (() => {
     const open = drafts.filter(d => !CustomThemes.get(d.id)).reverse();
     el.innerHTML = `
       <div class="te-new">
-        <h2>Start from La Forge</h2>
+        <h2>Start from LaForge</h2>
         <div class="te-starts">
-          ${CustomThemes.STARTS.map(id => `<a class="te-start" href="#/theme-editor/${id}" aria-label="Start from La Forge ${id === 'nice' ? 'light' : 'dark'}">${ThemesView.card(Theme.getTheme(id), true)}</a>`).join('')}
+          ${CustomThemes.STARTS.map(id => `<a class="te-start" href="#/theme-editor/${id}" aria-label="Start from LaForge ${id === 'nice' ? 'light' : 'dark'}">${ThemesView.card(Theme.getTheme(id), true)}</a>`).join('')}
         </div>
         <div class="te-or">
           ${open.map(d => `<a class="te-pill" href="#/theme-editor/${_attr(d.id)}">Continue ${_esc(d.name)}</a>`).join('')}
@@ -111,7 +111,7 @@ const ThemeEditorView = (() => {
     el.querySelector('#te-open').addEventListener('click', _chooseFile);
   }
 
-  const _baseName = (t) => { const b = Theme.getTheme(t.base); return b ? b.name : 'La Forge'; };
+  const _baseName = (t) => { const b = Theme.getTheme(t.base); return b ? b.name : 'LaForge'; };
 
   function _drawEditor() {
     const { el, t } = _now;
@@ -153,7 +153,7 @@ const ThemeEditorView = (() => {
           </section>
           <section>
             <h2>Logo</h2>
-            <div class="te-frames" role="group" aria-label="Logo">${[['', 'La Forge'], ...CustomThemes.LOGOS].map(([k, name]) => `<button type="button" class="te-core te-logo" data-logo="${k}" aria-label="${name}" title="${name}"><svg aria-hidden="true">${CustomThemes.logoArt(k)}</svg></button>`).join('')}<button type="button" class="te-core te-logo" data-logo="own" aria-label="Your own" title="Your own"><svg aria-hidden="true"></svg></button></div>
+            <div class="te-frames" role="group" aria-label="Logo">${[['', 'LaForge'], ...CustomThemes.LOGOS].map(([k, name]) => `<button type="button" class="te-core te-logo" data-logo="${k}" aria-label="${name}" title="${name}"><svg aria-hidden="true">${CustomThemes.logoArt(k)}</svg></button>`).join('')}<button type="button" class="te-core te-logo" data-logo="own" aria-label="Your own" title="Your own"><svg aria-hidden="true"></svg></button></div>
             <button type="button" class="te-link" id="te-logo">Choose another</button>
           </section>
           <section>
@@ -322,7 +322,7 @@ const ThemeEditorView = (() => {
     const all = _models();
     return [kept, ReactorMaker.MODEL].find(id => all.includes(id)) || all.find(id => !LLMConfig.cost(id)) || all[0];
   }
-  // What one costs, about: '' when La Forge charges nothing for it.
+  // What one costs, about: '' when LaForge charges nothing for it.
   const _price = (id) => { const n = _own(id) ? 0 : ReactorMaker.estimate(id, _isOwn() ? _now.t.drawing : ''); return n ? TokenConfig.formatDollars(n) : ''; };
   const _rows = () => _models().map(id => ({ id, label: LLMConfig.label(id), note: _price(id) ? `about ${_price(id)}` : _own(id) ? 'Your own key' : 'Free' }));
 
@@ -449,7 +449,7 @@ const ThemeEditorView = (() => {
     if (app) app.setAttribute('style', _styles(vars));
     if (_tab === 'voice' && app) app.querySelector('.te-art').dataset.theme = built.reactorFrom || built.look;
     if (_tab === 'card') _drawStage();
-    // La Forge's reactor is drawn from the theme's own background.
+    // LaForge's reactor is drawn from the theme's own background.
     const own = el.querySelector('.te-core[data-reactor="nice"] .te-art');
     if (own) { own.dataset.theme = built.look; own.setAttribute('style', _styles(vars)); }
 
@@ -812,7 +812,7 @@ const ThemeEditorView = (() => {
       <form class="te-send-in" novalidate>
         <label for="te-by">Your name on its card</label>
         <input type="text" id="te-by" maxlength="${ThemeLibrary.BY_MAX}" autocomplete="nickname" spellcheck="false" enterkeyhint="send" value="${_attr(_byName())}">
-        <p>La Forge looks at each theme first. Once accepted, it gets its own number, and anyone can see it, add it and change their copy.</p>
+        <p>LaForge looks at each theme first. Once accepted, it gets its own number, and anyone can see it, add it and change their copy.</p>
         <p>By sharing it, you agree to the <a href="https://laforgeos.com/terms" target="_blank" rel="noopener noreferrer">Terms</a>.</p>
         <p class="te-send-says" role="status"></p>
         <button type="submit" class="te-pill te-go">Share</button>
@@ -935,7 +935,7 @@ const ThemeEditorView = (() => {
     // would be nowhere to take it out.
     let row = null;
     try { row = (await ThemeLibrary.shares())[now.id]; } catch {
-      Notify.toast('Not deleted', 'La Forge could not check whether you shared it. Try again.');
+      Notify.toast('Not deleted', 'LaForge could not check whether you shared it. Try again.');
       return;
     }
     // Signed out there is no telling, unless nothing was ever shared from here.

@@ -38,7 +38,7 @@ describe('Claude\'s computer toolset on the user\'s own key', () => {
     expect(L.computerMember('read_file', {})).toBeNull();
   });
 
-  it('reads members Claude sends with no point, and ones La Forge doesn\'t run, so the loop can answer them', () => {
+  it('reads members Claude sends with no point, and ones LaForge doesn\'t run, so the loop can answer them', () => {
     expect(L.computerPlain('left_click', {})).toEqual({ name: 'computer_click', input: { button: 'left' } });
     expect(L.computerPlain('scroll', { scroll_direction: 'up', scroll_amount: 5 })).toEqual({ name: 'computer_scroll', input: { direction: 'up', amount: 5 } });
     const odd = L.computerPlain('hold_key', { text: 'shift', duration: 1 });
@@ -103,7 +103,7 @@ describe('Claude\'s computer toolset on the user\'s own key', () => {
     expect(results2.content).toEqual([{ type: 'tool_result', tool_use_id: 't4', toolset_name: 'computer', content: [
       { type: 'text', text: '{}' }, { type: 'text', text: '[An earlier screenshot was left out to save space.]' },
     ] }]);
-    // Nothing of La Forge's own marking goes to Anthropic.
+    // Nothing of LaForge's own marking goes to Anthropic.
     expect(JSON.stringify(out)).not.toContain('_for');
   });
 

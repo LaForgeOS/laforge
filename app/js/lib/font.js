@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════
-   La Forge — the font the user picked
+   LaForge — the font the user picked
    Picked in Settings, and worn by any theme without fonts of its own (one
    made in the Theme Editor can have them). A font is written as CSS takes
    it, "'Lora', serif", and may be any family of Google Fonts (FontPicker

@@ -117,7 +117,7 @@ function resolveAppRequest(url, root) {
 
 /* The built app is not driven from outside. Chromium's debugging switches
    hand whoever starts the app with them its page, and through the page
-   Code's commands, saved keys' use and computer control, under La Forge's
+   Code's commands, saved keys' use and computer control, under LaForge's
    name and with the permissions macOS gave it. Its launcher switches go
    further: each names a program of the caller's choosing, which Chromium
    starts as the app's own child process, with those same permissions. So

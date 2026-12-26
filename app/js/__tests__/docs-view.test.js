@@ -109,7 +109,7 @@ describe('DocsView Getting Started', () => {
 
   it('says Themes opens its page, not a panel in the sidebar', () => {
     expect(text()).not.toMatch(/panel at the foot of the sidebar/);
-    expect(text()).toContain('Themes in the account menu opens the Themes page, to pick a look. The Theme Editor there makes one of your own from La Forge, light or dark, with a card you design, and can save it to a file to add again later. Under Reactor, say what you want at the center of the voice screen and a model draws it, then ask for changes. A model that is not free uses your credit. Its Code side has the same theme as code: styles, a reactor you draw in SVG, and the words for NICE, projects and chats. Library has themes other people made: look at one and add it. To share yours, press Share to the library in the Theme Editor. La Forge looks at it first, and once accepted it gets its own number. The font for every theme is in Settings.');
+    expect(text()).toContain('Themes in the account menu opens the Themes page, to pick a look. The Theme Editor there makes one of your own from LaForge, light or dark, with a card you design, and can save it to a file to add again later. Under Reactor, say what you want at the center of the voice screen and a model draws it, then ask for changes. A model that is not free uses your credit. Its Code side has the same theme as code: styles, a reactor you draw in SVG, and the words for NICE, projects and chats. Library has themes other people made: look at one and add it. To share yours, press Share to the library in the Theme Editor. LaForge looks at it first, and once accepted it gets its own number. The font for every theme is in Settings.');
   });
 
   it('names the account menu\'s pages as the menu does', () => {

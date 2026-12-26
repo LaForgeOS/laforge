@@ -59,7 +59,7 @@ describe('the desktop release workflow', () => {
   // don't hold looks the same as one where they do.
   it('changes a copy of the built app, on a Mac and on Windows, and stops if that runs', () => {
     const windows = read(path.join(path.dirname(WORKFLOW), 'computer-windows.yml'));
-    for (const [name, steps, app] of [['desktop-release.yml', job('build'), '"$APP"'], ['computer-windows.yml', job('app', windows), '"dist/win-unpacked/La Forge.exe"']]) {
+    for (const [name, steps, app] of [['desktop-release.yml', job('build'), '"$APP"'], ['computer-windows.yml', job('app', windows), '"dist/win-unpacked/LaForge.exe"']]) {
       const starts = steps.indexOf('- name: Check the app starts'), sealed = steps.indexOf('- name: Check no other code runs in it');
       expect(starts, name).toBeGreaterThan(0);
       expect(sealed, name).toBeGreaterThan(starts);

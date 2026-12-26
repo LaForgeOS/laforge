@@ -46,7 +46,7 @@ describe('style rules that look inside the page', () => {
 });
 
 /**
- * The outline round NICE in the sidebar drifts for as long as La Forge is
+ * The outline round NICE in the sidebar drifts for as long as LaForge is
  * open. Drawn anew on every frame it kept a quarter of a processor core at
  * work with nobody at the computer.
  */

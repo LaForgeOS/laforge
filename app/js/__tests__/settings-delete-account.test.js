@@ -176,7 +176,7 @@ describe('SettingsView — account-deletion submit', () => {
     const said = els().modal.textContent;
     expect(said).not.toMatch(/stay in it/);
     expect(document.getElementById('delete-account-device').textContent)
-      .toBe('It also clears everything La Forge keeps in this browser, for every account used in it: chats, their files and pictures, and settings.');
+      .toBe('It also clears everything LaForge keeps in this browser, for every account used in it: chats, their files and pictures, and settings.');
   });
 
   it('says in the desktop app that the user\'s own API keys stay', async () => {
@@ -248,7 +248,7 @@ describe('SettingsView — account-deletion submit', () => {
       const { input, form, error } = els();
       type(input, 'DELETE');
       await submit(form);
-      expect(error.textContent).toBe('La Forge did not answer. Reload the page to see if your account is still there.');
+      expect(error.textContent).toBe('LaForge did not answer. Reload the page to see if your account is still there.');
       expect(told()).toBeNull();
       expect([FileStore.clearAll.mock.calls.length, mocks.SB.auth.signOut.mock.calls.length, mocks.State.get('user')]).toEqual([0, 0, USER]);
     }
@@ -272,7 +272,7 @@ describe('SettingsView — account-deletion submit', () => {
   });
 
   it('never prints the client\'s own words, and says when the account may be gone already', async () => {
-    const lost = 'La Forge did not answer. Reload the page to see if your account is still there.';
+    const lost = 'LaForge did not answer. Reload the page to see if your account is still there.';
     const gone = Object.assign(new Error('Failed to send a request to the Edge Function'), { name: 'FunctionsFetchError', context: new TypeError('Failed to fetch') });
     for (const [error, words] of [
       [answered(500, 'upstream error'), 'Your account was not deleted. Try again.'],
@@ -349,7 +349,7 @@ describe('SettingsView — a delete that ends without a word', () => {
       expect(btn.textContent).toBe('Deleting…');
       await vi.advanceTimersByTimeAsync(60000);
     } finally { vi.useRealTimers(); }
-    expect(error.textContent).toBe('La Forge did not answer. Reload the page to see if your account is still there.');
+    expect(error.textContent).toBe('LaForge did not answer. Reload the page to see if your account is still there.');
     expect(btn.disabled).toBe(false);
     cancel.click();
     expect(modal.classList.contains('open')).toBe(false);

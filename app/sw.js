@@ -46,7 +46,7 @@ function shellAssets(html) {
 const OFFLINE_HTML = `<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>La Forge, offline</title>
+<title>LaForge, offline</title>
 <style>
   body{background:#080808;color:#f0f0f0;font-family:'Inter',sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;text-align:center}
   .wrap{max-width:420px;padding:40px 24px}
@@ -59,7 +59,7 @@ const OFFLINE_HTML = `<!DOCTYPE html>
 <body>
 <div class="wrap">
   <h1>You're offline</h1>
-  <p>La Forge could not load without a connection. Your chats on this device are still here. Try again when you're back online.</p>
+  <p>LaForge could not load without a connection. Your chats on this device are still here. Try again when you're back online.</p>
   <a href="/app/" class="btn">Try again</a>
 </div>
 </body>
@@ -90,7 +90,7 @@ let forgotten = 0; // times an account went out since this worker started
 
 // The client posts this when the user accepts the update prompt — activate
 // the waiting worker now, which fires controllerchange and triggers one reload.
-// It may first ask whether it is the only La Forge window open: a page that
+// It may first ask whether it is the only LaForge window open: a page that
 // has only just opened, with nothing else running the old files, takes the
 // update at once instead of showing the prompt.
 self.addEventListener('message', e => {
@@ -277,9 +277,9 @@ self.addEventListener('fetch', e => {
 
 // Push notification support (placeholder for future)
 self.addEventListener('push', e => {
-  const data = e.data ? e.data.json() : { title: 'La Forge', body: 'New activity' };
+  const data = e.data ? e.data.json() : { title: 'LaForge', body: 'New activity' };
   e.waitUntil(
-    self.registration.showNotification(data.title || 'La Forge', {
+    self.registration.showNotification(data.title || 'LaForge', {
       body: data.body || 'You have new activity.',
       icon: '/app/icons/icon-192.png',
       badge: '/app/icons/icon-192.png',

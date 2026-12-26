@@ -68,7 +68,7 @@ describe('automatic updates', () => {
     expect(await au.check()).toMatchObject({ status: 'ready' });
     expect(u.checkForUpdates).toHaveBeenCalledTimes(1);
     expect(au.install()).toBe(true);
-    // Not silently: and La Forge opens again after.
+    // Not silently: and LaForge opens again after.
     expect(u.quitAndInstall).toHaveBeenCalledWith(false, true);
   });
 
@@ -230,7 +230,7 @@ describe('automatic updates', () => {
     expect(au.state()).toMatchObject({ status: 'error', failures: 1 });
     // Check for Updates tries again, and can say it is a second try.
     expect(await au.check()).toMatchObject({ status: 'downloading', version: '3.10.0', failures: 1 });
-    expect(autoUpdateMessage(au.state(), '3.9.0')).toMatchObject({ message: 'Trying again to download La Forge 3.10.0', download: true, restart: false });
+    expect(autoUpdateMessage(au.state(), '3.9.0')).toMatchObject({ message: 'Trying again to download LaForge 3.10.0', download: true, restart: false });
     u.emit('error', new Error('checksum mismatch'));
     expect(au.state().failures).toBe(2);
     // An ask of its own failing is not a failed download.
@@ -268,15 +268,15 @@ describe('automatic updates', () => {
   });
 });
 
-// The installer gives an update up when La Forge is open before it is done.
-// Quit and opened at once, La Forge stayed on the old version (25 December
+// The installer gives an update up when LaForge is open before it is done.
+// Quit and opened at once, LaForge stayed on the old version (25 December
 // 2026, twice in a row, going from 3.11.0 to 3.11.1).
 describe('opened while the installer puts in an update', () => {
   const dirs = [];
   const tempDir = () => { dirs.push(fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-update-test-'))); return dirs.at(-1); };
   afterEach(() => { for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true }); });
 
-  /* One copy of La Forge that starts. `ids`: the installer's process ids, as
+  /* One copy of LaForge that starts. `ids`: the installer's process ids, as
      pgrep lists them. */
   function copy({ version = '3.11.0', ids = ['4242'], ...rest } = {}) {
     const file = path.join(tempDir(), 'update-ready.json');
@@ -295,7 +295,7 @@ describe('opened while the installer puts in an update', () => {
     const [shell, args, options] = c.start.mock.calls[0];
     expect(shell).toBe('/bin/sh');
     expect(args).toEqual(['-c', WAIT_THEN_OPEN, 'laforge-update', '/usr/bin/open', '225', '4242', '4243']);
-    // It has to outlive the copy that started it, and La Forge is opened
+    // It has to outlive the copy that started it, and LaForge is opened
     // with the environment it had, its PATH for one.
     expect(options).toMatchObject({ detached: true, stdio: 'ignore' });
     expect(options.env).toEqual({ ...process.env, LAFORGE_APP: '/Applications/La Forge.app' });
@@ -343,7 +343,7 @@ describe('opened while the installer puts in an update', () => {
     expect(c.standAside()).toBe(true);
     at += 1;
     expect(c.standAside()).toBe(false);
-    // Each waits only for what is left: a later one would open La Forge
+    // Each waits only for what is left: a later one would open LaForge
     // again after it had been closed.
     expect(c.start.mock.calls.map(([, args]) => args[4])).toEqual(['225', '135', '1']);
     // A clock set back in between doesn't make it longer.
@@ -400,24 +400,24 @@ describe('opened while the installer puts in an update', () => {
 
 describe('what Check for Updates says on a Mac that updates itself', () => {
   it('offers Restart once ready', () => {
-    expect(autoUpdateMessage({ status: 'ready', version: '3.10.0' }, '3.9.0')).toMatchObject({ message: 'La Forge 3.10.0 is ready', restart: true });
+    expect(autoUpdateMessage({ status: 'ready', version: '3.10.0' }, '3.9.0')).toMatchObject({ message: 'LaForge 3.10.0 is ready', restart: true });
   });
   it('says when a still newer release has come out since', () => {
     const said = autoUpdateMessage({ status: 'ready', version: '3.10.0' }, '3.9.0', { newest: '3.11.0' });
-    expect(said).toMatchObject({ message: 'La Forge 3.10.0 is ready', restart: true });
-    expect(said.detail).toContain('La Forge 3.11.0 has come out since; it downloads by itself after the restart.');
+    expect(said).toMatchObject({ message: 'LaForge 3.10.0 is ready', restart: true });
+    expect(said.detail).toContain('LaForge 3.11.0 has come out since; it downloads by itself after the restart.');
     expect(autoUpdateMessage({ status: 'ready', version: '3.10.0' }, '3.9.0').detail).not.toContain('has come out since');
   });
   it('says it is downloading', () => {
-    expect(autoUpdateMessage({ status: 'downloading', version: '3.10.0', failures: 0 }, '3.9.0')).toMatchObject({ message: 'Downloading La Forge 3.10.0', restart: false });
-    expect(autoUpdateMessage({ status: 'downloading', version: '3.10.0' }, '3.9.0')).toMatchObject({ message: 'Downloading La Forge 3.10.0', restart: false });
+    expect(autoUpdateMessage({ status: 'downloading', version: '3.10.0', failures: 0 }, '3.9.0')).toMatchObject({ message: 'Downloading LaForge 3.10.0', restart: false });
+    expect(autoUpdateMessage({ status: 'downloading', version: '3.10.0' }, '3.9.0')).toMatchObject({ message: 'Downloading LaForge 3.10.0', restart: false });
   });
   it('says up to date', () => {
-    expect(autoUpdateMessage({ status: 'idle', version: null }, '3.10.0')).toMatchObject({ message: 'La Forge is up to date', restart: false });
+    expect(autoUpdateMessage({ status: 'idle', version: null }, '3.10.0')).toMatchObject({ message: 'LaForge is up to date', restart: false });
   });
   it('sends a refused update to the download page', () => {
     const said = autoUpdateMessage({ status: 'refused', version: '3.10.0', error: 'x' }, '3.9.0');
-    expect(said).toMatchObject({ message: 'La Forge 3.10.0 is out', restart: false, download: true });
+    expect(said).toMatchObject({ message: 'LaForge 3.10.0 is out', restart: false, download: true });
     expect(said.detail).toContain('could not install it by itself');
     expect(said.detail).toContain('You have 3.9.0.');
   });

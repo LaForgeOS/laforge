@@ -111,7 +111,7 @@ describe('DesktopLinks', () => {
     expect(pk.auth.exchangeCodeForSession).not.toHaveBeenCalled();
   });
 
-  // Any web page can open the link while a sign-in waits: its words are not La Forge's.
+  // Any web page can open the link while a sign-in waits: its words are not LaForge's.
   it('ends a sign-in the provider refused in its own words, not the link\'s', async () => {
     const d = desktop();
     DesktopLinks.start();

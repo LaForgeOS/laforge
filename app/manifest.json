@@ -1,6 +1,6 @@
 {
-  "name": "La Forge",
-  "short_name": "La Forge",
+  "name": "LaForge",
+  "short_name": "LaForge",
   "description": "The open-source app where AI models work together. Chat with many models in NICE, build with them in Code. By NICE SPACESHIP.",
   "start_url": "/app/",
   "scope": "/app/",

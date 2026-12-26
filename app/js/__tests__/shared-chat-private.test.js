@@ -1,6 +1,6 @@
 /**
  * A shared chat is the rest of its own address (#/shared/<the chat>), and the
- * share box says it isn't kept on La Forge's servers. Pinned here: opening
+ * share box says it isn't kept on LaForge's servers. Pinned here: opening
  * one leaves none of it in the activity log or the error log, on the device
  * or on the server, and neither keeps the keys a sign-in comes back with.
  */

@@ -12,18 +12,18 @@ describe('app menu', () => {
   it('gives Windows its own menu, with no Electron links', () => {
     const m = menuTemplate({ platform: 'win32', act: act() });
     expect(m.map(x => x.label || x.role)).toEqual(['File', 'editMenu', 'viewMenu', 'windowMenu', 'Help']);
-    expect(items(m)).toEqual(expect.arrayContaining(['New Chat', 'Settings', 'Exit', 'Check for Updates…', 'About La Forge', 'Report a Problem…']));
+    expect(items(m)).toEqual(expect.arrayContaining(['New Chat', 'Settings', 'Exit', 'Check for Updates…', 'About LaForge', 'Report a Problem…']));
     expect(JSON.stringify(m)).not.toMatch(/electron/i);
   });
 
   it('keeps About, Check for Updates and Settings in the Mac app menu', () => {
     const m = menuTemplate({ platform: 'darwin', act: act() });
-    expect(m[0].label).toBe('La Forge');
+    expect(m[0].label).toBe('LaForge');
     const first = m[0].submenu.map(i => i.label || i.role);
-    expect(first.slice(0, 2)).toEqual(['About La Forge', 'Check for Updates…']);
+    expect(first.slice(0, 2)).toEqual(['About LaForge', 'Check for Updates…']);
     expect(first).toContain('Settings…');
     const help = m.find(x => x.label === 'Help').submenu.map(i => i.label);
-    expect(help).not.toContain('About La Forge');
+    expect(help).not.toContain('About LaForge');
   });
 
   it("uses the page's own shortcuts and runs the actions", () => {
@@ -40,8 +40,8 @@ describe('app menu', () => {
 
   it('reports a problem by email, which needs no account, with the app and the computer in its subject', () => {
     const said = (o) => { const to = new URL(reportLink({ version: '3.10.4', ...o })); return [to.protocol + to.pathname, to.searchParams.get('subject')]; };
-    expect(said({ platform: 'darwin', system: '27.2' })).toEqual(['mailto:hello@laforgeos.com', 'La Forge 3.10.4 on macOS 27.2']);
-    expect(said({ platform: 'win32', system: '10.0.26100' })).toEqual(['mailto:hello@laforgeos.com', 'La Forge 3.10.4 on Windows 10.0.26100']);
+    expect(said({ platform: 'darwin', system: '27.2' })).toEqual(['mailto:hello@laforgeos.com', 'LaForge 3.10.4 on macOS 27.2']);
+    expect(said({ platform: 'win32', system: '10.0.26100' })).toEqual(['mailto:hello@laforgeos.com', 'LaForge 3.10.4 on Windows 10.0.26100']);
   });
 });
 
@@ -59,7 +59,7 @@ describe('the View menu', () => {
     expect(roles).toEqual(['resetZoom', 'zoomIn', 'zoomOut', 'togglefullscreen']);
     for (const gone of ['reload', 'forceReload', 'toggleDevTools']) expect(roles).not.toContain(gone);
     // The reload that stays has no key to press by accident.
-    const reload = find(m, 'Reload La Forge');
+    const reload = find(m, 'Reload LaForge');
     expect(reload.accelerator).toBeUndefined();
     reload.click();
     expect(a.reload).toHaveBeenCalled();
@@ -72,10 +72,10 @@ describe('Check for Updates message', () => {
     expect(updateMessage(null)).toMatchObject({ message: 'Could not check for updates', download: false });
   });
   it('offers the download for a newer version', () => {
-    expect(updateMessage({ current: '3.8.0', latest: '3.9.0', newer: true })).toMatchObject({ message: 'La Forge 3.9.0 is out', download: true });
+    expect(updateMessage({ current: '3.8.0', latest: '3.9.0', newer: true })).toMatchObject({ message: 'LaForge 3.9.0 is out', download: true });
   });
   it('says up to date otherwise', () => {
-    expect(updateMessage({ current: '3.8.0', latest: '3.8.0', newer: false })).toMatchObject({ message: 'La Forge is up to date', download: false });
+    expect(updateMessage({ current: '3.8.0', latest: '3.8.0', newer: false })).toMatchObject({ message: 'LaForge is up to date', download: false });
   });
 });
 

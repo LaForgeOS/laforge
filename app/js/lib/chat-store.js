@@ -37,7 +37,7 @@ const ChatStore = (() => {
   let _unsaved = 0;
   let _stretches = 0;
   // A record that is there but can't be read: { key, raw }, or, when a newer
-  // La Forge wrote it (another tab's, after an update), { key, newer: true }.
+  // LaForge wrote it (another tab's, after an update), { key, newer: true }.
   let _unread = null;
 
   function _userId() {
@@ -96,7 +96,7 @@ const ChatStore = (() => {
   let _closeFull = null; // closes the notice that the chats are not saved
 
   function _sayUnread(u) {
-    if (u.newer) _tell({ title: 'La Forge was updated', message: 'Reload this window to see your chats.', actionLabel: 'Reload', undo: () => window.location.reload() });
+    if (u.newer) _tell({ title: 'LaForge was updated', message: 'Reload this window to see your chats.', actionLabel: 'Reload', undo: () => window.location.reload() });
     else if (_syncing()) _tell({ title: 'Chats could not be read', message: `The copy in this ${Utils.here()} is damaged. Getting them back from your account.` });
     else _tell({ title: 'Chats could not be read', message: `The copy in this ${Utils.here()} is damaged. It is kept, and new chats start a new list.` });
   }
@@ -122,7 +122,7 @@ const ChatStore = (() => {
     } catch { /* no room */ }
   }
 
-  // False when storage has no room, even without what La Forge can do
+  // False when storage has no room, even without what LaForge can do
   // without (Utils.makeRoom).
   function _save(key, text) {
     try { localStorage.setItem(key, text); return true; } catch { /* full */ }
@@ -132,7 +132,7 @@ const ChatStore = (() => {
 
   function _write(data, change) {
     const key = _key();
-    // A newer La Forge's chats are never written over by an older one.
+    // A newer LaForge's chats are never written over by an older one.
     const newer = !!_unread && _unread.key === key && !!_unread.newer;
     if (!newer) _putAside(key);
     if (!newer && _save(key, JSON.stringify(_persisted(data)))) {

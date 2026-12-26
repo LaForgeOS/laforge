@@ -1,6 +1,6 @@
 /* ═══════════════════════════════════════════════════════════════════
    NICE — Vault View (Models)
-   AI Model selector. La Forge hosts the models; users toggle which ones
+   AI Model selector. LaForge hosts the models; users toggle which ones
    the chat, Code and agents offer.
      - Free models: always on, free
      - Paid models: each reply costs the tokens it uses, from the one
@@ -70,7 +70,7 @@ const VaultView = (() => {
         ${slot ? '' : _renderKindPicker()}
 
         ${_keysView() ? _renderKeysView() : `
-        <!-- La Forge's models, by plan -->
+        <!-- LaForge's models, by plan -->
         <div class="vault-section">
           <div class="vault-advanced-body">
             <!-- Free Tier (always available) -->
@@ -111,7 +111,7 @@ const VaultView = (() => {
   const _typingKey = () => !!(_el && [..._el.querySelectorAll('.vault-key-form input, .vault-server-form input, .vault-server-form select')].some(i => (i.tagName === 'INPUT' && i.value !== i.defaultValue) || i === document.activeElement));
 
   /* Under a card's switch: in the desktop app with a key for its maker,
-     "Pay with" La Forge tokens or that key; on the website, where keys
+     "Pay with" LaForge tokens or that key; on the website, where keys
      can't be kept, a pointer to the desktop app. Nothing for a model with
      no twin on its maker's API. */
   function _payHTML(model) {
@@ -134,7 +134,7 @@ const VaultView = (() => {
     return `<div class="vault-pay-row">
           <span class="vault-pay-label" id="vault-pay-${Utils.escAttr(model.id)}">Pay with</span>
           <div class="vault-pay" role="group" aria-labelledby="vault-pay-${Utils.escAttr(model.id)}" data-pay-model="${Utils.escAttr(model.id)}">
-            ${btn('tokens', 'La Forge credit')}${btn('key', 'My ' + maker + ' key')}
+            ${btn('tokens', 'LaForge credit')}${btn('key', 'My ' + maker + ' key')}
           </div>
         </div>
         ${asking ? _keyFormHTML(provider, maker, model.id)
@@ -216,7 +216,7 @@ const VaultView = (() => {
     return `
         <div class="vault-section">
           <div class="vault-section-hdr"><h3 class="vault-section-title" aria-level="2">Your own servers</h3></div>
-          <p class="vault-stacks-intro">Run models on this computer with Ollama, LM Studio or llama.cpp, or connect any server that speaks OpenAI's API, on your network or in the cloud. Requests go straight from this computer to the server. Nothing passes through La Forge, and there is nothing to pay us.</p>
+          <p class="vault-stacks-intro">Run models on this computer with Ollama, LM Studio or llama.cpp, or connect any server that speaks OpenAI's API, on your network or in the cloud. Requests go straight from this computer to the server. Nothing passes through LaForge, and there is nothing to pay us.</p>
           ${rows ? `<div class="vault-key-list">${rows}</div>
           <p class="vault-subsection-note">A server's models are switched on in the chat when you add it. To switch any off or on, go to the bottom of the <a href="#/models">Models page</a>, under "From your keys and servers". Code lists them all.</p>
           <p class="vault-subsection-note vault-server-added" role="status"></p>` : ''}
@@ -266,15 +266,15 @@ const VaultView = (() => {
         ${known ? _renderServers() : ''}
         <div class="vault-section">
           <div class="vault-section-hdr"><h3 class="vault-section-title" aria-level="2">Your API keys</h3></div>
-          <p class="vault-stacks-intro">Use a model on your own account with its maker: the maker bills you, not La Forge. Each key is checked with its maker, kept encrypted on this computer and sent only to that maker. On a model's card, "Pay with" picks your key or La Forge credit.</p>
+          <p class="vault-stacks-intro">Use a model on your own account with its maker: the maker bills you, not LaForge. Each key is checked with its maker, kept encrypted on this computer and sent only to that maker. On a model's card, "Pay with" picks your key or LaForge credit.</p>
           ${!known ? '<p class="vault-subsection-note">Reading your keys…</p>'
             : rows ? `<div class="vault-key-list">${rows}</div>`
             : '<p class="vault-subsection-note"><span class="status-dot dot-r" aria-hidden="true"></span> The desktop app didn\'t say which keys it has. Reload the page to try again.</p>'}
         </div>`;
   }
 
-  /* The models the user's keys unlock that La Forge doesn't list (a key's
-     models that are no La Forge model's twin), each with its switch for
+  /* The models the user's keys unlock that LaForge doesn't list (a key's
+     models that are no LaForge model's twin), each with its switch for
      the chat's menu (OwnKeys.setOn; Code's menu lists them all). Desktop
      app only. */
   /* On Models › Keys, draws each row's state again (its models or error,
@@ -327,9 +327,9 @@ const VaultView = (() => {
             <h3 class="vault-section-title" aria-level="2">From your keys and servers</h3>
             <a class="btn btn-sm" href="${OwnKeys.KEYS_ROUTE}">Keys</a>
           </div>
-          <p class="vault-stacks-intro">Your keys stay on this computer. A La Forge model above can run on its maker's key instead of credit: pick "Pay with" on its card, and the maker bills you. These are the other models your keys and servers unlock; switch on the ones you want in the chat. A server's models start switched on when you add it. Code lists them all.</p>
+          <p class="vault-stacks-intro">Your keys stay on this computer. A LaForge model above can run on its maker's key instead of credit: pick "Pay with" on its card, and the maker bills you. These are the other models your keys and servers unlock; switch on the ones you want in the chat. A server's models start switched on when you add it. Code lists them all.</p>
           ${rows ? `<div class="intg-list-container vault-own-list">${rows}</div>`
-            : `<p class="vault-subsection-note">${OwnKeys.models().length ? 'Every model your keys unlock is on La Forge\'s list above.' : 'Add a key or your own server (Ollama, LM Studio, llama.cpp) under Keys to use models on your own account.'}</p>`}
+            : `<p class="vault-subsection-note">${OwnKeys.models().length ? 'Every model your keys unlock is on LaForge\'s list above.' : 'Add a key or your own server (Ollama, LM Studio, llama.cpp) under Keys to use models on your own account.'}</p>`}
         </div>`;
   }
 
@@ -656,7 +656,7 @@ const VaultView = (() => {
     const label = p ? p.label : provider;
     const ask = p && p.custom
       ? { title: `Remove ${label}?`, message: `Its models leave your menus, and its key, if it had one, is deleted from this computer. Nothing on the server changes.`, confirm: 'Remove', danger: true }
-      : { title: `Remove your ${label} key?`, message: `It is deleted from this computer. Models set to pay with it stop until you add a key again or switch them to La Forge credit.`, confirm: 'Remove', danger: true };
+      : { title: `Remove your ${label} key?`, message: `It is deleted from this computer. Models set to pay with it stop until you add a key again or switch them to LaForge credit.`, confirm: 'Remove', danger: true };
     const ok = typeof Confirm !== 'undefined' && Confirm.ask ? await Confirm.ask(ask) : false;
     if (!ok) return;
     try { await OwnKeys.removeKey(provider); } catch { /* the redraw shows what is saved */ }

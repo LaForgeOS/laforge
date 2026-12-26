@@ -89,7 +89,7 @@ html, body { overflow-x: clip; }
 .top { position: sticky; top: 0; z-index: 50; height: var(--head); background: var(--bg); }
 .top-in { width: var(--page); height: 100%; margin: 0 auto; display: flex; align-items: center; gap: 28px; }
 .brand { flex: none; }
-.brand img { width: 118px; }
+.brand img { width: 113px; }
 .menu { flex: 1; }
 .menu-list { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; gap: 2px; }
 .menu-link { padding: 6px 10px; color: var(--mist); font-size: 14.5px; letter-spacing: 0; text-decoration: none; transition: color .15s; }
@@ -371,7 +371,7 @@ main > section + section { margin-top: var(--gap); }
 @media (max-width: 620px) {
   body { font-size: 16px; }
   .top-in { gap: 12px; }
-  .brand img { width: 104px; }
+  .brand img { width: 100px; }
   .pill-quiet { display: none; }
   .pill, .menu-toggle { padding: 0 14px; }
   .lead { font-size: 18px; }
@@ -404,7 +404,7 @@ main > section + section { margin-top: var(--gap); }
 }
 @media (max-width: 360px) {
   .top-in { gap: 8px; }
-  .brand img { width: 92px; }
+  .brand img { width: 88px; }
   .top-actions { gap: 6px; }
   .pill, .menu-toggle { padding: 0 11px; font-size: 13px; }
   .node { font-size: 9px; }
@@ -476,7 +476,7 @@ main [tabindex="-1"]:focus, .panel:focus { outline: none; }
 /* ── The phone header ───────────────────────────────────────────────────
    The menu button is three lines that cross into an X while the sheet is
    open. On a phone the header holds only the name and that button: Open
-   La Forge and Download move to the foot of the sheet. Without the script
+   LaForge and Download move to the foot of the sheet. Without the script
    there is no sheet, so the two buttons stay in the header. */
 .menu-actions { display: none; }
 .menu-toggle { width: 44px; height: 44px; padding: 0; border-radius: 50%; box-shadow: none; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
@@ -495,7 +495,7 @@ main [tabindex="-1"]:focus, .panel:focus { outline: none; }
   .top.nav-open .menu-actions { display: grid; gap: 10px; margin-top: auto; padding-top: 40px; }
   .top.nav-open .menu-actions .btn { justify-content: center; }
 }
-@media (max-width: 620px) { .brand img { width: 112px; } }
+@media (max-width: 620px) { .brand img { width: 108px; } }
 @media (prefers-reduced-motion: reduce) { .menu-toggle span { transition: none; } }
 
 /* The hero has no mark of its own, since the header shows it; the room above the headline is the arch's. */

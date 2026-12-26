@@ -1,6 +1,6 @@
 /* ═══════════════════════════════════════════════════════════════════
    NICE — ChatSchedules
-   Scheduled chats: a message La Forge sends for the account at set times
+   Scheduled chats: a message LaForge sends for the account at set times
    (every day, on weekdays or once a week, at a time in the account's time
    zone), with the model and the connectors it names. The account's
    schedules and their runs are rows in its account (chat_schedules,

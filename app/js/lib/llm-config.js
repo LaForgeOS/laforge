@@ -290,7 +290,7 @@ const LLMConfig = (() => {
     return (typeof ModelCatalog !== 'undefined' && ModelCatalog.getById) ? ModelCatalog.getById(id) : null;
   }
 
-  /* The model a request on `id` goes to: a La Forge model the user pays
+  /* The model a request on `id` goes to: a LaForge model the user pays
      for with their own key (OwnKeys.resolve, desktop app) goes to its twin
      on that key; anything else as given. Prices, effort levels and the
      sign-in check follow where it goes; its name stays the catalog's. */
@@ -318,7 +318,7 @@ const LLMConfig = (() => {
     return _own(id) ? 0 : listCost(id);
   }
 
-  /* La Forge's own short-message cost for a model, whatever this user pays
+  /* LaForge's own short-message cost for a model, whatever this user pays
      it with: for price lists (the Credit page). */
   function listCost(id) {
     if (_isOwn(id) || typeof TokenConfig === 'undefined' || TokenConfig.isFreeModel(id)) return 0;
@@ -329,12 +329,12 @@ const LLMConfig = (() => {
      the user's own keys, and no Max while replies aren't streamed (the
      server would run it as High). Lowest first. */
   function effortChoices(id, { streamed = false } = {}) {
-    // On the user's key: the same levels as on tokens, for a La Forge
+    // On the user's key: the same levels as on tokens, for a LaForge
     // model's twin where the desktop app sends them (OwnKeys.effortOnKey).
     if (_own(id) && !(typeof OwnKeys !== 'undefined' && OwnKeys.effortOnKey && OwnKeys.effortOnKey(id))) return [];
     if (typeof TokenConfig === 'undefined' || !TokenConfig.effortLevels || TokenConfig.isFreeModel(id)) return [];
     const levels = TokenConfig.effortLevels(id, { streamed });
-    // On the key, Max where the maker's model takes it though La Forge
+    // On the key, Max where the maker's model takes it though LaForge
     // doesn't sell it on tokens (OwnKeys.maxOnKey).
     if (streamed && !levels.includes('max') && _own(id) && OwnKeys.maxOnKey && OwnKeys.maxOnKey(id)) return [...levels, 'max'];
     return levels;
@@ -357,7 +357,7 @@ const LLMConfig = (() => {
      in (they draw on the credit, which nice-ai holds per reply;
      an empty balance keeps the model, and the reply says so). */
   function planAllows(id) {
-    // The user's own key: their provider bills them, not La Forge.
+    // The user's own key: their provider bills them, not LaForge.
     if (_own(id)) return true;
     if (typeof TokenConfig === 'undefined' || TokenConfig.isFreeModel(id)) return true;
     return !!(typeof State !== 'undefined' && State.get && State.get('user'));

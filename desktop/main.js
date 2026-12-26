@@ -28,7 +28,7 @@ if (AppProtocol.drivenFromOutside({ packaged: app.isPackaged, testBuild: require
 // The app's data (sign-in, saved keys, recent folders) and the Keychain
 // item that encrypts its saved keys are named after app.getName(). The
 // development app has always used the package name, so the built app, shown
-// as La Forge, keeps it: both read and write the same folder and keys.
+// as LaForge, keeps it: both read and write the same folder and keys.
 // Before anything reads a path or the key store.
 const DATA_NAME = 'nice-spaceship-desktop';
 app.setName(DATA_NAME);
@@ -42,13 +42,13 @@ const APP_ID = 'com.laforgeos.desktop';
 if (process.platform === 'win32') app.setAppUserModelId(APP_ID);
 // --user-data-dir (a throwaway profile for testing) still wins.
 if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', path.join(app.getPath('appData'), DATA_NAME));
-app.setAboutPanelOptions({ applicationName: 'La Forge', applicationVersion: require('./package.json').version });
+app.setAboutPanelOptions({ applicationName: 'LaForge', applicationVersion: require('./package.json').version });
 // One app per data folder: the built app and `npm start` share it, and two
 // at once would fight over its sign-in and saved files. A second launch
 // shows the first one's window instead.
 if (!app.requestSingleInstanceLock()) app.exit(0);
 // Opened while macOS is putting in an update: leave, or the update is
-// given up. La Forge opens by itself when it is in (auto-update.js).
+// given up. LaForge opens by itself when it is in (auto-update.js).
 const UPDATES_ITSELF = app.isPackaged && process.platform === 'darwin' && require('./package.json').autoUpdate === true;
 const pendingInstall = UPDATES_ITSELF ? createPendingInstall({
   file: path.join(app.getPath('userData'), 'update-ready.json'),
@@ -59,7 +59,7 @@ const pendingInstall = UPDATES_ITSELF ? createPendingInstall({
 }) : null;
 if (pendingInstall && pendingInstall.standAside()) app.exit(0);
 app.on('second-instance', (_event, argv) => {
-  // On Windows a laforge:// link starts a second La Forge with the link
+  // On Windows a laforge:// link starts a second LaForge with the link
   // among its arguments: it comes here instead (app-link.js).
   const link = AppLink.linkFromArgv(argv);
   if (link) { _appLink(link); return; }
@@ -188,11 +188,11 @@ let tray = null;
 // attached to a window that is put away or minimized may never be seen.
 function _messageBox(win, options) {
   const onWindow = win && !win.isDestroyed() && win.isVisible() ? win : undefined;
-  return dialog.showMessageBox(onWindow, { title: 'La Forge', ...options });
+  return dialog.showMessageBox(onWindow, { title: 'LaForge', ...options });
 }
 
 // On a Mac, closing the window puts it away (see createWindow). These say
-// when a close is for good: La Forge is quitting, or restarting to install
+// when a close is for good: LaForge is quitting, or restarting to install
 // an update.
 let _quitting = false;
 let _installing = false;
@@ -283,7 +283,7 @@ function createWindow() {
     ...bounds,
     minWidth: WINDOW_MIN.width,
     minHeight: WINDOW_MIN.height,
-    title: 'La Forge',
+    title: 'LaForge',
     backgroundColor: '#080808',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -354,7 +354,7 @@ function createWindow() {
     if (!again) { setImmediate(start); return; }
     _messageBox(win, {
       type: 'error',
-      message: 'La Forge stopped working',
+      message: 'LaForge stopped working',
       detail: 'Your chats and files are kept.',
       buttons: ['Reload', 'Quit'],
       defaultId: 0,
@@ -391,10 +391,10 @@ function createWindow() {
   // (Cmd+W, the red button) therefore only puts it away: the page lives on,
   // and with it Code's run, a reply on its way and the terminals. The Dock,
   // the menu bar icon and a second start show it again. It closes for good
-  // when La Forge quits. Elsewhere closing the window quits the app, so it
+  // when LaForge quits. Elsewhere closing the window quits the app, so it
   // asks there as quitting does (_asksFirst).
   // Computer control does not live on: the apps the user allowed were
-  // allowed "until you reload or close La Forge", and with no window on
+  // allowed "until you reload or close LaForge", and with no window on
   // screen nothing but the bar would say the mouse and keyboard are still
   // in use. It ends here, as it did when closing destroyed the page; what
   // the page asks for next starts with no app allowed.
@@ -713,7 +713,7 @@ handle('desktop:connector-claim', async (_event, service, claim, token) => {
     if (body && body.connected === true) return body.missing ? { missing: String(body.missing) } : true;
   }
   const status = res ? res.status : 0;
-  if (status === 403) throw new CodeHostError('EOTHERACCOUNT', 'This sign-in was started for a different La Forge account.');
+  if (status === 403) throw new CodeHostError('EOTHERACCOUNT', 'This sign-in was started for a different LaForge account.');
   if (status === 404) throw new CodeHostError('EEXPIRED', 'This sign-in expired.');
   if (status === 422) throw new CodeHostError('ENOTHING', 'No box was ticked.');
   throw new CodeHostError('ECLAIM', 'Could not finish connecting.');
@@ -926,7 +926,7 @@ handle('browser:cancel-pick', (event) => { const b = browsers.get(event.sender.i
    apps, on a Mac and on Windows: off until the user turns it on (Settings,
    under Code), with each app approved in a dialog of this process. One host
    per page, its approvals ending with the page; one helper process and one
-   "La Forge is controlling your computer" bar for the app. */
+   "LaForge is controlling your computer" bar for the app. */
 const COMPUTER_HELPER_NAME = process.platform === 'win32' ? 'laforge-computer.exe' : 'laforge-computer';
 const COMPUTER_HELPER = app.isPackaged
   ? path.join(process.resourcesPath, COMPUTER_HELPER_NAME)
@@ -1005,7 +1005,7 @@ async function _askApp(appInfo, tier) {
     detail: (tier === 'click'
       ? 'Code will be able to click and scroll in ' + name + ', but not type or press keys there.'
       : 'Code will be able to click, type and press keys in ' + name + '.')
-      + ' This lasts until you reload or close La Forge. Stop it any time with the Stop button on the bar at the bottom of the screen, or ' + HOTKEY_LABEL + '.',
+      + ' This lasts until you reload or close LaForge. Stop it any time with the Stop button on the bar at the bottom of the screen, or ' + HOTKEY_LABEL + '.',
   });
   return r.response === 0;
 }
@@ -1019,7 +1019,7 @@ function _computer(event) {
   const sender = event.sender;
   let c = computers.get(sender.id);
   if (!c) {
-    if (!_computerSupported()) throw Object.assign(new Error('This build of La Forge doesn\u2019t have computer control.'), { code: 'EUNSUPPORTED' });
+    if (!_computerSupported()) throw Object.assign(new Error('This build of LaForge doesn\u2019t have computer control.'), { code: 'EUNSUPPORTED' });
     if (!_helper) _helper = createHelper({ file: COMPUTER_HELPER, spawn });
     const host = createComputerHost({
       helper: _helper,
@@ -1052,7 +1052,7 @@ function _closeComputer(contentsId) {
 handle('computer:status', () => _computerStatus());
 handle('computer:set-enabled', async (event, on) => {
   if (!on) { _setComputerEnabled(false); return _computerStatus(); }
-  if (!_computerSupported()) throw Object.assign(new Error('This build of La Forge doesn\u2019t have computer control.'), { code: 'EUNSUPPORTED' });
+  if (!_computerSupported()) throw Object.assign(new Error('This build of LaForge doesn\u2019t have computer control.'), { code: 'EUNSUPPORTED' });
   // Turning it on is the user's own yes, in this process.
   const win = BrowserWindow.fromWebContents(event.sender);
   const r = await _messageBox(win, {
@@ -1063,8 +1063,8 @@ handle('computer:set-enabled', async (event, on) => {
     message: 'Let Code use your computer?',
     detail: 'Code’s agent will see your screen and can use the mouse and keyboard in apps you allow, one app at a time. Screenshots go to the model you chose, and are charged like any image. Browsers can only be seen, terminals and code editors only clicked, and passwords and payment details are never typed. A bar shows while it works; its Stop button or ' + HOTKEY_LABEL + ' stops it.\n\n'
       + (_isMac
-        ? 'macOS will ask you to allow La Forge in Accessibility and in Screen Recording.'
-        : 'Windows doesn’t let La Forge control apps running as administrator, or the User Account Control prompt: you do those steps yourself.'),
+        ? 'macOS will ask you to allow LaForge in Accessibility and in Screen Recording.'
+        : 'Windows doesn’t let LaForge control apps running as administrator, or the User Account Control prompt: you do those steps yourself.'),
   });
   if (r.response !== 0) return _computerStatus();
   _setComputerEnabled(true);
@@ -1106,21 +1106,21 @@ function createTray() {
   tray = new Tray(icon);
 
   const contextMenu = Menu.buildFromTemplate([
-    { label: 'Open La Forge', click: () => { if (mainWindow) mainWindow.show(); else createWindow(); } },
+    { label: 'Open LaForge', click: () => { if (mainWindow) mainWindow.show(); else createWindow(); } },
     { type: 'separator' },
     { label: 'New Chat', click: () => navigateTo('#/') },
     { label: 'Code', click: () => navigateTo('#/code') },
     { type: 'separator' },
-    { label: 'Quit La Forge', click: () => app.quit() },
+    { label: 'Quit LaForge', click: () => app.quit() },
   ]);
 
-  tray.setToolTip('La Forge');
+  tray.setToolTip('LaForge');
   tray.setContextMenu(contextMenu);
 
   // On Windows a left click on the icon is only a click, and shows the
   // window. On a Mac the same click also opens the menu above: acted on, it
-  // pulled La Forge in front of what the person was doing, or opened a new
-  // window, before they had chosen anything. There the menu's Open La Forge
+  // pulled LaForge in front of what the person was doing, or opened a new
+  // window, before they had chosen anything. There the menu's Open LaForge
   // is the way to the window.
   if (process.platform !== 'darwin') {
     tray.on('click', () => {
@@ -1154,8 +1154,8 @@ function _page(js) {
 async function _checkForUpdates() {
   if (fromStore) {
     await _messageBox(mainWindow, {
-      type: 'info', message: 'The Microsoft Store keeps La Forge up to date',
-      detail: `This is version ${app.getVersion()}. To get a newer one now, open La Forge in the Microsoft Store and choose Update.`,
+      type: 'info', message: 'The Microsoft Store keeps LaForge up to date',
+      detail: `This is version ${app.getVersion()}. To get a newer one now, open LaForge in the Microsoft Store and choose Update.`,
       buttons: ['OK'], defaultId: 0, cancelId: 0,
     });
     return;
@@ -1198,7 +1198,7 @@ async function _checkForUpdates() {
 function _about() {
   if (process.platform === 'darwin') { app.showAboutPanel(); return; }
   _messageBox(mainWindow, {
-    type: 'info', title: 'About La Forge', message: 'La Forge',
+    type: 'info', title: 'About LaForge', message: 'LaForge',
     detail: `Version ${app.getVersion()}\nAI models working together, and Code for your own folders.\nhttps://laforgeos.com`,
     buttons: ['OK'],
   });

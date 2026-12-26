@@ -642,7 +642,7 @@ describe('LLMConfig: the models this user can use', () => {
       expect(['claude-5-5-haiku', 'claude-4-6-sonnet', 'gemini-2-5-flash'].map(LLMConfig.longLabel)).toEqual(['$1 / $5 over 100K tokens', '', '']);
     });
 
-    it('gives the price list La Forge\'s cost, and nothing for a free model', () => {
+    it('gives the price list LaForge\'s cost, and nothing for a free model', () => {
       expect(LLMConfig.listCost('claude-4-7-opus')).toBe(TokenConfig.shortMessageMicros('claude-4-7-opus'));
       expect(LLMConfig.listCost('gemini-2-5-flash')).toBe(0);
     });

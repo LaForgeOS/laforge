@@ -1089,7 +1089,7 @@ describe('CodeView in the desktop app', () => {
     expect(AgentExecutor.converse).not.toHaveBeenCalled();
     const note = el.querySelector('.code-msg-note').textContent;
     expect(note).toContain('Sign in');
-    expect(note).toContain("La Forge's hosted models");
+    expect(note).toContain("LaForge's hosted models");
     expect(note).toContain('your own API key');
     expect(note).toContain('Manage keys and servers');
     // Nothing went out: no message in the thread, and the words still in the box.
@@ -1510,7 +1510,7 @@ describe('CodeView in the desktop app', () => {
       expect(modelNow(el)).toBe('closed1');
       LLMConfig.setKind('open');
       expect(modelNow(el)).toBe('closed1');
-      expect(modelGroups(el)).toEqual([['In use (hidden by your filter)', ['closed1']], ['La Forge', ['open1']]]);
+      expect(modelGroups(el)).toEqual([['In use (hidden by your filter)', ['closed1']], ['LaForge', ['open1']]]);
       // A line that only says why, which no key or click picks.
       const info = modelMenu(el).querySelector('.mode-menu-info');
       expect(info.textContent).toMatch(/open-weight models only/);
@@ -2241,7 +2241,7 @@ describe('CodeView agent tools', () => {
     expect(note).toMatch(/^Your credit ran out, so \S.* did the last 2 steps\. Look over its work, and add credit on the Credit page to go on with \S.*\.$/);
   });
 
-  it('gives La Forge\'s models room for a long file in one reply, and leaves the user\'s own key its own limit', async () => {
+  it('gives LaForge\'s models room for a long file in one reply, and leaves the user\'s own key its own limit', async () => {
     await started();
     const config = AgentExecutor.converse.mock.calls[0][0].config;
     expect(config.model_profile).toEqual({ max_output_tokens: 8000 });
@@ -2416,7 +2416,7 @@ describe('CodeView agent tools', () => {
       const { model, el } = await planned();
       const { plan } = CodeView.remote.snapshot();
       State.set('user', null);
-      expect(await CodeView.remote.plan('edits', plan.id)).toContain('need a La Forge account');
+      expect(await CodeView.remote.plan('edits', plan.id)).toContain('need a LaForge account');
       expect(planCard(el)).not.toBeNull();
       expect(modeOf(el)).toBe('plan');
       expect(model.send).toHaveBeenCalledTimes(1);
@@ -2543,7 +2543,7 @@ describe('CodeView agent tools', () => {
       expect(planCard(el)).not.toBeNull();
       expect(modeOf(el)).toBe('plan');
       expect(model.send).toHaveBeenCalledTimes(1);
-      expect([...el.querySelectorAll('.code-msg-error')].pop().textContent).toContain('need a La Forge account');
+      expect([...el.querySelectorAll('.code-msg-error')].pop().textContent).toContain('need a LaForge account');
       mocks.State.set('user', { id: 'u1' });
       model.send.mockRejectedValueOnce(new Error('offline'));
       planCard(el).querySelector('[data-plan="edits"]').click();
@@ -3247,9 +3247,9 @@ describe('CodeView on your own API keys', () => {
     expect([...el.querySelectorAll('.code-msg-note')].map(n => n.textContent)).toContain('1 step · 900 in · 40 out · on your server');
   });
 
-  it('lists the models of each provider with a key above La Forge\'s', async () => {
+  it('lists the models of each provider with a key above LaForge\'s', async () => {
     const el = await openWithKeys(fakeLlm({ keys: { anthropic: true } }));
-    expect(options(el)).toEqual([['Anthropic (your key)', ['byo:anthropic:claude-x']], ['La Forge', ['gemini-2-5-flash']]]);
+    expect(options(el)).toEqual([['Anthropic (your key)', ['byo:anthropic:claude-x']], ['LaForge', ['gemini-2-5-flash']]]);
   });
 
   it('chats on an own-key model without a NICE account', async () => {
@@ -3274,7 +3274,7 @@ describe('CodeView on your own API keys', () => {
     localStorage.setItem(Utils.KEYS.codeModel, 'byo:anthropic:claude-x');
     const el = await openWithKeys(llm);
     expect(OwnKeys.checked()).toBe(false);
-    // Not yet listed, and not dropped for a La Forge model.
+    // Not yet listed, and not dropped for a LaForge model.
     expect(modelNow(el)).toBe('byo:anthropic:claude-x');
     expect(options(el)[0]).toEqual(['Saved last (your models are loading)', ['byo:anthropic:claude-x']]);
     lists.resolve([{ id: 'claude-x', label: 'Claude X' }]);
@@ -3282,7 +3282,7 @@ describe('CodeView on your own API keys', () => {
     expect(OwnKeys.checked()).toBe(true);
     expect(modelNow(el)).toBe('byo:anthropic:claude-x');
     expect(modelMenu(el).querySelector('.mode-menu-label').textContent).toBe('Claude X');
-    expect(options(el)).toEqual([['Anthropic (your key)', ['byo:anthropic:claude-x']], ['La Forge', ['gemini-2-5-flash']]]);
+    expect(options(el)).toEqual([['Anthropic (your key)', ['byo:anthropic:claude-x']], ['LaForge', ['gemini-2-5-flash']]]);
     // Signed out, the message goes to the user's key, not to a hosted model.
     const send = vi.fn(async () => ({ text: 'hi', done: true }));
     globalThis.AgentExecutor = { converse: vi.fn(() => ({ send })) };
@@ -3322,13 +3322,13 @@ describe('CodeView on your own API keys', () => {
     expect(options(el)[0]).toEqual(['Anthropic (your key)', ['byo:anthropic:claude-x']]);
   });
 
-  it('falls back to a La Forge model once the lists are in without the saved one', async () => {
+  it('falls back to a LaForge model once the lists are in without the saved one', async () => {
     // The key was removed since: no provider has one.
     localStorage.setItem(Utils.KEYS.codeModel, 'byo:anthropic:claude-x');
     const gone = await openWithKeys(fakeLlm({ keys: {} }));
     await flush();
     expect(modelNow(gone)).toBe('gemini-2-5-flash');
-    expect(options(gone)).toEqual([['La Forge', ['gemini-2-5-flash']]]);
+    expect(options(gone)).toEqual([['LaForge', ['gemini-2-5-flash']]]);
   });
 
   it('believes a key\'s own list as soon as it is in, while another key\'s is still on its way', async () => {
@@ -3344,15 +3344,15 @@ describe('CodeView on your own API keys', () => {
     slow.resolve([{ id: 'gpt-x', label: 'GPT X' }]);
     await flush();
     expect(modelNow(el)).toBe('byo:openai:gpt-x');
-    expect(options(el).map(g => g[0])).toEqual(['Anthropic (your key)', 'OpenAI (your key)', 'La Forge']);
+    expect(options(el).map(g => g[0])).toEqual(['Anthropic (your key)', 'OpenAI (your key)', 'LaForge']);
   });
 
-  it('falls back to a La Forge model when the key no longer lists the saved one', async () => {
+  it('falls back to a LaForge model when the key no longer lists the saved one', async () => {
     localStorage.setItem(Utils.KEYS.codeModel, 'byo:anthropic:claude-x');
     const other = await openWithKeys(fakeLlm({ keys: { anthropic: true }, models: { anthropic: [{ id: 'claude-y', label: 'Claude Y' }] } }));
     await flush();
     expect(modelNow(other)).toBe('gemini-2-5-flash');
-    expect(options(other)).toEqual([['Anthropic (your key)', ['byo:anthropic:claude-y']], ['La Forge', ['gemini-2-5-flash']]]);
+    expect(options(other)).toEqual([['Anthropic (your key)', ['byo:anthropic:claude-y']], ['LaForge', ['gemini-2-5-flash']]]);
   });
 
   it('does not keep an own-key model where the desktop app holds no keys', async () => {
@@ -3527,7 +3527,7 @@ describe('CodeView sessions', () => {
       { role: 'user', content: 'Rename greet' },
       { role: 'assistant', content: 'Answer to: Rename greet' },
       { role: 'user', content: 'Now the tests' },
-      { role: 'assistant', content: 'Answer to: Now the tests\n\n[La Forge note: tools used in this turn: Edit a.js.]' },
+      { role: 'assistant', content: 'Answer to: Now the tests\n\n[LaForge note: tools used in this turn: Edit a.js.]' },
     ]);
     expect(AgentExecutor.converse.mock.calls[0][0].config.system_prompt).toContain('Never write such lines yourself');
     // The note about reopening is shown, never saved.

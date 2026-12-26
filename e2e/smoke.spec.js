@@ -6,7 +6,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { chromiumOnly, onlyAt, notOnPhone } from './devices.js';
 
 /**
- * La Forge E2E Smoke Tests
+ * LaForge E2E Smoke Tests
  *
  * Routes:
  *   #/            → NiceChatView ('Chat') — NICE: start a chat; #/project/:id and #/chat/:id
@@ -129,8 +129,8 @@ test.describe('Smoke Tests', () => {
     await expect(page.locator('.theme-card[data-theme-card="matrix"] .themes-in-use')).toBeVisible();
     await page.evaluate(() => Theme.set('nice'));
     await navigateTo(page, '#/settings', 'Settings');
-    // The header's toggle closes the sidebar: no rail is left, only the La
-    // Forge mark floating top left, which opens it again (it takes keyboard
+    // The header's toggle closes the sidebar: no rail is left, only the
+    // LaForge mark floating top left, which opens it again (it takes keyboard
     // focus, and the page's header row starts after it). NICE goes Home.
     const toggle = page.locator('#app-sidebar-toggle');
     const float = page.locator('#app-float-toggle');
@@ -212,7 +212,7 @@ test.describe('Smoke Tests', () => {
     }
   });
 
-  test('a theme made from La Forge is worn, kept over a reload, and edited from its card', async ({ page }) => {
+  test('a theme made from LaForge is worn, kept over a reload, and edited from its card', async ({ page }) => {
     // Under the live site's policy, which says what a picture may be opened from.
     const policy = appPolicy(await readFile(join(__dirname, '..', '_headers'), 'utf8'));
     expect(policy).toContain('img-src');
@@ -335,7 +335,7 @@ test.describe('Smoke Tests', () => {
     await waitForApp(page);
     await expect(page.locator('#app-view')).toBeVisible();
     await expect(page.locator('#app-mobile-bar')).toBeVisible();
-    // No bottom tab bar: the top bar is just the La Forge mark, which opens
+    // No bottom tab bar: the top bar is just the LaForge mark, which opens
     // the sidebar drawer, where the chats and the account menu live.
     await expect(page.locator('#app-tabbar')).toHaveCount(0);
     await expect(page.locator('#app-mobile-bar').getByRole('button')).toHaveCount(1);
@@ -509,7 +509,7 @@ test.describe('Accessibility', () => {
         document.querySelectorAll('[aria-live]:not([aria-live="off"])').forEach(n => ears.observe(n, { childList: true, characterData: true, subtree: true }));
       });
       await page.evaluate((h) => { location.hash = h; }, hash);
-      await expect(page).toHaveTitle(`${title} — La Forge`);
+      await expect(page).toHaveTitle(`${title} — LaForge`);
       await page.waitForTimeout(400);
       expect(await page.evaluate(() => window.__said)).toEqual([`Navigated to ${title}`]);
     };
@@ -517,7 +517,7 @@ test.describe('Accessibility', () => {
     await go(one, 'Seeds to sow');
     await go(two, 'Plan my week');
     await page.evaluate(() => ChatStore.renameChat(location.hash.split('/').pop(), 'Plan my month'));
-    await expect(page).toHaveTitle('Plan my month — La Forge');
+    await expect(page).toHaveTitle('Plan my month — LaForge');
   });
 
   test('what needs attention is said, and not by a dot alone', async ({ page }) => {

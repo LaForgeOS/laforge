@@ -204,16 +204,16 @@ const SettingsView = (() => {
 
         <!-- Privacy & Data: shown only to someone who already opted in, so
              they can opt out. The offer itself waits for wording that fits
-             La Forge (it described missions). -->
+             LaForge (it described missions). -->
         <div class="settings-section" id="set-privacy-section" hidden>
           <h3 class="settings-section-title" aria-level="2">Privacy & Data</h3>
           <div class="settings-row">
             <div class="settings-row-info">
-              <span class="settings-row-name">Help improve La Forge</span>
+              <span class="settings-row-name">Help improve LaForge</span>
               <span class="settings-row-desc">You chose to let NICE SPACESHIP learn from your use to build faster, cheaper models. Turn it off anytime.</span>
             </div>
             <label class="settings-switch">
-              <input type="checkbox" id="set-training-consent" aria-label="Help improve La Forge" />
+              <input type="checkbox" id="set-training-consent" aria-label="Help improve LaForge" />
               <span class="settings-slider"></span>
             </label>
           </div>
@@ -232,7 +232,7 @@ const SettingsView = (() => {
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Import data</span>
-              <span class="settings-row-desc">Restore La Forge data from a previously exported JSON file.</span>
+              <span class="settings-row-desc">Restore LaForge data from a previously exported JSON file.</span>
             </div>
             <button type="button" class="btn btn-sm" id="btn-import-data">Import</button>
             <input type="file" id="btn-import-file" accept=".json" hidden />
@@ -289,7 +289,7 @@ const SettingsView = (() => {
             </div>
             <div class="modal-body">
               <p class="settings-row-desc">This permanently deletes your account and what is saved with it, including your chats, connections and billing records. <strong>This cannot be undone.</strong></p>
-              <p class="settings-row-desc" id="delete-account-device">It also clears everything La Forge keeps in this ${Utils.here()}, for every account used in it: chats, their files and pictures, and settings.${window.NiceDesktop && window.NiceDesktop.isDesktop ? ' Your own API keys stay in the app; remove them on Models &gt; Keys.' : ''}</p>
+              <p class="settings-row-desc" id="delete-account-device">It also clears everything LaForge keeps in this ${Utils.here()}, for every account used in it: chats, their files and pictures, and settings.${window.NiceDesktop && window.NiceDesktop.isDesktop ? ' Your own API keys stay in the app; remove them on Models &gt; Keys.' : ''}</p>
               <form id="delete-account-form" class="auth-form">
                 <div class="auth-field">
                   <label for="delete-account-confirm">Type <strong>DELETE</strong> to confirm</label>
@@ -328,7 +328,7 @@ const SettingsView = (() => {
   }
 
   // Keeps one of the settings on this device. False when there is no room,
-  // even without what La Forge can do without: the user is told, and the
+  // even without what LaForge can do without: the user is told, and the
   // control goes back to what is kept.
   function _keep(key, value) {
     const write = () => { try { localStorage.setItem(key, value); return true; } catch { return false; } };
@@ -380,7 +380,7 @@ const SettingsView = (() => {
   /* ── Code: computer control (NiceDesktop.computer, Mac and Windows) ──
      Off until the user turns it on; turning it on asks again in a dialog
      of the desktop app's own, then macOS asks for its two permissions.
-     Windows asks for none, but keeps La Forge out of apps run as
+     Windows asks for none, but keeps LaForge out of apps run as
      administrator. */
   const _computerPlatform = () => (typeof window !== 'undefined' && window.NiceDesktop && window.NiceDesktop.platform) || '';
   const _computerApi = () => (['darwin', 'win32'].includes(_computerPlatform()) && window.NiceDesktop.computer) || null;
@@ -391,7 +391,7 @@ const SettingsView = (() => {
       return `<h3 class="settings-section-title" aria-level="2">Code</h3>
         <div class="settings-row"><div class="settings-row-info">
           <span class="settings-row-name">Let Code use your computer</span>
-          <span class="settings-row-desc">This build of La Forge doesn't have computer control.</span>
+          <span class="settings-row-desc">This build of LaForge doesn't have computer control.</span>
         </div></div>`;
     }
     const perm = (id, name, value, desc) => `
@@ -417,10 +417,10 @@ const SettingsView = (() => {
       <div class="settings-row">
         <div class="settings-row-info">
           <span class="settings-row-name">Apps run as administrator</span>
-          <span class="settings-row-desc">Windows doesn't let La Forge control apps you run as administrator, or the User Account Control prompt. Code asks you to do those steps yourself.</span>
+          <span class="settings-row-desc">Windows doesn't let LaForge control apps you run as administrator, or the User Account Control prompt. Code asks you to do those steps yourself.</span>
         </div>
-      </div>` : st.enabled ? perm('accessibility', 'Accessibility', st.accessibility, 'Lets La Forge use the mouse and keyboard. Turn on La Forge in Privacy &amp; Security &gt; Accessibility.')
-        + perm('screen', 'Screen Recording', st.screen, 'Lets La Forge see the screen. Turn on La Forge in Privacy &amp; Security &gt; Screen &amp; System Audio Recording, then quit and reopen La Forge.') : ''}`;
+      </div>` : st.enabled ? perm('accessibility', 'Accessibility', st.accessibility, 'Lets LaForge use the mouse and keyboard. Turn on LaForge in Privacy &amp; Security &gt; Accessibility.')
+        + perm('screen', 'Screen Recording', st.screen, 'Lets LaForge see the screen. Turn on LaForge in Privacy &amp; Security &gt; Screen &amp; System Audio Recording, then quit and reopen LaForge.') : ''}`;
   }
 
   async function _bindComputer(el) {
@@ -545,7 +545,7 @@ const SettingsView = (() => {
         if (!ok) throw new Error('consent-write-unavailable');
         if (typeof Notify !== 'undefined') {
           Notify.send({
-            title: on ? 'Thanks for helping improve La Forge' : 'Data sharing off',
+            title: on ? 'Thanks for helping improve LaForge' : 'Data sharing off',
             message: on ? 'Sharing is back on.' : 'NICE SPACESHIP will no longer learn from your use.',
             type: 'system',
           });
@@ -684,7 +684,7 @@ const SettingsView = (() => {
         }
         // Said where it was asked for, and the page leaves once it is read.
         Utils.shutWindow(delModal);
-        await Confirm.ask({ title: 'Your account is deleted', message: `So is what La Forge kept in this ${Utils.here()}.`, confirm: 'Close', cancel: '' });
+        await Confirm.ask({ title: 'Your account is deleted', message: `So is what LaForge kept in this ${Utils.here()}.`, confirm: 'Close', cancel: '' });
         try { localStorage.clear(); } catch { /* ignore */ }
         location.href = '/';
       } catch (err) {
@@ -702,7 +702,7 @@ const SettingsView = (() => {
   async function _whyNotDeleted(error) {
     const res = (error && error.context) || {};
     if (res.status === 401) return 'Your sign-in has ended. Sign in again, then delete your account.';
-    if (!res.status || res.status > 500) return 'La Forge did not answer. Reload the page to see if your account is still there.';
+    if (!res.status || res.status > 500) return 'LaForge did not answer. Reload the page to see if your account is still there.';
     let said = '';
     try { said = (await res.json()).error; } catch { /* not the server's own words */ }
     return Utils.plainError(said, 'Your account was not deleted. Try again.');
@@ -721,7 +721,7 @@ const SettingsView = (() => {
     } catch (e) { /* leave unchecked (opt-in default) on read failure */ }
   }
 
-  const PUSH_SAYS = "Alerts when you're in another app, as long as La Forge is open.";
+  const PUSH_SAYS = "Alerts when you're in another app, as long as LaForge is open.";
   // On only when it is on here and the browser lets them through. The phone
   // apps have none, so the row goes.
   function _paintPush() {

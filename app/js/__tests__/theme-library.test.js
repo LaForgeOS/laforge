@@ -76,7 +76,7 @@ describe('the library', () => {
     // A file can't claim a number.
     const file = CustomThemes.toFile(CustomThemes.get(t.id));
     expect(file).not.toContain('102');
-    expect(CustomThemes.fromFile(file.replace('"theme": {', '"theme": { "lib": { "no": 1, "by": "La Forge" },')).lib).toBeUndefined();
+    expect(CustomThemes.fromFile(file.replace('"theme": {', '"theme": { "lib": { "no": 1, "by": "LaForge" },')).lib).toBeUndefined();
     ThemeEditorView.render(el, { id: t.id });
     await tick();
     expect($('#te-share').textContent).toBe('#102 in the library, by Ada');

@@ -1,0 +1,2 @@
+/* The name macOS shows for the app (electron-builder.config.js, mac). */
+"CFBundleDisplayName" = "LaForge";

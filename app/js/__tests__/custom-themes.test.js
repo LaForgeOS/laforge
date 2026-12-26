@@ -1,6 +1,6 @@
 /**
  * CustomThemes with the app's own Theme and Font: the themes people make.
- * Ours stay as they are; a made one is a copy of La Forge with only what
+ * Ours stay as they are; a made one is a copy of LaForge with only what
  * was changed kept, and is worn, spoken for and forgotten like any other.
  */
 
@@ -35,18 +35,18 @@ describe('a theme someone made', () => {
     expect(CustomThemes.save(harbor())).toBe('');
     expect(Theme.list()).toHaveLength(Theme.THEMES.length + 1);
     const t = Theme.getTheme('my-harbor');
-    expect(t).toMatchObject({ custom: true, name: 'Harbor', desc: 'Made from La Forge dark.', look: 'nice-dark' });
+    expect(t).toMatchObject({ custom: true, name: 'Harbor', desc: 'Made from LaForge dark.', look: 'nice-dark' });
     expect(t.no).toBeUndefined();
     expect(Theme.pairOf('my-harbor')).toBeNull();
     expect(JSON.stringify(Theme.THEMES)).toBe(OURS);
   });
 
-  it('is worn over the styles of La Forge, and leaves nothing behind', () => {
+  it('is worn over the styles of LaForge, and leaves nothing behind', () => {
     CustomThemes.save(harbor({ radius: 18 }));
     Theme.set('my-harbor');
     expect([Theme.current(), root.getAttribute('data-theme')]).toEqual(['my-harbor', 'nice-dark']);
     expect([v('--bg'), v('--app-surface'), v('--accent'), v('--radius')]).toEqual(['#0c1a1d', '#0c1a1d', '#f2a65a', '18px']);
-    // What wasn't picked is La Forge's.
+    // What wasn't picked is LaForge's.
     expect(v('--text')).toBe('#fafafa');
     Theme.set('nice');
     expect(root.getAttribute('data-theme')).toBe('nice');
@@ -96,7 +96,7 @@ describe('a theme someone made', () => {
     expect([Theme.current(), kept()]).toEqual(['nice-dark', []]);
   });
 
-  it('is La Forge dark at the next start when it is no longer there', () => {
+  it('is LaForge dark at the next start when it is no longer there', () => {
     localStorage.setItem(Utils.KEYS.theme, 'my-gone');
     Theme.init();
     expect(Theme.current()).toBe('nice-dark');
@@ -193,7 +193,7 @@ describe("a card's design", () => {
 describe('a logo of its own', () => {
   const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 
-  it('stands where the menu opens, and La Forge\'s is back with the next theme', () => {
+  it('stands where the menu opens, and LaForge\'s is back with the next theme', () => {
     document.body.insertAdjacentHTML('beforeend', '<svg class="app-float-mark"><use href="#icon-laforge"/></svg><svg class="mobile-bar-nice-logo"><use href="#icon-laforge"/></svg>');
     const marks = [...document.querySelectorAll('.app-float-mark, .mobile-bar-nice-logo')];
     const t = harbor({ logo: PNG });
@@ -219,7 +219,7 @@ describe('a theme as a file', () => {
   it('comes back the same, as one more with a name of its own', () => {
     CustomThemes.save(harbor({ radius: 18, reactor: 'lcars', fonts: { h: "'Lora', serif" }, card: { pattern: 'dots' } }));
     const text = CustomThemes.toFile(CustomThemes.get('my-harbor'));
-    expect(JSON.parse(text)).toMatchObject({ app: 'La Forge', type: 'theme', version: 1 });
+    expect(JSON.parse(text)).toMatchObject({ app: 'LaForge', type: 'theme', version: 1 });
     expect(text).not.toContain('my-harbor');
     const t = CustomThemes.fromFile(text);
     expect(t).toEqual({ ...CustomThemes.get('my-harbor'), id: t.id, name: 'Harbor 2' });
@@ -369,7 +369,7 @@ describe('what the old Theme Editor saved', () => {
     old({ themes: { matrix: { '--accent': '#ff00aa', '--card-radius': '12px' }, nice: { '--font-h': 'Oswald, sans-serif', '--radius': '6px' } } });
     CustomThemes.moveOldEdits();
     expect(localStorage.getItem(Utils.KEYS.guiSettings)).toBeNull();
-    expect(kept().map(t => [t.id, t.name, t.base])).toEqual([['my-matrix', 'My Matrix', 'matrix'], ['my-nice', 'My La Forge', 'nice']]);
+    expect(kept().map(t => [t.id, t.name, t.base])).toEqual([['my-matrix', 'My Matrix', 'matrix'], ['my-nice', 'My LaForge', 'nice']]);
     expect(Theme.current()).toBe('my-matrix');
     expect(root.getAttribute('data-theme')).toBe('matrix');
     expect([v('--accent'), v('--card-radius'), v('--bg')]).toEqual(['#ff00aa', '12px', '#000800']);

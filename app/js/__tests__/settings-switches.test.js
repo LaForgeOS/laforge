@@ -26,11 +26,11 @@ beforeEach(() => { vi.stubGlobal('Notification', { permission: 'granted' }); });
 afterEach(() => { SettingsView.destroy && SettingsView.destroy(); vi.unstubAllGlobals(); });
 
 describe('Settings: Push notifications', () => {
-  it('are said to come only while La Forge is open: nothing sends one to a closed app', async () => {
+  it('are said to come only while LaForge is open: nothing sends one to a closed app', async () => {
     vi.stubGlobal('Notification', { permission: 'granted' });
     const { el } = await mountView(SettingsView, { state: { user: USER } });
     expect(el.querySelector('#set-notif').closest('.settings-row').querySelector('.settings-row-desc').textContent)
-      .toBe('Alerts when you\'re in another app, as long as La Forge is open.');
+      .toBe('Alerts when you\'re in another app, as long as LaForge is open.');
   });
 });
 
@@ -61,7 +61,7 @@ describe('Settings: Sync chats', () => {
   });
 
   it('says under the switch what has not been copied, and stops once it has', async () => {
-    let behind = 'Your newest chats are only on this device. The last copy was 3h ago, and La Forge keeps trying.';
+    let behind = 'Your newest chats are only on this device. The last copy was 3h ago, and LaForge keeps trying.';
     vi.stubGlobal('ChatSync', { enabled: () => true, setEnabled: vi.fn(() => true), EVENT: 'nice:chat-synced', behind: () => behind });
     const { el } = await mountView(SettingsView, { state: { user: USER } });
     const line = el.querySelector('#settings-chats [role=status]');
@@ -164,7 +164,7 @@ describe('Settings: what a screen reader calls each switch and list', () => {
       const it = el.querySelector(id);
       return [it.getAttribute('aria-label'), it.closest('.settings-row').querySelector('.settings-row-name').textContent];
     });
-    expect(names.map(([said]) => said)).toEqual(['Push notifications', 'Notice length', 'High contrast', 'Help improve La Forge']);
+    expect(names.map(([said]) => said)).toEqual(['Push notifications', 'Notice length', 'High contrast', 'Help improve LaForge']);
     names.forEach(([said, shown]) => expect(said).toBe(shown));
   });
 });
@@ -202,9 +202,9 @@ describe('Settings: Sound Effects', () => {
 });
 
 describe('Settings: its words', () => {
-  it('has names in sentence case, and names no site a La Forge user has not heard of', async () => {
+  it('has names in sentence case, and names no site a LaForge user has not heard of', async () => {
     const { el } = await mountView(SettingsView, { state: { user: USER } });
-    const names = [...el.querySelectorAll('.settings-row-name, .settings-section-title')].map(n => n.textContent.replace('La Forge', '').trim());
+    const names = [...el.querySelectorAll('.settings-row-name, .settings-section-title')].map(n => n.textContent.replace('LaForge', '').trim());
     expect(names.length).toBeGreaterThan(15);
     expect(names.filter(n => / [A-Z]/.test(n.replace('Privacy & Data', '')))).toEqual([]);
     expect(el.textContent).not.toMatch(/High Contrast|nicespaceship\.com|WCAG/);
@@ -238,7 +238,7 @@ describe('Settings: Import data', () => {
     [...el.querySelectorAll('button')].find(b => b.textContent.trim() === 'Import').click();
     expect(opened).toHaveBeenCalledTimes(1);
     vi.stubGlobal('DataIO', { importData: vi.fn() });
-    const json = new File(['{}'], 'la-forge.json', { type: 'application/json' });
+    const json = new File(['{}'], 'laforge.json', { type: 'application/json' });
     Object.defineProperty(file, 'files', { configurable: true, value: [json] });
     file.dispatchEvent(new Event('change'));
     expect(DataIO.importData).toHaveBeenCalledWith(json);
@@ -265,7 +265,7 @@ describe('Settings: Push notifications', () => {
     browser('default', 'granted');
     const { box, says } = await open();
     expect(box.checked).toBe(false);
-    expect(says()).toBe("Alerts when you're in another app, as long as La Forge is open.");
+    expect(says()).toBe("Alerts when you're in another app, as long as LaForge is open.");
     await flip(box, true);
     expect(Notify.requestPermission).toHaveBeenCalledTimes(1);
     expect(Notify.subscribePush).toHaveBeenCalledTimes(1);
@@ -331,7 +331,7 @@ describe('Settings with storage full', () => {
     expect(told().map(t => t[0])).toEqual(['Memory not saved']);
   });
 
-  it('keeps the change when La Forge can make room for it', async () => {
+  it('keeps the change when LaForge can make room for it', async () => {
     const { el } = await mountView(SettingsView, { state: { user: USER } });
     localStorage.setItem('nice-mcp-defs-u1-c1', '{}');
     let tight = true;

@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════
-   La Forge — laforge:// links in the desktop app
+   LaForge — laforge:// links in the desktop app
    Sign-ins happen in the user's own browser, which hands back to the app
    through a laforge:// link (desktop/app-link.js). Any web page can open
    such a link, so nothing in one is trusted:

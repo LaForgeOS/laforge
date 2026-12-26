@@ -13,7 +13,7 @@
 
    The phone menu. On a wide screen the header's
    links sit in a row and need no script. On a phone the three-line button
-   opens them as a sheet, with Open La Forge and Download at its foot; a
+   opens them as a sheet, with Open LaForge and Download at its foot; a
    link, Escape or a wider window closes it. The page it covers is out of
    reach until then, so the Tab key can't land on something unseen. */
 (function () {

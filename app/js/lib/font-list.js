@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════
-   La Forge — the Google Fonts on offer (FontPicker)
+   LaForge — the Google Fonts on offer (FontPicker)
    Written by scripts/font-list.js: run it again for a newer list, don't
    edit this by hand. Most used first; the digit before a name is its kind.
 ═══════════════════════════════════════════════════════════════════ */

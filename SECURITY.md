@@ -1,6 +1,6 @@
 # Security
 
-La Forge runs AI models with real tools: the desktop app's Code can read and edit files and run shell commands on your computer, its browser can act on web pages, and Connections hold OAuth tokens for your accounts. Security reports matter here.
+LaForge runs AI models with real tools: the desktop app's Code can read and edit files and run shell commands on your computer, its browser can act on web pages, and Connections hold OAuth tokens for your accounts. Security reports matter here.
 
 ## Reporting a vulnerability
 

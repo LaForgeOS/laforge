@@ -1,5 +1,5 @@
 /**
- * Paying for a La Forge model with the user's own key (desktop app): the
+ * Paying for a LaForge model with the user's own key (desktop app): the
  * per-model choice (OwnKeys.payWith), the twin it resolves to
  * (ModelCatalog.ownTwin, mirroring nice-ai's *_MODEL_MAPs), and what
  * follows from it: no credit price, no effort levels, no sign-in, and the
@@ -90,7 +90,7 @@ describe('paying with my key', () => {
     expect(LLMConfig.effortChoices('claude-4-7-opus', { streamed: true })).toEqual([]);
     expect(LLMConfig.planAllows('claude-4-7-opus')).toBe(true);
     expect(LLMConfig.label('claude-4-7-opus')).toBe('Claude Opus 5.5');
-    // A model on La Forge credit keeps its price.
+    // A model on LaForge credit keeps its price.
     expect(LLMConfig.costLabel('claude-4-6-sonnet')).toMatch(/^\$4 \/ \$20 per 1M tokens · about \$0\.0064 a short message$/);
   });
 
@@ -127,7 +127,7 @@ describe('when the key can\'t take a model set to it', () => {
     expect(OwnKeys.blocked('claude-4-7-opus')).toBe(true);
     expect(OwnKeys.unavailable('claude-4-7-opus')).toMatch(/Anthropic key's models didn't load \(Invalid key\)/);
     expect(LLMConfig.costLabel('claude-4-7-opus')).toBe('Your own key');
-    // La Forge's own price list still says what it costs on credit.
+    // LaForge's own price list still says what it costs on credit.
     expect(LLMConfig.cost('claude-4-7-opus')).toBe(0);
     expect(LLMConfig.listCost('claude-4-7-opus')).toBe(TokenConfig.shortMessageMicros('claude-4-7-opus'));
 
@@ -186,7 +186,7 @@ describe('the Models page', () => {
     const group = el.querySelector('.vault-pay[data-pay-model="claude-4-7-opus"]');
     expect(group).toBeTruthy();
     expect(group.getAttribute('role')).toBe('group');
-    expect([...group.querySelectorAll('button')].map(b => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([['La Forge credit', 'true'], ['My Anthropic key', 'false']]);
+    expect([...group.querySelectorAll('button')].map(b => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([['LaForge credit', 'true'], ['My Anthropic key', 'false']]);
     expect(el.querySelector('.vault-pay[data-pay-model="claude-4-6-sonnet"]')).toBeNull(); // not on this key's list
     group.querySelector('[data-pay="key"]').click();
     expect(OwnKeys.payWith('claude-4-7-opus')).toBe('key');
@@ -230,7 +230,7 @@ describe('effort and streaming on the key', () => {
     expect(LLMConfig.effortChoices('claude-4-7-opus', { streamed: true })).toEqual(TokenConfig.effortLevels('claude-4-7-opus', { streamed: true }));
     expect(LLMConfig.effortChoices('claude-4-7-opus', { streamed: true })).toContain('max');
     expect(LLMConfig.costLabel('claude-4-7-opus', 'max')).toBe('Your own key');
-    // A model only on the key (no La Forge twin) has none.
+    // A model only on the key (no LaForge twin) has none.
     expect(LLMConfig.effortChoices('byo:anthropic:claude-haiku-4-5', { streamed: true })).toEqual([]);
     delete window.NiceDesktop.llm.chatStream;
     expect(LLMConfig.effortChoices('claude-4-7-opus', { streamed: true })).toEqual([]);

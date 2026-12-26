@@ -67,7 +67,7 @@ const ThemesView = (() => {
     return lum === null ? true : lum < 0.4;
   }
 
-  // La Forge and The Office each come in light and dark under one name.
+  // LaForge and The Office each come in light and dark under one name.
   function displayName(t) {
     if (t.custom) return t.name;
     const twin = _themes().some(o => o.id !== t.id && o.name === t.name);
@@ -253,7 +253,7 @@ const ThemesView = (() => {
   }
 
   // The theme whose styles its core is drawn in: one the user made wears
-  // La Forge's, or those of the theme its reactor is from.
+  // LaForge's, or those of the theme its reactor is from.
   function _worn(t) {
     return t.custom ? t.reactorFrom || t.look : t.id;
   }

@@ -721,7 +721,7 @@ describe('picking in the page', () => {
     expect(c.capturePage).not.toHaveBeenCalled();
   });
 
-  it('gives the keyboard back to La Forge when a pick ends', async () => {
+  it('gives the keyboard back to LaForge when a pick ends', async () => {
     await b.open('example.com');
     b.place({ x: 0, y: 0, width: 100, height: 100 });
     const c = f.views[0].webContents;
@@ -1027,7 +1027,7 @@ describe('pagePick', () => {
       }
     });
 
-    it('holds nothing back when a key ended the pick, or La Forge did', async () => {
+    it('holds nothing back when a key ended the pick, or LaForge did', async () => {
       let settled = null;
       pagePick({ tailMs: 500 }).then(v => { settled = v; });
       const keydown = listener('keydown');
@@ -1059,7 +1059,7 @@ describe('the keyboard when a page loads', () => {
   beforeEach(() => {
     B._resetSession();
     f = fakes();
-    // La Forge's own page; given the keyboard, it hears so.
+    // LaForge's own page; given the keyboard, it hears so.
     page = f.win.webContents = Object.assign(new EventEmitter(), { focus: vi.fn(() => { page.emit('focus'); }), isDestroyed: () => false });
     f.win.isFocused = () => true;
     b = createBrowser({ win: f.win, WebContentsView: f.WebContentsView, session: f.session, notify: f.notify, zoom: () => 1 });
@@ -1071,7 +1071,7 @@ describe('the keyboard when a page loads', () => {
   });
   afterEach(() => { vi.useRealTimers(); });
 
-  it('hands it back to La Forge when the agent opens a page or goes back', async () => {
+  it('hands it back to LaForge when the agent opens a page or goes back', async () => {
     await b.open('localhost:3000', { keepKeyboard: true });
     // Taken as the load started and as the page arrived: handed back both times.
     expect(page.focus).toHaveBeenCalledTimes(2);
@@ -1120,7 +1120,7 @@ describe('the keyboard when a page loads', () => {
     c.isFocused = () => true;
     loadsByItself();
     expect(page.focus).not.toHaveBeenCalled();
-    // Back in La Forge's page, it is kept there again.
+    // Back in LaForge's page, it is kept there again.
     c.isFocused = () => false;
     page.emit('focus');
     loadsByItself();
@@ -1346,7 +1346,7 @@ describe('the keyboard when a page loads', () => {
     page.focus.mockClear();
     const img = { isEmpty: () => false, getSize: () => ({ width: 800, height: 600 }), toJPEG: () => Buffer.from('jpg') };
     c.capturePage = vi.fn(async () => img);
-    // The pick puts the keyboard in the page; it ends with it back in La Forge.
+    // The pick puts the keyboard in the page; it ends with it back in LaForge.
     c.focus = vi.fn(() => { c.emit('focus'); });
     c.answer = (code) => { if (code.includes('pagePick')) expect(page.focus).not.toHaveBeenCalled(); return code.includes('pagePick') ? { marks: true } : true; };
     await b.pick();
@@ -1365,7 +1365,7 @@ describe('the keyboard when a page loads', () => {
     const picking = b.pick();
     await new Promise((r) => setTimeout(r, 0));
     expect(c.focus).toHaveBeenCalledTimes(1);
-    // Their click on what they pick, and the pick ends with the keyboard in La Forge.
+    // Their click on what they pick, and the pick ends with the keyboard in LaForge.
     c.emit('input-event', {}, { type: 'mouseDown' });
     // The second press of a double click lands while the pick's picture is being taken: the pick's still.
     let shot;
@@ -1395,7 +1395,7 @@ describe('the keyboard when a page loads', () => {
   describe('a double click that picks', () => {
     const img = { isEmpty: () => false, getSize: () => ({ width: 800, height: 600 }), toJPEG: () => Buffer.from('jpg') };
     let picked, now;
-    // A pick the user's click has just ended, the keyboard back in La Forge.
+    // A pick the user's click has just ended, the keyboard back in LaForge.
     const pick = async (answer, afterPress) => {
       c.url = 'http://localhost:3000/';
       c.capturePage = vi.fn(async () => img);
@@ -1565,7 +1565,7 @@ describe('the keyboard when a page loads', () => {
     expect(page.focus).not.toHaveBeenCalled();
   });
 
-  it('stops listening to La Forge\'s page when it is closed, and to a load of the user\'s', () => {
+  it('stops listening to LaForge\'s page when it is closed, and to a load of the user\'s', () => {
     expect(page.listenerCount('focus')).toBe(1);
     const stops = c.listenerCount('did-stop-loading');
     c.reload = vi.fn(() => { c.emit('did-start-navigation', nav); });

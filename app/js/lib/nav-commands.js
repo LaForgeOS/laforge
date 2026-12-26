@@ -97,8 +97,8 @@ const NavCommands = (() => {
     { id: 'pick-font',         name: 'Font',               kind: 'action', icon: '#icon-palette',   keywords: 'font fonts typeface text',                        desc: 'Pick the font for every theme.',    run: () => { if (typeof Font !== 'undefined') Font.pick(); } },
     { id: 'cycle-theme',       name: 'Toggle Theme',       kind: 'action', icon: '#icon-settings',  keywords: 'theme dark light switch hud',                     desc: 'Cycle to the next theme.',          run: _cycleTheme },
     { id: 'show-shortcuts',    name: 'Keyboard Shortcuts', kind: 'action', icon: '#icon-build',     keywords: 'keyboard shortcuts help keys',                    desc: 'Show keyboard shortcuts.',          run: () => { if (typeof Keyboard !== 'undefined') Keyboard.showHelp(); } },
-    { id: 'export-data',       name: 'Export Data',        kind: 'action', icon: '#icon-build',     keywords: 'export download backup data json',                desc: 'Export all your La Forge data as JSON.', run: () => { if (typeof DataIO !== 'undefined') DataIO.exportData(); } },
-    { id: 'import-data',       name: 'Import Data',        kind: 'action', icon: '#icon-build',     keywords: 'import restore backup data json',                 desc: 'Restore La Forge data from an exported file.', run: _importData },
+    { id: 'export-data',       name: 'Export Data',        kind: 'action', icon: '#icon-build',     keywords: 'export download backup data json',                desc: 'Export all your LaForge data as JSON.', run: () => { if (typeof DataIO !== 'undefined') DataIO.exportData(); } },
+    { id: 'import-data',       name: 'Import Data',        kind: 'action', icon: '#icon-build',     keywords: 'import restore backup data json',                 desc: 'Restore LaForge data from an exported file.', run: _importData },
   ];
 
   let _registered = false;

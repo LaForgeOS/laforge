@@ -39,6 +39,6 @@ describe('the page before the app', () => {
     Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new DOMException('Access is denied for this document.', 'SecurityError'); } });
     expect(start).not.toThrow();
     // An element, not bare text: the app's own "did not finish loading" (nice.js) then leaves it.
-    expect(document.querySelector('#app-view > [role=alert]').textContent).toContain('La Forge needs cookies');
+    expect(document.querySelector('#app-view > [role=alert]').textContent).toContain('LaForge needs cookies');
   });
 });

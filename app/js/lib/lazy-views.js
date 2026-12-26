@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════
-   La Forge — screens loaded when first opened
+   LaForge — screens loaded when first opened
    On laforgeos.com the app ships as one script (scripts/build.js), and a
    few screens that are only reached by their own address (Models,
    Settings, Profile and the like: build.js's LAZY) ship apart from it, a

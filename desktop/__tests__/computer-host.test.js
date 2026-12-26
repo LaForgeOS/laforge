@@ -163,7 +163,7 @@ describe('which apps, and how', () => {
     expect(C.tierOf({ name: 'Something with no bundle' }, own)).toBe('full');
   });
 
-  it('never uses La Forge itself, password managers or the system\'s password prompts', () => {
+  it('never uses LaForge itself, password managers or the system\'s password prompts', () => {
     expect(C.tierOf({ pid: 42, bundleId: 'x.y' }, own)).toBe('never');
     expect(C.tierOf({ bundleId: 'com.laforgeos.desktop' }, own)).toBe('never');
     expect(C.tierOf({ bundleId: 'com.1password.1password' }, own)).toBe('never');
@@ -203,7 +203,7 @@ describe('what is never typed', () => {
     expect(C.hasCardNumber('5500-0000-0000-0004')).toBe(true);
     expect(C.hasCardNumber('4111 1111 1111 1112')).toBe(false);
     expect(C.hasCardNumber('Call 020 7946 0958')).toBe(false);
-    expect(C.hasCardNumber('Hello from La Forge')).toBe(false);
+    expect(C.hasCardNumber('Hello from LaForge')).toBe(false);
   });
 
   it('still knows a card number however it is spaced, and with other numbers beside it', () => {
@@ -241,7 +241,7 @@ function setup(over = {}) {
     safari: { pid: 102, bundleId: 'com.apple.Safari', name: 'Safari' },
     terminal: { pid: 103, bundleId: 'com.apple.Terminal', name: 'Terminal' },
     notes: { pid: 104, bundleId: 'com.apple.Notes', name: 'Notes' },
-    laforge: { pid: 42, bundleId: 'com.laforgeos.desktop', name: 'La Forge' },
+    laforge: { pid: 42, bundleId: 'com.laforgeos.desktop', name: 'LaForge' },
   };
   const state = { at: apps.textedit, front: apps.textedit, trusted: true, focus: { role: 'AXTextArea' }, cursor: { x: 10, y: 20 }, fail: null };
   const calls = [];
@@ -372,16 +372,16 @@ describe('the computer host', () => {
     expect(t.sent('key')).toEqual([]);
   });
 
-  it('never acts on La Forge\'s own windows', async () => {
+  it('never acts on LaForge\'s own windows', async () => {
     const t = setup();
     t.state.at = t.apps.laforge;
-    await expect(t.host.act('click', { x: 5, y: 5 })).rejects.toMatchObject({ code: 'EAPP', message: expect.stringContaining('La Forge itself') });
+    await expect(t.host.act('click', { x: 5, y: 5 })).rejects.toMatchObject({ code: 'EAPP', message: expect.stringContaining('LaForge itself') });
     expect(t.ask).not.toHaveBeenCalled();
   });
 
   it('types into the app in front, in pieces, and never into a password field or a card number anywhere', async () => {
     const t = setup();
-    const text = 'Hello from La Forge. '.repeat(15);
+    const text = 'Hello from LaForge. '.repeat(15);
     const r = await t.host.act('type', { text });
     expect(r).toMatchObject({ done: true, app: 'TextEdit', typed: text.length });
     expect(t.sent('type').map(a => a.text).join('')).toBe(text);
@@ -839,7 +839,7 @@ describe('the helper process, when it dies or is closed', () => {
 });
 
 describe('the bar', () => {
-  it('stays on every Space without turning La Forge into a background app with no Dock icon', () => {
+  it('stays on every Space without turning LaForge into a background app with no Dock icon', () => {
     const made = [];
     class Win {
       constructor(opts) { this.opts = opts; this.webContents = { on() {}, setWindowOpenHandler() {} }; made.push(this); }
@@ -865,7 +865,7 @@ describe('the bar', () => {
     expect(html).not.toMatch(/<script/i);
     expect(html).toContain("default-src 'none'");
     expect(html).toContain(STOP_URL);
-    expect(html).toContain('La Forge is controlling your computer');
+    expect(html).toContain('LaForge is controlling your computer');
   });
 });
 
@@ -875,7 +875,7 @@ describe('on Windows', () => {
   const points = { toDevice: (p) => ({ x: Math.round(p.x * 1.5), y: Math.round(p.y * 1.5) }), fromDevice: (p) => ({ x: p.x / 1.5, y: p.y / 1.5 }) };
   const notepad = { pid: 501, bundleId: 'notepad.exe', name: 'Notepad', path: 'C:\\Windows\\System32\\notepad.exe' };
   const win = (over = {}) => {
-    const t = setup({ platform: 'win32', display: () => PC, points, own: { pid: 42, bundleId: 'la forge.exe', path: 'C:\\Users\\me\\AppData\\Local\\Programs\\La Forge\\La Forge.exe' }, ...over });
+    const t = setup({ platform: 'win32', display: () => PC, points, own: { pid: 42, bundleId: 'laforge.exe', path: 'C:\\Users\\me\\AppData\\Local\\Programs\\LaForge\\LaForge.exe' }, ...over });
     t.state.at = notepad;
     t.state.front = notepad;
     return t;
@@ -905,8 +905,10 @@ describe('on Windows', () => {
     expect(C.tierOf({ bundleId: '1password.exe' })).toBe('never');
     expect(C.tierOf({ bundleId: 'consent.exe' })).toBe('never');
     expect(C.tierOf({ bundleId: 'notepad.exe' })).toBe('full');
-    expect(C.tierOf({ pid: 9, bundleId: 'la forge.exe' }, { pid: 42, bundleId: 'la forge.exe' })).toBe('never');
-    expect(C.tierOf({ pid: 9, bundleId: 'x.exe', path: 'C:\\APP\\La Forge.exe' }, { path: 'C:\\app\\la forge.exe' })).toBe('never');
+    expect(C.tierOf({ pid: 9, bundleId: 'laforge.exe' }, { pid: 42, bundleId: 'laforge.exe' })).toBe('never');
+    // As it was called until 3.11.2.
+    expect(C.tierOf({ bundleId: 'La Forge.exe' })).toBe('never');
+    expect(C.tierOf({ pid: 9, bundleId: 'x.exe', path: 'C:\\APP\\LaForge.exe' }, { path: 'C:\\app\\laforge.exe' })).toBe('never');
   });
 
   it('refuses a password field that UI Automation reports', () => {

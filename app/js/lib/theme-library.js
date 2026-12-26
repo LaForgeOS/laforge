@@ -1,6 +1,6 @@
 /* ═══════════════════════════════════════════════════════════════════
-   La Forge — the themes library
-   Themes people made and La Forge accepted, for anyone to add. A theme
+   LaForge — the themes library
+   Themes people made and LaForge accepted, for anyone to add. A theme
    sent from the Theme Editor waits until an admin looks at it; accepted,
    it gets a number of its own, for good. The database keeps them and says
    who may do what (library_themes and its functions).
