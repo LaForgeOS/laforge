@@ -5,7 +5,7 @@
 // the build command (output directory dist).
 const { cpSync, rmSync, rmdirSync, mkdirSync, existsSync, readFileSync, readdirSync, writeFileSync } = require('fs');
 const { resolve, relative, sep, basename, dirname } = require('path');
-const { BUNDLE, LAZY_DIR, appScriptTags, bundle, lazyViews, slim } = require('./build');
+const { BUNDLE, LAZY_DIR, appScriptTags, bundle, lazyViews, slim, tagPictures } = require('./build');
 
 const ROOT = resolve(__dirname, '..');
 const OUT = resolve(ROOT, 'dist');
@@ -86,13 +86,20 @@ for (const f of ['app/css/app.css', 'public/css/theme.css', ...SITE_ASSETS.filte
 }
 
 // The site's pages are never cached, but their stylesheet and script are
-// (an hour, _headers). Each page links them with a tag from the file's
-// contents, so a deploy that changes one changes its address, and no
-// browser pairs a new page with an old stylesheet or script.
+// (an hour, _headers), and the pictures (a day). Each is named with a tag
+// from the file's contents, so a deploy that changes one changes its
+// address, and no browser pairs a new page with an old one. The pictures
+// first: the styles and scripts that name one change with it.
 const { createHash } = require('crypto');
+const tagOf = f => createHash('sha256').update(readFileSync(resolve(OUT, f))).digest('hex').slice(0, 12);
+const sitePages = readdirSync(OUT).filter(n => n.endsWith('.html'));
+for (const f of [...SITE_ASSETS, ...sitePages, 'app/index.html']) {
+  const file = resolve(OUT, f);
+  writeFileSync(file, tagPictures(readFileSync(file, 'utf8'), tagOf));
+}
 const tags = {};
-for (const f of SITE_ASSETS) tags[f] = createHash('sha256').update(readFileSync(resolve(OUT, f))).digest('hex').slice(0, 12);
-for (const f of readdirSync(OUT).filter(n => n.endsWith('.html'))) {
+for (const f of SITE_ASSETS) tags[f] = tagOf(f);
+for (const f of sitePages) {
   const file = resolve(OUT, f);
   let html = readFileSync(file, 'utf8');
   for (const a of SITE_ASSETS) html = html.split(`"/${a}"`).join(`"/${a}?v=${tags[a]}"`);
