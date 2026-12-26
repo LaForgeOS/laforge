@@ -4192,6 +4192,26 @@ describe('CodeView attachments', () => {
     return () => { globalThis.ModelCatalog = had; };
   };
 
+  it('estimates context for the draft and its files when the model has a known limit', async () => {
+    const { el } = await ready();
+    const input = el.querySelector('#code-input');
+    const label = () => el.querySelector('#code-ctx')?.getAttribute('aria-label');
+    const entry = { id: 'test-model', context: 10000 };
+    const restore = useModel(el, entry);
+    try {
+      input.value = 'a'.repeat(4000);
+      input.dispatchEvent(new Event('input'));
+      expect(label()).toBe('Context 10% full · about 1k of 10k tokens');
+      await pick(el, [file('notes.txt', 'text/plain', 'b'.repeat(4000))]);
+      expect(label()).toBe('Context 20% full · about 2k of 10k tokens');
+      el.querySelector('#code-files [data-unattach]').click();
+      expect(label()).toBe('Context 10% full · about 1k of 10k tokens');
+      entry.context = 0;
+      input.dispatchEvent(new Event('input'));
+      expect(el.querySelector('#code-ctx')).toBeNull();
+    } finally { restore(); }
+  });
+
   it('has a + in the prompt bar that opens the file picker', async () => {
     const { el } = await ready();
     const picker = el.querySelector('#code-file');

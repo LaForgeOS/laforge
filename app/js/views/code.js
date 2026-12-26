@@ -44,8 +44,8 @@ const CodeView = (() => {
   const TABS = ['files', 'terminal', 'diff', 'browser'];
   const DIFF_MAX_LINES = 1500;      // lines of one file's diff drawn in the Diff tab
   const TERM_MAX_CHARS = 200000;
-  const SEND_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>';
-  const STOP_ICON = '<span class="code-stop-square" aria-hidden="true"></span>';
+  const SEND_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>';
+  const STOP_ICON = '<span class="nc-stop-square" aria-hidden="true"></span>';
   const STOPPING_TEXT = 'Stopping. Code drops the reply when it arrives, and then you can send a new message.';
   const MAX_STEPS = 30;
   // A provider refusing a conversation for its length, in the words they use.
@@ -606,18 +606,20 @@ const CodeView = (() => {
           <div class="code-latest-at" aria-live="off"><button type="button" class="code-latest" id="code-latest" aria-label="Jump to the latest message" hidden><svg class="icon" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-chevron-down"/></svg>Latest</button></div>
           <div class="code-tasks" id="code-tasks" role="group" aria-label="Tasks" aria-live="off" hidden></div>
           <div class="sr-only" id="code-tasks-status" role="status"></div>
-          <form class="code-prompt" id="code-prompt">
+          <form class="nc-prompt is-open code-prompt" id="code-prompt" autocomplete="off">
             <div class="nc-files" id="code-files">${_attachHTML()}</div>
-            <textarea id="code-input" dir="auto" rows="1" placeholder="${_attr('Ask Code to do something in ' + _ws.name)}" aria-label="Message Code">
+            <textarea class="nc-input" id="code-input" dir="auto" rows="1" placeholder="${_attr('Ask Code to do something in ' + _ws.name)}" aria-label="Message Code">
 ${_esc(_draft)}</textarea>
-            <div class="code-prompt-bar">
-              <div class="code-prompt-opts">
-                <button type="button" class="code-icon-btn" id="code-add" aria-label="Add files" title="Add files">${Utils.icon('plus', 'icon-sm')}</button>
-                <input type="file" id="code-file" multiple hidden>
-                ${ModeMenu.html(MODE_ID, { label: 'Permission mode', modes: MODES, value: _mode })}
+            <div class="nc-toolbar code-prompt-bar">
+              <input type="file" id="code-file" multiple hidden>
+              <button type="button" class="nc-btn nc-more" id="code-add" aria-label="Add files" title="Add files">${Utils.icon('plus', 'icon-sm')}</button>
+              ${ModeMenu.html(MODE_ID, { label: 'Permission mode', modes: MODES, value: _mode })}
+              <span class="nc-toolbar-gap"></span>
+              <div class="nc-pick">
+                <span class="nc-ctx-wrap" id="code-ctx-wrap"></span>
                 ${_modelMenuHTML()}
               </div>
-              <button type="submit" class="code-send" id="code-send" aria-label="Send"></button>
+              <button type="submit" class="nc-btn nc-send code-send" id="code-send" aria-label="Send"></button>
             </div>
           </form>
         </section>
@@ -641,6 +643,7 @@ ${_esc(_draft)}</textarea>
     _paintPanelState();
     if (typeof Resizer !== 'undefined') Resizer.sync(el);
     _paintSend();
+    _paintContext();
     _renderThread();
     _paintTasks();
     // Back from another page: the folder is listed as it is now.
@@ -699,7 +702,7 @@ ${_esc(_draft)}</textarea>
       else if (e.key === 'Escape' && !Utils.composing(e) && _busyNow() && !_turn.stopAsked) { e.preventDefault(); e.stopPropagation(); _stop(); }
     });
     const fit = () => Utils.growBox(input, 240);
-    input.addEventListener('input', () => { _draft = input.value; _saveDraftSoon(); fit(); });
+    input.addEventListener('input', () => { _draft = input.value; _saveDraftSoon(); fit(); _paintContext(); });
     if (_draft) fit();
     // Files for the next message: picked with +, dropped anywhere on the
     // page, or pasted into the prompt (a screenshot from the clipboard).
@@ -716,8 +719,10 @@ ${_esc(_draft)}</textarea>
     });
     ModeMenu.mount(MODE_ID, _pickMode);
     // The last row goes to Models › Keys; the model stays as it was.
-    ModeMenu.mount(MODEL_ID, (id) => { try { localStorage.setItem(MODEL_KEY, id); } catch {} },
-      () => { if (typeof OwnKeys !== 'undefined') OwnKeys.openKeys(); });
+    ModeMenu.mount(MODEL_ID, (id) => {
+      try { localStorage.setItem(MODEL_KEY, id); } catch {}
+      _paintContext();
+    }, () => { if (typeof OwnKeys !== 'undefined') OwnKeys.openKeys(); });
   }
 
   // Each panel tab opens or closes with Shift and the platform's command
@@ -912,6 +917,27 @@ ${_esc(_draft)}</textarea>
   function _paintModels() {
     if (!_el || !_el.querySelector('#' + MODEL_ID)) return;
     ModeMenu.update(MODEL_ID, _modelRows(ModeMenu.value(MODEL_ID)));
+    _paintContext();
+  }
+
+  // Use the agent's actual history (including tool turns), or the restored
+  // session before its first send. The meter labels the count as an estimate.
+  function _paintContext() {
+    const wrap = _el && _el.querySelector('#code-ctx-wrap');
+    if (!wrap || typeof ContextMeter === 'undefined') return;
+    const history = _convo?.history?.() || _restored || [];
+    const parts = [{ type: 'text', text: _draft }];
+    for (const f of _attach) {
+      if (f.reading) continue;
+      parts.push(f.kind === 'text' ? { type: 'text', text: f.text } : { type: 'image_url', image_url: { url: f.dataUrl } });
+    }
+    const meter = ContextMeter.measure({ model: _modelNow(), history, draft: { role: 'user', content: parts } });
+    const html = ContextMeter.html(meter, 'code-ctx');
+    if (wrap._drawn === html) return;
+    const focused = wrap.contains(document.activeElement);
+    wrap.innerHTML = html;
+    wrap._drawn = html;
+    if (focused) (wrap.firstElementChild || _el.querySelector('#code-input')).focus({ preventScroll: true });
   }
 
   function _onOwnKeys() { _paintModels(); }
@@ -966,6 +992,7 @@ ${_esc(_draft)}</textarea>
   function _paintAttach() {
     const box = _el && _el.querySelector('#code-files');
     if (box) box.innerHTML = _attachHTML();
+    _paintContext();
   }
   let _attachSeq = 0;
   function _addPicked(result) {
@@ -1150,8 +1177,12 @@ ${_esc(_draft)}</textarea>
     // A stop of computer control holds until the user's next message.
     const computer = _convoComputer && _computer();
     if (computer) computer.resume().catch(() => {});
-    try { turn = await (files.length ? _convo.send(out, files) : _convo.send(out)); }
-    catch (e) { failure = e; }
+    try {
+      const reply = files.length ? _convo.send(out, files) : _convo.send(out);
+      // send has now moved this draft into the conversation history.
+      _paintContext();
+      turn = await reply;
+    } catch (e) { failure = e; }
     // The turn is over: the "controlling your computer" bar goes.
     if (computer) computer.end().catch(() => {});
     if (_turn === turnState) { _turn = null; _agentRun = null; _agentWeb = null; }
@@ -1229,6 +1260,7 @@ ${_esc(_draft)}</textarea>
       _addMsg({ role: 'note', temp: true, text: !text ? 'Add the files again to send them.' : 'Your message is back in the box' + (files.length ? ', without its files: add them again to send them.' : tooLong ? '.' : ', to send again.') }, false);
     }
     _paintSend();
+    _paintContext();
     _paintWorking();
     _paintPlan();
     _paintTasks();
@@ -1917,6 +1949,8 @@ ${_esc(_draft)}</textarea>
     btn.classList.toggle('is-stopping', stopping);
     btn.setAttribute('aria-label', stopping ? 'Stopping' : busy ? 'Stop' : 'Send');
     if (stopping) btn.setAttribute('aria-disabled', 'true'); else btn.removeAttribute('aria-disabled');
+    btn.classList.toggle('nc-send', !busy);
+    btn.classList.toggle('nc-stop', busy);
     btn.innerHTML = busy ? STOP_ICON : SEND_ICON;
   }
 

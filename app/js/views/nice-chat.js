@@ -2868,7 +2868,7 @@ const NiceChatView = (() => {
 
   // The end of the message box: Stop while a reply is written, else Voice and Send.
   function _sendHTML(busy) {
-    if (busy) return `<button type="button" class="nc-btn nc-stop" id="nc-stop" aria-label="Stop">${Utils.icon('x', 'icon-sm')}</button>`;
+    if (busy) return `<button type="button" class="nc-btn nc-stop" id="nc-stop" aria-label="Stop"><span class="nc-stop-square" aria-hidden="true"></span></button>`;
     return `${typeof VoiceEngine !== 'undefined' && VoiceEngine.supported() ? `<a href="#/voice" class="nc-btn nc-voice" id="nc-voice" aria-label="${_attr('Talk to ' + Conductor.name())}" title="${_attr('Talk to ' + Conductor.name())}">${Utils.icon('voice', 'icon-sm')}</a>` : ''}<button type="submit" class="nc-btn nc-send" id="nc-send" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg></button>`;
   }
 

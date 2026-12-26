@@ -7176,27 +7176,18 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 .code-task-check { width:14px; height:14px; }
 .code-task-todo { width:10px; height:10px; border:1.5px solid var(--text-muted); border-radius:50%; }
 
-/* A column whose text box gives way: where the chat column is short (a
-   small window with the panel under it), the thread keeps its 72px and a
-   long draft scrolls in a lower box, so the prompt stays inside the column. */
+/* Code keeps the NICE prompt expanded, even in a narrow split, so the
+   permission mode stays visible. A short column lets the draft and files
+   scroll before pushing the toolbar out of sight. */
 .code-prompt {
-  display:flex; flex-direction:column; flex:0 1 auto; min-height:0; margin:8px 16px 16px; padding:10px 10px 8px 14px;
-  margin-inline:max(16px, calc((100% - 776px) / 2));
-  border:1px solid var(--border); border-radius:calc(var(--radius) * 1.4); background:var(--bg);
+  container:nc-dock / inline-size; flex:0 1 auto; min-height:0;
+  margin:8px max(24px, calc((100% - 760px) / 2)) 24px;
 }
 .code-prompt > * { flex-shrink:0; }
-/* The files added to it give way too, down to one row that scrolls. */
 .code-prompt > .nc-files { flex-shrink:1; min-height:26px; overflow-y:auto; }
-.code-prompt:focus-within { border-color:var(--border-hi, var(--accent)); }
-/* Files dragged over the prompt: it shows it will take them. */
-.code-prompt.is-drop { border-color:var(--border-hi, var(--text-muted)); border-style:dashed; }
-/* `.code-view` lifts these past the themes' blanket input / textarea styles. */
-.code-view .code-prompt textarea,
-.code-view .code-prompt textarea:focus {
-  display:block; flex:0 1 auto; width:100%; min-height:calc(1em * var(--lh-base)); max-height:240px; resize:none; padding:0;
-  border:0; outline:0; box-shadow:none; background:transparent; color:var(--text);
-  font-family:var(--font-b); font-size:var(--text-base); line-height:var(--lh-base);
-}
+.code-prompt.is-drop { border-style:dashed; }
+#code-input { flex:0 1 auto; max-height:240px; }
+@media (max-width:900px) { .code-prompt { margin:8px 12px 12px; } }
 /* Mode menu (ModeMenu): a prompt bar's mode button and its menu. The menu
    is fixed and placed by script, so it never clips inside a scroller. */
 /* The button keeps its width: what sits beside it in a prompt bar (a model
@@ -7253,25 +7244,14 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
   color:var(--text-muted); font-family:var(--font-m); font-size:var(--text-2xs); line-height:var(--lh-base); text-align:center;
 }
 
-.code-prompt-bar { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:6px; }
-.code-prompt-opts { display:flex; align-items:center; gap:2px; min-width:0; }
+#code-mode { order:2; }
+.code-prompt .mode-menu-trigger { height:36px; border-radius:18px; gap:4px; }
 /* The model menu gives way in a narrow prompt: its name is cut short
    before the bar's other controls are pushed out of the box. */
 #code-model.mode-menu { flex-shrink:1; min-width:0; }
-#code-model .mode-menu-trigger { min-width:0; max-width:100%; }
+#code-model .mode-menu-trigger { min-width:0; max-width:100%; color:var(--text); }
 #code-model .mode-menu-label { min-width:0; overflow:hidden; text-overflow:ellipsis; }
-/* --bg, as .btn-primary uses, not --on-accent: --on-accent is #fff outside
-   NICE and vanishes on the pale accents of office-dark, matrix and jarvis.
-   RX-78-2's accent is a mid-dark blue that its --bg reads on at only about
-   2.2:1, so its arrow takes --text (6.2:1). */
-.code-send {
-  display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;
-  width:32px; height:32px; padding:0; border:0; border-radius:50%;
-  background:var(--accent); color:var(--bg); cursor:pointer;
-}
-[data-theme="rx-78-2"] .code-send { color:var(--text); }
 .code-send.is-stopping { opacity:.6; cursor:default; }
-.code-stop-square { width:10px; height:10px; border-radius:2px; background:currentColor; }
 
 /* --bg2, not --bg-alt: every theme sets --bg2, while --bg-alt is set by
    only five and its light :root default showed through the rest. */
@@ -7975,14 +7955,14 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
   transition:border-color .2s;
 }
 .nc-prompt:focus-within { border-color:var(--border-hi, var(--accent)); }
-/* .nc lifts these past the themes' blanket textarea styles. */
-.nc .nc-prompt textarea.nc-input,
-.nc .nc-prompt textarea.nc-input:focus {
+/* Both chats override the themes' blanket textarea styles. */
+:is(.nc, .code-view) .nc-prompt textarea.nc-input,
+:is(.nc, .code-view) .nc-prompt textarea.nc-input:focus {
   display:block; width:100%; min-height:36px; max-height:200px; resize:none; padding:2px;
   border:0; outline:0; box-shadow:none; background:transparent; color:var(--text);
   font-family:var(--font-b); font-size:var(--text-base); line-height:var(--lh-base);
 }
-.nc .nc-prompt textarea.nc-input::placeholder { color:var(--text-muted); }
+:is(.nc, .code-view) .nc-prompt textarea.nc-input::placeholder { color:var(--text-muted); }
 /* The row under the text: the plus and the tools that are on (as chips),
    then the context ring, the model and its Effort as plain words, the mic,
    and a filled circle: voice while the box is empty, Send once there is
@@ -8008,6 +7988,12 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
 .nc-mic { order:6; }
 .nc-voice, .nc-send, .nc-stop { order:7; }
 .nc-prompt .nc-voice, .nc-prompt .nc-send, .nc-prompt .nc-stop { background:var(--accent); color:var(--on-accent, #fff); }
+/* Use the same contrast for Stop in both chats as for Code's arrow.
+   The pale accents in office-dark, matrix and jarvis need a dark icon.
+   RX-78-2's blue needs a light one. */
+.nc-prompt .nc-btn:is(.nc-stop, .code-send) { color:var(--bg); }
+[data-theme="rx-78-2"] .nc-prompt .nc-btn:is(.nc-stop, .code-send) { color:var(--text); }
+.nc-stop-square { width:11px; height:11px; border-radius:2px; background:currentColor; }
 /* Voice while the box is empty, Send once there is text or a file. */
 .nc-prompt:has(.nc-voice):has(textarea.nc-input:placeholder-shown):not(:has(.nc-file)) .nc-send,
 .nc-prompt:has(textarea.nc-input:not(:placeholder-shown)) .nc-voice,
