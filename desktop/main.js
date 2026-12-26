@@ -336,6 +336,7 @@ function createWindow() {
     terminals.killAll(contentsId);
     _closeBrowser(contentsId);
     _closeComputer(contentsId);
+    macSignIn?.cancel();
   });
 
   const win = mainWindow;
@@ -661,6 +662,17 @@ handle('desktop:install-update', () => _installUpdate());
 
 // The laforge:// links that came in, each handed over once (app-link.js).
 handle('desktop:take-app-links', () => appLinks.take());
+
+// Keep the browser return in this Mac session, even with two copies installed.
+const macSignIn = process.platform === 'darwin' ? require('./mac-sign-in').createMacSignIn(
+  path.join(app.isPackaged ? process.resourcesPath : path.join(__dirname, 'native', 'bin'), 'laforge-sign-in')
+) : null;
+if (macSignIn) {
+  handle('desktop:google-sign-in', async (_event, url) => {
+    try { return await macSignIn.start(url); }
+    finally { if (!_quitting) _bringForward(); }
+  });
+}
 
 // A connector's sign-in happens in the user's own browser, where the
 // provider's pages and saved passwords are. The server makes a one-time,
@@ -1246,6 +1258,7 @@ app.whenReady().then(() => {
 app.on('before-quit', (e) => {
   if (_asksFirst(e)) return;
   _quitting = true;
+  macSignIn?.cancel();
   _killEverything();
 });
 app.on('will-quit', _killEverything);

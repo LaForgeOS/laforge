@@ -1,6 +1,6 @@
 /* ═══════════════════════════════════════════════════════════════════
    LaForge — laforge:// links in the desktop app
-   Sign-ins happen in the user's own browser, which hands back to the app
+   Mac Google sign-in has its own system session. Other sign-ins return
    through a laforge:// link (desktop/app-link.js). Any web page can open
    such a link, so nothing in one is trusted:
      connected  a connector finished: IntegrationsView claims the sign-in
@@ -21,6 +21,7 @@ const DesktopLinks = (() => {
   const RETURN_URL = 'https://laforgeos.com/desktop-return';
 
   let _started = false;
+  let _macPending = false;
   let _waiter = null; // the sign-in waiting for its laforge://auth link
   // Claims already handed on. The return page opens the app itself and also
   // has a button with the same link: a second claim would be refused as
@@ -81,40 +82,66 @@ const DesktopLinks = (() => {
    * signed in, false when a newer sign-in took over; throws on a failure.
    */
   async function signIn(client, provider) {
-    if (!isDesktop()) throw new Error('Not in the desktop app.');
+    const desktop = _desk();
+    if (!desktop) throw new Error('Not in the desktop app.');
     start();
+    // A Mac system session delivers its own callback directly. Do not also
+    // accept a global laforge:// link or start a second exchange on a double tap.
+    if (_macPending) return false;
+    const mac = desktop.platform === 'darwin' && provider === 'google';
+    if (mac) {
+      if (!desktop.appLinks.googleSignIn) throw new Error('Restart LaForge or sign in with email.');
+      if (_waiter) { _waiter.resolve(null); _waiter = null; }
+      _macPending = true;
+      try { return await _signIn(client, provider, desktop.appLinks.googleSignIn); }
+      finally { _macPending = false; }
+    }
+    return _signIn(client, provider);
+  }
+
+  async function _signIn(client, provider, macSignIn) {
     const pk = SB.pkceClient();
     if (!pk) throw new Error('Service unavailable');
     const { data, error } = await pk.auth.signInWithOAuth({
       provider,
-      options: { ...(provider === 'azure' ? { scopes: 'email' } : {}), redirectTo: RETURN_URL, skipBrowserRedirect: true },
+      options: { ...(provider === 'azure' ? { scopes: 'email' } : {}), redirectTo: macSignIn ? 'com.laforgeos.app://auth' : RETURN_URL, skipBrowserRedirect: true },
     });
     if (error) throw error;
     if (!data || typeof data.url !== 'string' || !data.url.startsWith('https://')) throw new Error('Could not start signing in. Try again.');
     // A sign-in left unfinished in the browser gives way to this one.
     if (_waiter) _waiter.resolve(null);
-    const code = await new Promise((resolve, reject) => {
+    const code = macSignIn ? await macSignIn(data.url) : await new Promise((resolve, reject) => {
       _waiter = { resolve, reject };
       // The desktop opens an https link the page opens in the user's
       // default browser (main.js, setWindowOpenHandler).
       window.open(data.url, '_blank', 'noopener');
     });
     if (!code) return false;
+    // Email sign-in may have completed while the system browser was open
+    // or while the exchange was in flight. Never replace that session.
+    if (macSignIn && await _signedIn(client)) return false;
     const { data: got, error: e } = await pk.auth.exchangeCodeForSession(code);
     if (e) throw e;
     const s = got && got.session;
     if (!s || !s.access_token || !s.refresh_token) throw new Error("Sign-in didn't finish. Try again.");
+    if (macSignIn && await _signedIn(client)) return false;
     const { error: e2 } = await client.auth.setSession({ access_token: s.access_token, refresh_token: s.refresh_token });
     if (e2) throw e2;
     return true;
   }
 
-  function _reset() { _started = false; _waiter = null; _claims.clear(); }
+  async function _signedIn(client) {
+    const { data, error } = await client.auth.getSession();
+    if (error || data?.session === undefined) throw new Error("Sign-in didn't finish. Try again.");
+    return !!data.session;
+  }
+
+  function _reset() { _macPending = false; _started = false; _waiter = null; _claims.clear(); }
 
   // After every script has run, so IntegrationsView is there for a link
   // that started the app.
   if (typeof document !== 'undefined' && document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
   else if (typeof window !== 'undefined') start();
 
-  return { isDesktop, start, signIn, RETURN_URL, _handle, _reset };
+  return { isDesktop, start, signIn, get pending() { return _macPending; }, RETURN_URL, _handle, _reset };
 })();

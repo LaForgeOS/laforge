@@ -48,7 +48,7 @@ describe('desktop-return', () => {
     const r = land('?code=3f1b6c2e-9a7d-4c1e-8b2a-0d5e6f7a8b9c');
     expect(r.go).toHaveBeenCalledWith('laforge://auth?code=3f1b6c2e-9a7d-4c1e-8b2a-0d5e6f7a8b9c');
     expect(r.replaceState).toHaveBeenCalledWith(null, '', '/desktop-return');
-    expect(r.title).toBe('Signed in');
+    expect(r.title).toBe('Finish signing in');
   });
 
   it('says what went wrong and still hands back, so the app stops waiting', () => {

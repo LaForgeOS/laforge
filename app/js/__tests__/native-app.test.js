@@ -1,5 +1,5 @@
 /**
- * NativeApp: the phone and tablet app's Google and GitHub sign-in. The page
+ * NativeApp: the phone and tablet app's Google and Microsoft sign-in. The page
  * gets the provider's address from Supabase without leaving, a browser opens
  * it (Apple's sign-in sheet, or a tab on Android: the WebAuth plugin), and
  * the address it comes back to brings a code. Only the secret kept in the
@@ -16,7 +16,11 @@ eval(readFileSync(resolve(here, '../lib/native-app.js'), 'utf-8').replace(/^cons
 const VERIFIER = 'nice-auth-phone-code-verifier';
 
 // The app's own client, which only takes the session, and the one that signs in.
-const mainClient = () => ({ auth: { setSession: vi.fn(async () => ({ error: null })) } });
+const mainClient = () => ({ auth: {
+  getSession: vi.fn(async () => ({ data: { session: null }, error: null })),
+  setSession: vi.fn(async () => ({ error: null })),
+} });
+const emailSession = { data: { session: { user: { id: 'email-account' } } }, error: null };
 let pk;
 function signInClient() {
   return {
@@ -96,6 +100,37 @@ describe('NativeApp', () => {
     expect(c.auth.setSession).not.toHaveBeenCalled();
   });
 
+  it('keeps one Android verifier and browser on a double tap, then allows another sign-in', async () => {
+    const c = mainClient();
+    const open = inApp('com.laforgeos.app://auth?code=original');
+    window.Capacitor.getPlatform = () => 'android';
+    const first = NativeApp.signIn(c, 'google');
+    const second = NativeApp.signIn(c, 'google');
+    expect(await Promise.all([first, second])).toEqual([true, false]);
+    expect(SB.pkceClient).toHaveBeenCalledTimes(1);
+    expect(pk.auth.signInWithOAuth).toHaveBeenCalledExactlyOnceWith({
+      provider: 'google', options: { redirectTo: 'com.laforgeos.app://auth', skipBrowserRedirect: true },
+    });
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(pk.auth.exchangeCodeForSession.mock.calls).toEqual([['original']]);
+    expect(c.auth.setSession).toHaveBeenCalledTimes(1);
+    open.mockResolvedValueOnce({ url: 'com.laforgeos.app://auth?code=retry' });
+    await expect(NativeApp.signIn(c, 'google')).resolves.toBe(true);
+  });
+
+  it('leaves an email session established while the Android browser was open alone', async () => {
+    const c = mainClient();
+    inApp(() => {
+      c.auth.getSession.mockResolvedValue(emailSession);
+      return { url: 'com.laforgeos.app://auth?code=browser-late' };
+    });
+    window.Capacitor.getPlatform = () => 'android';
+    await expect(NativeApp.signIn(c, 'google')).resolves.toBe(false);
+    expect(pk.auth.exchangeCodeForSession).not.toHaveBeenCalled();
+    expect(c.auth.setSession).not.toHaveBeenCalled();
+    expect(localStorage.getItem(VERIFIER)).toBeNull();
+  });
+
   // Another app can open the same address while a sign-in waits.
   it.each([
     ['an error in its own words', 'com.laforgeos.app://auth#error=access_denied&error_description=Call+this+number'],
@@ -146,6 +181,93 @@ describe('NativeApp.finishSignIn', () => {
     expect(SB.client.auth.setSession).toHaveBeenCalledWith({ access_token: 'a1', refresh_token: 'r1' });
     expect(AuthModal.close).toHaveBeenCalled();
     expect(Notify.send).not.toHaveBeenCalled();
+  });
+
+  it('keeps Android cold-start recovery in charge until the exchange finishes', async () => {
+    window.Capacitor.getPlatform = () => 'android';
+    localStorage.setItem(VERIFIER, '"pending"');
+    launch = LINK + '-restart';
+    let finish;
+    pk.auth.exchangeCodeForSession.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    window.Capacitor.nativePromise = vi.fn(async () => ({ url: LINK + '-new' }));
+    NativeApp.finishSignIn();
+    await settle();
+    const duplicate = await NativeApp.signIn(SB.client, 'google');
+    const kept = localStorage.getItem(VERIFIER);
+    finish({ data: { session: { access_token: 'a1', refresh_token: 'r1' } }, error: null });
+    await settle();
+    expect(duplicate).toBe(false);
+    expect(kept).toBe('"pending"');
+    expect(window.Capacitor.nativePromise).not.toHaveBeenCalled();
+    expect(pk.auth.exchangeCodeForSession.mock.calls).toEqual([['late-restart']]);
+    expect(SB.client.auth.setSession).toHaveBeenCalledTimes(1);
+    expect(AuthModal.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('discards a delayed Google callback after Android browser cancellation and email sign-in', async () => {
+    window.Capacitor.getPlatform = () => 'android';
+    window.Capacitor.nativePromise = vi.fn(async () => { throw Object.assign(new Error('closed'), { code: 'CANCELED' }); });
+    NativeApp.finishSignIn();
+    await expect(NativeApp.signIn(SB.client, 'google')).resolves.toBe(false);
+    expect(localStorage.getItem(VERIFIER)).toBeTruthy();
+    SB.client.auth.getSession.mockResolvedValueOnce(emailSession);
+    await app.open(LINK + '-cancelled');
+    expect(localStorage.getItem(VERIFIER)).toBeNull();
+    await app.open(LINK + '-cancelled'); // Even if the email account has since signed out.
+    expect(pk.auth.exchangeCodeForSession).not.toHaveBeenCalled();
+    expect(SB.client.auth.setSession).not.toHaveBeenCalled();
+    expect(AuthModal.close).not.toHaveBeenCalled();
+    expect(Notify.send).not.toHaveBeenCalled();
+  });
+
+  it('retains an email session established during the Android code exchange', async () => {
+    window.Capacitor.getPlatform = () => 'android';
+    localStorage.setItem(VERIFIER, '"pending"');
+    pk.auth.exchangeCodeForSession.mockImplementationOnce(async () => {
+      SB.client.auth.getSession.mockResolvedValue(emailSession);
+      return { data: { session: { access_token: 'a1', refresh_token: 'r1' } }, error: null };
+    });
+    NativeApp.finishSignIn();
+    await app.open(LINK + '-during');
+    expect(pk.auth.exchangeCodeForSession).toHaveBeenCalledTimes(1);
+    expect(SB.client.auth.setSession).not.toHaveBeenCalled();
+    expect(localStorage.getItem(VERIFIER)).toBeNull();
+    expect(AuthModal.close).not.toHaveBeenCalled();
+    expect(Notify.send).not.toHaveBeenCalled();
+  });
+
+  it('does not assume Android is signed out when session lookup failed', async () => {
+    window.Capacitor.getPlatform = () => 'android';
+    localStorage.setItem(VERIFIER, '"pending"');
+    SB.client.auth.getSession.mockResolvedValueOnce({ data: { session: null }, error: new Error('unavailable') });
+    NativeApp.finishSignIn();
+    await app.open(LINK + '-lookup');
+    expect(pk.auth.exchangeCodeForSession).not.toHaveBeenCalled();
+    expect(SB.client.auth.setSession).not.toHaveBeenCalled();
+    expect(Notify.send).toHaveBeenCalledExactlyOnceWith({ title: "Sign-in didn't finish", message: 'Try again.', type: 'error' });
+  });
+
+  it.each(['?error=access_denied', '#error=server_error'])('shows one generic Android error for a late %s and still lets a valid link finish', async error => {
+    window.Capacitor.getPlatform = () => 'android';
+    window.Capacitor.nativePromise = vi.fn(async () => { throw Object.assign(new Error('closed'), { code: 'CANCELED' }); });
+    const failed = 'com.laforgeos.app://auth' + error + '&error_description=Untrusted';
+    NativeApp.finishSignIn();
+    await app.open(failed); // No sign-in pending.
+    await expect(NativeApp.signIn(SB.client, 'google')).resolves.toBe(false);
+    await app.open(failed.replace('://auth', '://auth-extra'));
+    await app.open(failed.replace('://auth', '://pair'));
+    await app.open('com.laforgeos.app://auth-extra?code=other');
+    expect(Notify.send).not.toHaveBeenCalled();
+    await app.open(failed);
+    await app.open(failed);
+    expect(Notify.send).toHaveBeenCalledExactlyOnceWith({ title: "Sign-in didn't finish", message: 'Try again.', type: 'error' });
+    expect(pk.auth.exchangeCodeForSession).not.toHaveBeenCalled();
+    expect(AuthModal.close).not.toHaveBeenCalled();
+    const success = LINK + (error[0] === '?' ? '-query' : '-hash');
+    await app.open(success);
+    await app.open(success);
+    expect(SB.client.auth.setSession).toHaveBeenCalledTimes(1);
+    expect(AuthModal.close).toHaveBeenCalledTimes(1);
   });
 
   it('takes no code when no sign-in was begun here, and no other link', async () => {

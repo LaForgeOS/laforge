@@ -51,6 +51,7 @@ contextBridge.exposeInMainWorld('NiceDesktop', {
 
   // laforge:// links: the user's browser handing a sign-in back (app-link.js).
   appLinks: {
+    ...(process.platform === 'darwin' ? { googleSignIn: url => call('desktop:google-sign-in', url) } : {}),
     /** The links that came in since last asked, each once: [{ kind: 'connected', service } | { kind: 'auth', code } | { kind: 'auth', error }]. */
     take: () => call('desktop:take-app-links'),
     /** fn() when a link comes in; take() then has it. Returns an unsubscribe. */

@@ -41,9 +41,15 @@ describe('the bundle', () => {
   const declared = sources.flatMap(({ f, text }) =>
     [...text.matchAll(/^(const|let|var|function|async function|class)\s+([A-Za-z_$][\w$]*)/gm)].map(m => ({ f, kind: m[1], name: m[2] })));
 
-  it('joins the page\'s scripts in page order, less the screens that load later', () => {
+  it('leaves the desktop sign-in bridge to Electron', () => {
+    expect(appScriptTags(HTML).map(s => s.file)).toContain('js/lib/desktop-links.js');
+    expect(files).not.toContain('js/lib/desktop-links.js');
+    expect(min).not.toContain('laforgeos.com/desktop-return');
+  });
+
+  it('joins web scripts in page order, less the screens that load later', () => {
     const later = new Set(Object.values(LAZY).flat());
-    expect(files).toEqual(appScriptTags(HTML).map(s => s.file).filter(f => !later.has(f)));
+    expect(files).toEqual(appScriptTags(HTML).map(s => s.file).filter(f => !later.has(f) && f !== 'js/lib/desktop-links.js'));
     let at = -1;
     for (const f of files) {
       const next = combined.indexOf(`/* === app/${f} === */`);

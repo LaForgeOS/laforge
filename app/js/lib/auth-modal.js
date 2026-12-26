@@ -359,6 +359,7 @@ const AuthModal = (() => {
   }
 
   async function _handleOAuth(provider, name, fromSignup) {
+    if (typeof DesktopLinks !== 'undefined' && DesktopLinks.pending) return;
     const errEl = document.getElementById(fromSignup ? 'am-su-error' : 'am-si-error');
     if (fromSignup && !_termsAccepted(errEl)) return;
     if (errEl) errEl.textContent = '';
@@ -375,11 +376,11 @@ const AuthModal = (() => {
         if (await NativeApp.signIn(c, provider)) close();
         return;
       }
-      // In the desktop app, sign-in happens in the user's own browser and
-      // comes back through a laforge:// link (DesktopLinks).
+      // DesktopLinks waits for the system session or the browser's return link.
       if (typeof DesktopLinks !== 'undefined' && DesktopLinks.isDesktop()) {
         if (errEl) { errEl.style.color = 'var(--accent)'; errEl.textContent = 'Finish signing in in your browser.'; }
         if (await DesktopLinks.signIn(c, provider)) close();
+        else if (errEl) errEl.textContent = '';
         return;
       }
       const { error } = await c.auth.signInWithOAuth({

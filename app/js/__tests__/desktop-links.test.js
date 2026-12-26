@@ -141,3 +141,98 @@ describe('DesktopLinks', () => {
     expect(pk.auth.exchangeCodeForSession).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('Google on Mac with more than one copy installed', () => {
+  function macClient() {
+    return { auth: { getSession: vi.fn(async () => ({ data: { session: null } })), setSession: vi.fn(async () => ({})) } };
+  }
+
+  it('does not replace a session when the app cannot confirm its status', async () => {
+    mac();
+    const main = macClient();
+    main.auth.getSession.mockResolvedValue({ error: new Error('session unavailable') });
+    await expect(DesktopLinks.signIn(main, 'google')).rejects.toThrow("Sign-in didn't finish. Try again.");
+    expect(main.auth.setSession).not.toHaveBeenCalled();
+  });
+
+  function mac() {
+    const d = desktop();
+    d.platform = 'darwin';
+    d.appLinks.googleSignIn = vi.fn(async () => 'mac-code');
+    return d;
+  }
+
+  it('uses the initiating system session even when another app owns laforge links', async () => {
+    const d = mac();
+    const main = macClient();
+    const done = DesktopLinks.signIn(main, 'google');
+    await tick();
+    expect(window.open).not.toHaveBeenCalled();
+    expect(pk.auth.signInWithOAuth.mock.calls[0][0].options.redirectTo).toBe('com.laforgeos.app://auth');
+    expect(d.appLinks.googleSignIn).toHaveBeenCalledOnce();
+    await expect(done).resolves.toBe(true);
+    expect(pk.auth.exchangeCodeForSession).toHaveBeenCalledWith('mac-code');
+    expect(main.auth.setSession).toHaveBeenCalledOnce();
+  });
+
+  it('allows a retry after cancellation, without two simultaneous browsers or a stray callback', async () => {
+    const d = mac();
+    const main = macClient();
+    let finish;
+    d.appLinks.googleSignIn.mockImplementationOnce(() => new Promise(r => { finish = r; }));
+    const first = DesktopLinks.signIn(main, 'google');
+    const next = DesktopLinks.signIn(main, 'google');
+    await tick();
+    expect(pk.auth.signInWithOAuth).toHaveBeenCalledOnce();
+    d.send({ kind: 'auth', code: 'stale' });
+    await tick();
+    finish(null);
+    await expect(Promise.all([first, next])).resolves.toEqual([false, false]);
+    expect(pk.auth.exchangeCodeForSession).not.toHaveBeenCalled();
+    await expect(DesktopLinks.signIn(main, 'google')).resolves.toBe(true);
+    expect(main.auth.setSession).toHaveBeenCalledOnce();
+  });
+
+  it('discards a late Google result when the user has already signed in with email', async () => {
+    const d = mac();
+    const main = macClient();
+    let finish;
+    d.appLinks.googleSignIn.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const first = DesktopLinks.signIn(main, 'google');
+    await tick();
+    main.auth.getSession.mockResolvedValue({ data: { session: { user: { id: 'already-signed-in' } } } });
+    finish('late-code');
+    await expect(first).resolves.toBe(false);
+    expect(pk.auth.exchangeCodeForSession).not.toHaveBeenCalled();
+    expect(main.auth.setSession).not.toHaveBeenCalled();
+    expect(DesktopLinks.pending).toBe(false);
+  });
+
+  it('keeps the email session even when it arrives during Google’s exchange', async () => {
+    mac();
+    const main = macClient();
+    let finish;
+    pk.auth.exchangeCodeForSession.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const first = DesktopLinks.signIn(main, 'google');
+    await tick();
+    main.auth.getSession.mockResolvedValue({ data: { session: { user: { id: 'already-signed-in' } } } });
+    finish({ data: { session: { access_token: 'a1', refresh_token: 'r1' } } });
+    await expect(first).resolves.toBe(false);
+    expect(main.auth.setSession).not.toHaveBeenCalled();
+  });
+
+  it('does not let an extra tap start a second exchange while the first one is finishing', async () => {
+    mac();
+    let finish;
+    pk.auth.exchangeCodeForSession.mockImplementationOnce(() => new Promise(r => { finish = r; }));
+    const main = macClient();
+    const first = DesktopLinks.signIn(main, 'google');
+    await tick();
+    expect(pk.auth.exchangeCodeForSession).toHaveBeenCalledOnce();
+    const next = DesktopLinks.signIn(main, 'google');
+    finish({ data: { session: { access_token: 'a1', refresh_token: 'r1' } } });
+    await Promise.all([first, next]);
+    expect(main.auth.setSession).toHaveBeenCalledOnce();
+    expect(pk.auth.signInWithOAuth).toHaveBeenCalledOnce();
+  });
+});
