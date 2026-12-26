@@ -38,3 +38,24 @@ test('the built return page requests the current sign-in script', async ({ reque
   const src = '/desktop-return.js' + (built ? '?v=' + tag : '');
   expect(html).toContain(`<script src="${src}">`);
 });
+
+test('Open LaForge appears only when there is a result to return', async ({ page, baseURL }) => {
+  const site = new URL(baseURL).origin;
+  await page.route('**/*', route => new URL(route.request().url()).origin === site ? route.continue() : route.abort());
+  await page.goto('/desktop-return.html');
+  const open = page.locator('#open-app');
+  await expect(open).toHaveCount(1);
+  await expect(open).toBeHidden({ timeout: 2000 });
+
+  // Capture the handoff in memory so the system never opens an installed app.
+  const link = await page.evaluate(() => {
+    let result;
+    DesktopReturn.run({ search: '?code=example', hash: '', pathname: '/desktop-return' },
+      url => { result = url; }, () => {});
+    return result;
+  });
+  expect(link).toBe('laforge://auth?code=example');
+  await expect(open).toBeVisible();
+  await expect(open).toHaveAttribute('href', link);
+  await expect(page.getByRole('heading')).toHaveText('Finish signing in');
+});
