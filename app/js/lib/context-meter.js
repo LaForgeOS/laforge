@@ -66,12 +66,12 @@ const ContextMeter = (() => {
 
   /** The ring: ink on a gray track, with a dot past 80% and 95%. Hovering or
       focusing it slides its words open at its left, in the same row. */
-  function html(m) {
+  function html(m, id = 'nc-ctx') {
     if (!m) return '';
     const lv = level(m.ratio);
     const C = 2 * Math.PI * 7;
     const fill = Math.max(0, Math.min(1, m.ratio)) * C;
-    return `<button type="button" class="nc-ctx is-${lv}" id="nc-ctx" aria-label="${Utils.escAttr(label(m))}">`
+    return `<button type="button" class="nc-ctx is-${lv}" id="${Utils.escAttr(id)}" aria-label="${Utils.escAttr(label(m))}">`
       + `<span class="nc-ctx-text" aria-hidden="true"><span><span class="nc-ctx-word">Context </span>${Utils.esc(full(m))}</span></span>`
       + `<svg viewBox="0 0 18 18" width="16" height="16" aria-hidden="true">`
       + `<circle class="nc-ctx-track" cx="9" cy="9" r="7"/>`

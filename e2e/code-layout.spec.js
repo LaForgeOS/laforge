@@ -227,6 +227,85 @@ test.describe('Code layout', () => {
     await expect(page.locator('#code-session-pop .code-session-name')).toHaveText(['New session', 'The login work', 'Session number 2 renamed', 'Session number 1']);
   });
 
+  test('Code shares the NICE prompt layout and keeps permissions and Send available without voice', async ({ page }) => {
+    const panel = form => form.evaluate(el => {
+      const style = getComputedStyle(el);
+      const size = sel => el.querySelector(sel).getBoundingClientRect().height;
+      return {
+        background: style.backgroundColor, radius: style.borderRadius, padding: style.padding,
+        width: el.getBoundingClientRect().width, height: el.getBoundingClientRect().height,
+        input: size('textarea'), add: size('button[aria-label^="Add files"]'), send: size('button[type="submit"]'),
+      };
+    });
+    const size = { width: 1520, height: 960 };
+    await page.setViewportSize(size);
+    await page.goto('./');
+    await page.locator('#nc-input').fill('Compare the plans');
+    const nice = await panel(page.locator('#nc-prompt'));
+    await page.goto('about:blank');
+    await openCode(page, size);
+    await page.locator('#code-panel-close').click();
+    const code = page.locator('#code-prompt');
+    await expect(code.locator('a[href="#/voice"], .nc-mic, .nc-voice')).toHaveCount(0);
+    await expect(code.getByRole('button', { name: 'Send', exact: true })).toBeVisible();
+    await page.locator('#code-input').fill('Compare the plans');
+    expect(await panel(code)).toEqual(nice);
+    const model = code.locator('#code-model .mode-menu-trigger');
+    const send = code.locator('#code-send');
+    const mode = code.locator('#code-mode .mode-menu-trigger');
+    const rect = await model.boundingBox();
+    expect(rect.x).toBeGreaterThan((await mode.boundingBox()).x + 200);
+    expect((await send.boundingBox()).x - rect.x - rect.width).toBeLessThan(12);
+    for (const width of [800, 520, 360]) {
+      await page.setViewportSize({ width, height: 600 });
+      await page.locator('#code-input').fill('');
+      await page.locator('#code-session').focus();
+      for (const button of [mode, model, send]) {
+        await expect(button).toBeVisible();
+        const box = await button.boundingBox();
+        expect(box.x + box.width).toBeLessThanOrEqual(width);
+      }
+    }
+  });
+
+  test('the square Stop button replaces Send while Code works and drops a late reply', async ({ page }) => {
+    await openCode(page, { width: 1520, height: 960 });
+    const input = page.locator('#code-input');
+    const send = page.locator('#code-send');
+    const working = page.locator('.code-msg-working');
+    await expect(send).toHaveAccessibleName('Send');
+    await scriptModel(page, ['click', 'Escape'].map(() => ({
+      hold: true, content: [{ type: 'text', text: 'Discard this reply.' }], stop_reason: 'end_turn',
+    })));
+    for (const method of ['click', 'Escape']) {
+      await input.fill('Review the latest changes');
+      const meter = page.locator('#code-ctx');
+      const estimate = await meter.getAttribute('aria-label');
+      expect(estimate).toMatch(/about [1-9]/);
+      await input.press('Enter');
+      await page.waitForFunction(() => typeof window.__letGo === 'function');
+      await expect(working).toContainText('Working…');
+      expect(await meter.getAttribute('aria-label')).toBe(estimate);
+      await expect(send).toHaveAccessibleName('Stop');
+      const square = send.locator('.nc-stop-square');
+      await expect(square).toBeVisible();
+      const box = await square.boundingBox();
+      expect(box.width).toBe(box.height);
+      await input.fill('My next draft');
+      if (method === 'click') await send.click();
+      else await input.press('Escape');
+      await expect(send).toHaveAccessibleName('Stopping');
+      await expect(send).toHaveAttribute('aria-disabled', 'true');
+      await letGo(page);
+      await expect(working).toHaveCount(0);
+      await expect(send).toHaveAccessibleName('Send');
+      await expect(send).toBeEnabled();
+      await expect(square).toHaveCount(0);
+      await expect(input).toHaveValue('My next draft');
+      await expect(page.locator('#code-thread')).not.toContainText('Discard this reply.');
+    }
+  });
+
   test('the model menu opens inside the window, and its button gives way in a narrow prompt', async ({ page }) => {
     const rect = (loc) => loc.evaluate(el => { const r = el.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom) }; });
     for (const [width, height] of [[1280, 800], [800, 600], [520, 600]]) {
@@ -610,7 +689,8 @@ test.describe('Code layout', () => {
   });
 
   test('what arrives under a reader further up is offered, one press away', async ({ page }) => {
-    const thread = Array.from({ length: 12 }, (_, i) => turn(i)).flat();
+    // Leave a full page above the reader even with compact fallback fonts.
+    const thread = Array.from({ length: 20 }, (_, i) => turn(i)).flat();
     const long = Array.from({ length: 30 }, (_, i) => 'Line ' + (i + 1) + ' of what was found.').join('\n\n');
     const latest = page.locator('#code-latest');
     const top = () => page.locator('#code-thread').evaluate(el => Math.round(el.scrollTop));
@@ -715,6 +795,7 @@ test.describe('Code layout', () => {
       expect(line).toBeGreaterThan(10);
       await turnWheel(-3, 1);
       expect(Math.abs(await top() - (here - 3 * line))).toBeLessThanOrEqual(1);
+      expect(here - 3 * line).toBeGreaterThan(high);
       await turnWheel(-1, 2);
       expect(Math.abs(await top() - (here - 3 * line - high))).toBeLessThanOrEqual(1);
       await expect(latest).toBeVisible();

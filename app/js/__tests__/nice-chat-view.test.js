@@ -2905,9 +2905,15 @@ describe('NiceChatView effort', () => {
     send();
     await flush();
     calls[0].opts.onDelta('The first paragraph');
-    el.querySelector('#nc-stop').focus();
-    el.querySelector('#nc-stop').click();
+    const stop = el.querySelector('#nc-stop');
+    expect(stop.getAttribute('aria-label')).toBe('Stop');
+    expect(stop.querySelector('.nc-stop-square[aria-hidden="true"]')).not.toBeNull();
+    expect(stop.querySelector('svg')).toBeNull();
+    stop.focus();
+    stop.click();
     // Its button goes, and the keyboard is in the box, not on nothing.
+    expect(el.querySelector('#nc-stop')).toBeNull();
+    expect(el.querySelector('#nc-send')).not.toBeNull();
     expect(document.activeElement).toBe(el.querySelector('#nc-input'));
     const reply = () => ChatStore.messages(c.id)[1];
     expect(reply()).toMatchObject({ status: 'stopped', text: 'The first paragraph' });
