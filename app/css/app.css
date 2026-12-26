@@ -2020,6 +2020,37 @@ html:not([data-theme]) .app-main,
 }
 .auth-sub { font-family:var(--font-b); font-size:var(--text-sm); letter-spacing:var(--tracking-normal); color:var(--text-muted); text-align:center; text-wrap:balance; margin:0; }
 
+.auth-brand {
+  display:flex; flex-direction:column; align-items:center; gap:8px; width:100%; margin-bottom:10px;
+  font:400 14px/1.35 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  letter-spacing:-.015em; text-align:center; color:var(--text-muted);
+}
+/* Use the same transparent wordmark on light and dark surfaces. */
+.auth-logo {
+  width:min(224px, 90%); aspect-ratio:1352 / 360;
+  background-color:var(--text); background-color:light-dark(#0a0a0a, #fafafa);
+  -webkit-mask:url('/assets/laforge/laforge-lockup-light.png') center / contain no-repeat;
+  mask:url('/assets/laforge/laforge-lockup-light.png') center / contain no-repeat;
+}
+/* Leave room for the longer sign-up form on a short phone. */
+@media (max-height:780px) {
+  @container auth (max-width:649px) {
+    .auth-card:has(.auth-brand) { gap:10px; }
+    .auth-card:has(.auth-brand) .auth-core { min-height:0; container:auth-art / size; }
+    .auth-brand { margin:0; gap:3px; font-size:13px; }
+    .auth-logo { width:min(196px, 90%); }
+    .auth-card:has(.auth-brand) + .auth-foot { padding-top:8px; }
+  }
+  @container auth-art (max-height:44px) {
+    .auth-core > .jv-pp-reactor { visibility:hidden; }
+  }
+}
+@media (max-height:600px) {
+  @container auth (max-width:649px) {
+    .auth-card:has(.auth-brand) .auth-core { display:none; }
+  }
+}
+
 /* Sign in / Sign up: one switch, a pill in a pill, as the menu's light and
    dark is. */
 .auth-tabs { display:flex; width:100%; gap:2px; padding:3px; border-radius:999px; background:color-mix(in srgb, var(--text) 8%, transparent); }
@@ -2032,7 +2063,7 @@ html:not([data-theme]) .app-main,
 .auth-tab.active { color:var(--text); background:color-mix(in srgb, var(--text) 16%, transparent); }
 /* A light theme lifts the chosen side to white instead. */
 :is([data-theme="nice"], [data-theme="office"]) .auth-tab.active { background:#fff; }
-.auth-tab:focus-visible, .auth-submit:focus-visible, :is(.auth-google-btn, .auth-github-btn):focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.auth-tab:focus-visible, .auth-submit:focus-visible, :is(.auth-google-btn, .auth-microsoft-btn):focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 
 .auth-form { display:flex; flex-direction:column; gap:var(--space-lg); width:100%; }
 .auth-field { display:flex; flex-direction:column; gap:6px; }
@@ -2111,18 +2142,17 @@ html:not([data-theme]) .app-main,
 
 /* Social sign-in buttons: a logo each, side by side */
 .auth-providers { display:flex; gap:8px; }
-.auth-google-btn, .auth-github-btn {
+.auth-google-btn, .auth-microsoft-btn {
   position:relative; display:flex; align-items:center; justify-content:center;
   flex:1; height:var(--auth-h, 40px); padding:0; border:1px solid var(--border); border-radius:999px;
   background:var(--bg-alt); color:var(--text);
   cursor:pointer; transition:border-color .15s, background .15s;
 }
-.auth-google-btn:hover { border-color:var(--accent); background:rgba(255,255,255,.04); }
-.auth-github-btn:hover { border-color:var(--mono, #6e40c9); background:color-mix(in srgb, var(--mono, #6e40c9) 8%, transparent); }
+.auth-google-btn:hover, .auth-microsoft-btn:hover { border-color:var(--accent); background:rgba(255,255,255,.04); }
 /* NICE light has no borders, and the box is the page's own colour: the
    buttons take a wash of the text colour so they read as buttons. */
-:is([data-theme="nice"],[data-theme="nice-dark"]) :is(.auth-google-btn, .auth-github-btn) { background:var(--tint); }
-:is([data-theme="nice"],[data-theme="nice-dark"]) :is(.auth-google-btn, .auth-github-btn):hover { background:color-mix(in srgb, var(--text) 11%, transparent); }
+:is([data-theme="nice"],[data-theme="nice-dark"]) :is(.auth-google-btn, .auth-microsoft-btn) { background:var(--tint); }
+:is([data-theme="nice"],[data-theme="nice-dark"]) :is(.auth-google-btn, .auth-microsoft-btn):hover { background:color-mix(in srgb, var(--text) 11%, transparent); }
 .auth-divider {
   display:flex; align-items:center; gap:var(--space-md); color:var(--text-muted);
   font-family:var(--font-b); font-size:var(--text-xs); letter-spacing:var(--tracking-normal);

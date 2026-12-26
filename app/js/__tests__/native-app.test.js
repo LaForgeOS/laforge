@@ -38,6 +38,17 @@ function inApp(back) {
 describe('NativeApp', () => {
   afterEach(() => { delete window.Capacitor; });
 
+  it.each(['ios', 'android'])('requests just email for Microsoft with the app callback on %s', async os => {
+    inApp('com.laforgeos.app://auth?code=test');
+    window.Capacitor.getPlatform = () => os;
+    await expect(NativeApp.signIn(mainClient(), 'azure')).resolves.toBe(true);
+    expect(pk.auth.signInWithOAuth).toHaveBeenCalledWith({
+      provider: 'azure',
+      options: { scopes: 'email', redirectTo: 'com.laforgeos.app://auth', skipBrowserRedirect: true },
+    });
+    expect(pk.auth.exchangeCodeForSession).toHaveBeenCalledWith('test');
+  });
+
   it('is off in a browser and the desktop app', () => {
     expect(NativeApp.isApp()).toBe(false);
     expect(NativeApp.platform()).toBe('');

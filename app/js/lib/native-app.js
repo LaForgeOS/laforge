@@ -6,7 +6,7 @@
 ═══════════════════════════════════════════════════════════════════ */
 
 const NativeApp = (() => {
-  // Where Google and GitHub send the sign-in back to: the app's own
+  // Where Google and Microsoft send the sign-in back to: the app's own
   // address, which Apple's sign-in sheet watches for (WebAuthPlugin in
   // mobile/ios/App/App/CapacitorView.swift). On Android another app may
   // claim it too, so it brings only a code (SB.pkceClient).
@@ -63,7 +63,7 @@ const NativeApp = (() => {
   }
 
   /**
-   * Google or GitHub sign-in in the phone app: Supabase gives the provider's
+   * Google or Microsoft sign-in in the phone app: Supabase gives the provider's
    * address without leaving the page, a browser opens it (Apple's sign-in
    * sheet, a tab on Android), and the code it brings back signs the page in.
    * Resolves false when the person closes the browser, true once signed in;
@@ -78,7 +78,7 @@ const NativeApp = (() => {
     try {
       const { data, error } = await pk.auth.signInWithOAuth({
         provider,
-        options: { redirectTo: RETURN_URL, skipBrowserRedirect: true },
+        options: { ...(provider === 'azure' ? { scopes: 'email' } : {}), redirectTo: RETURN_URL, skipBrowserRedirect: true },
       });
       if (error) throw error;
       const back = await cap.nativePromise('WebAuth', 'start', { url: data.url, callbackScheme: SCHEME });

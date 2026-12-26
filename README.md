@@ -55,7 +55,13 @@ npm run ios          # copies the web app into the iOS project and opens it in X
 npm run android      # the same for the Android project, in Android Studio
 ```
 
-They bundle the same `app/`, `public/` and `assets/` as the desktop app and serve them from `capacitor://localhost` on iPhone and `https://localhost` on Android. Google and GitHub sign-in open Apple's sign-in sheet, or a browser tab on Android, and come back to `com.laforgeos.app://auth`, which must be in Supabase Auth's redirect URLs. Code stays in the desktop app: in the phone app, Code is Remote (`app/js/lib/remote.js`, `app/js/views/remote.js`). The desktop app's Remote page shows a QR code holding a `com.laforgeos.app://pair` link with a fresh 256-bit key; the phone keeps the key, and the two exchange AES-GCM-sealed messages over a Supabase Realtime broadcast channel named after a hash of the key. The desktop acts only for a phone signed in to the same account, and only through Code's own approvals.
+They bundle the same `app/`, `public/` and `assets/` as the desktop app and serve them from `capacitor://localhost` on iPhone and `https://localhost` on Android. Google and Microsoft sign-in open Apple's sign-in sheet, or a browser tab on Android, and come back to `com.laforgeos.app://auth`, which must be in Supabase Auth's redirect URLs. Code stays in the desktop app: in the phone app, Code is Remote (`app/js/lib/remote.js`, `app/js/views/remote.js`). The desktop app's Remote page shows a QR code holding a `com.laforgeos.app://pair` link with a fresh 256-bit key; the phone keeps the key, and the two exchange AES-GCM-sealed messages over a Supabase Realtime broadcast channel named after a hash of the key. The desktop acts only for a phone signed in to the same account, and only through Code's own approvals.
+
+### Microsoft sign-in
+
+The dialog and Profile page offer Microsoft when the Supabase project's public Auth settings report `external.azure` as enabled. This uses the Azure sign-in provider with the email scope. It does not connect Microsoft 365.
+
+For a separate deployment, follow [Supabase's Microsoft setup](https://supabase.com/docs/guides/auth/social-sign-in/auth-azure). Register the project's Supabase Auth callback in Microsoft Entra, configure the verified email claim (`xms_edov`), and choose the intended tenant and supported account types. Configure the provider in Supabase Auth and allow the web app's `/app/` URL, the desktop return page (`https://laforgeos.com/desktop-return` here) and the mobile return URL above. Keep provider credentials in the service settings.
 
 ## History
 

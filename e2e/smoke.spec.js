@@ -681,6 +681,26 @@ test.describe('Auth Flow', () => {
 // Dashboard & Agentic Features
 // ═══════════════════════════════════════════════════════════════════
 
+async function expectSignInBrand(page) {
+  const brand = page.locator('.auth-card .auth-brand');
+  const logo = brand.getByRole('img', { name: 'LaForge' });
+  await expect(logo).toBeVisible();
+  await expect(brand).toHaveText('The open-source AI workspace');
+  await expect(logo).toHaveCSS('mask-image', /laforge-lockup-light\.png/);
+  const [box, tabs] = await Promise.all([brand.boundingBox(), page.locator('.auth-tabs').boundingBox()]);
+  expect(box.y + box.height).toBeLessThan(tabs.y);
+  expect(Math.abs(box.x + box.width / 2 - tabs.x - tabs.width / 2)).toBeLessThan(1);
+  const wrap = await page.locator('.auth-wrap').boundingBox();
+  const middle = wrap.x + wrap.width / 2;
+  if (wrap.width >= 800 && page.viewportSize().width > page.viewportSize().height) {
+    const art = await page.locator('.auth-core').boundingBox();
+    expect(tabs.x).toBeGreaterThan(middle);
+    expect(art.x + art.width / 2).toBeLessThan(middle);
+  } else if (wrap.width < 650) {
+    expect(Math.abs(tabs.x + tabs.width / 2 - middle)).toBeLessThan(1);
+  }
+}
+
 test.describe('Sign-in window', () => {
   test.use({ signInWindow: true });
   test('comes up once as the app opens signed out, and closing it leaves the app', async ({ page }) => {
@@ -692,6 +712,7 @@ test.describe('Sign-in window', () => {
     // The sign-in page's own form and picture, under the header: no title,
     // no card, nothing of the page beneath showing through.
     await expect(box.locator('.auth-card .auth-core .core-reactor')).toBeVisible();
+    await expectSignInBrand(page);
     const at = await box.evaluate((b) => {
       const r = b.getBoundingClientRect(), x = b.querySelector('.auth-modal-close').getBoundingClientRect(), s = getComputedStyle(b.querySelector('.auth-card'));
       return { top: r.top, rest: innerHeight - r.bottom, solid: !/^rgba\(.*, 0?\.?\d*\)$|transparent/.test(getComputedStyle(b).backgroundColor), card: s.borderTopWidth + s.boxShadow + s.backgroundColor, close: x.top >= r.top, behind: document.elementFromPoint(r.left + 8, r.bottom - 8)?.closest('.auth-modal') === b };
@@ -700,7 +721,8 @@ test.describe('Sign-in window', () => {
     expect(at).toEqual({ top: page.viewportSize().width <= 768 ? 60 : 52, rest: 0, solid: true, card: '0pxnonergba(0, 0, 0, 0)', close: true, behind: true });
     // The bar it replaced is gone, and the page starts at the top.
     await expect(page.locator('.app-banner')).toHaveCount(0);
-    for (const name of ['Google', 'GitHub']) await expect(box.getByRole('button', { name: 'Sign in with ' + name })).toBeVisible();
+    await expect(box.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();
+    await expect(box.locator('.auth-providers:visible button')).toHaveCount(1);
     await expect(box.getByRole('link', { name: 'Privacy', exact: true })).toBeVisible();
     // It has the keyboard, whatever the page under it does.
     await page.waitForTimeout(600);
@@ -778,6 +800,7 @@ test.describe('Sign-in page', () => {
     await page.evaluate(() => { location.hash = '#/profile'; });
     await expect(page.locator('.auth-card')).toBeVisible();
     await expect(page.getByRole('heading', { level: 1, name: 'Sign in to LaForge' })).toBeVisible();
+    await expectSignInBrand(page);
     // Its own heading does: no "Profile" row.
     await expect(page.locator('#app-page-head')).toBeHidden();
     // Over the form, NICE's core from the voice screen, moving.
@@ -825,14 +848,11 @@ test.describe('Sign-in page', () => {
       .filter(n => n.getClientRects().length)
       .map(n => ({ h: n.offsetHeight, round: parseFloat(getComputedStyle(n).borderTopLeftRadius) >= n.offsetHeight / 2 - 1 })));
     const signIn = await pills();
-    expect(signIn).toHaveLength(5);
+    expect(signIn).toHaveLength(4);
     const tall = await page.evaluate(() => matchMedia('(pointer: coarse)').matches) ? 44 : 40;
     expect(signIn.every(x => x.h === tall && x.round)).toBe(true);
-    // The other accounts are one row of logos, each still named. Read at one
-    // instant, as the opening menu may still be moving the page.
-    for (const n of ['Google', 'GitHub']) await expect(page.getByRole('button', { name: 'Continue with ' + n, includeHidden: true }).first()).toBeAttached();
-    const row = await page.locator('#form-signin [data-oauth]').evaluateAll(list => list.map(x => x.getBoundingClientRect().top));
-    expect(new Set(row).size).toBe(1);
+    // When the provider check is offline, only Google is offered.
+    await expect(page.locator('#form-signin .auth-providers button')).toHaveAccessibleName('Continue with Google');
     if (phone) await page.keyboard.press('Escape');
     // A forgotten password starts from the email typed here.
     await page.locator('#si-forgot-btn').dispatchEvent('click');

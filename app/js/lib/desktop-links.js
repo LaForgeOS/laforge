@@ -74,7 +74,7 @@ const DesktopLinks = (() => {
   }
 
   /**
-   * Google, Microsoft ('azure') or GitHub sign-in: Supabase gives the
+   * Google or Microsoft ('azure') sign-in: Supabase gives the
    * provider's address with a PKCE challenge, the user's browser opens it,
    * and the code it hands back is exchanged here, with the verifier only this
    * page has, for a session that then signs the app in. Resolves true once
@@ -87,7 +87,7 @@ const DesktopLinks = (() => {
     if (!pk) throw new Error('Service unavailable');
     const { data, error } = await pk.auth.signInWithOAuth({
       provider,
-      options: { redirectTo: RETURN_URL, skipBrowserRedirect: true },
+      options: { ...(provider === 'azure' ? { scopes: 'email' } : {}), redirectTo: RETURN_URL, skipBrowserRedirect: true },
     });
     if (error) throw error;
     if (!data || typeof data.url !== 'string' || !data.url.startsWith('https://')) throw new Error('Could not start signing in. Try again.');
