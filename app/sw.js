@@ -23,6 +23,7 @@ const PRECACHE_ASSETS = [
   '/app/manifest.json',
   '/app/icons/icon-192.png',
   '/app/icons/icon-512.png',
+  '/assets/laforge/laforge-lockup-light.png',
 ];
 
 // The page's own scripts and stylesheets, read from the page itself so the

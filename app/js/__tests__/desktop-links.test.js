@@ -130,6 +130,10 @@ describe('DesktopLinks', () => {
     const first = DesktopLinks.signIn(main, 'google');
     await tick();
     const second = DesktopLinks.signIn(main, 'azure');
+    expect(pk.auth.signInWithOAuth).toHaveBeenLastCalledWith({
+      provider: 'azure',
+      options: { scopes: 'email', redirectTo: 'https://laforgeos.com/desktop-return', skipBrowserRedirect: true },
+    });
     await expect(first).resolves.toBe(false);
     await tick();
     d.send({ kind: 'auth', code: 'code-2' });

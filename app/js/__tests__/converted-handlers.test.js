@@ -25,9 +25,9 @@ describe('ProfileView sign-in card', () => {
 
   it('starts OAuth for the provider on the button, and asks for the terms on sign up', async () => {
     const { el } = await mountView(ProfileView);
-    el.querySelector('#form-signin [data-oauth="github"]').click();
+    el.querySelector('#form-signin [data-oauth="google"]').click();
     await flush();
-    expect(SB.client.auth.signInWithOAuth).toHaveBeenCalledWith(expect.objectContaining({ provider: 'github' }));
+    expect(SB.client.auth.signInWithOAuth).toHaveBeenCalledWith(expect.objectContaining({ provider: 'google' }));
     SB.client.auth.signInWithOAuth.mockClear();
     el.querySelector('#form-signup [data-oauth="google"]').click();
     await flush();

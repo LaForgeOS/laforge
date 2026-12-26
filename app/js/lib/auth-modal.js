@@ -21,6 +21,11 @@ const AuthModal = (() => {
   // minimum_password_length is the rule; this only says so before asking.
   const MIN_PASSWORD = 8;
   const MIN_PASSWORD_TEXT = `Use at least ${MIN_PASSWORD} characters.`;
+  const BRAND = `
+          <div class="auth-brand">
+            <span class="auth-logo" role="img" aria-label="LaForge"></span>
+            <span>The open-source AI workspace</span>
+          </div>`;
   // The foot of the sign-in page and of this window.
   const FOOT = `
           <div class="auth-foot">
@@ -44,6 +49,7 @@ const AuthModal = (() => {
         <h2 class="sr-only" id="am-heading">${HEADINGS.signin}</h2>
         <p class="sr-only" id="am-why">Sign in to continue</p>
         <div class="auth-core" aria-hidden="true"></div>
+        ${BRAND}
         <div class="auth-tabs">
           <button type="button" class="auth-tab active" data-tab="signin" aria-pressed="true">Sign in</button>
           <button type="button" class="auth-tab" data-tab="signup" aria-pressed="false">Sign up</button>
@@ -73,10 +79,6 @@ const AuthModal = (() => {
               <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#4285F4" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#34A853" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#EA4335" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
               <span class="sr-only">Sign in with Google</span>
             </button>
-            <button type="button" class="auth-github-btn" id="am-github-btn" title="GitHub">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
-              <span class="sr-only">Sign in with GitHub</span>
-            </button>
           </div>
         </form>
 
@@ -105,10 +107,6 @@ const AuthModal = (() => {
               <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#4285F4" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#34A853" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#EA4335" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
               <span class="sr-only">Sign up with Google</span>
             </button>
-            <button type="button" class="auth-github-btn" id="am-github-btn-su" title="GitHub">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
-              <span class="sr-only">Sign up with GitHub</span>
-            </button>
           </div>
         </form>`);
     _tell(message, opts.show);
@@ -123,7 +121,7 @@ const AuthModal = (() => {
     why.textContent = message;
     why.className = show ? 'auth-sub' : 'sr-only';
     // Shown, it stands by the switch it is about; the picture is over both.
-    if (show) _overlay.querySelector('.auth-core').after(why);
+    if (show) _overlay.querySelector('.auth-tabs').before(why);
   }
 
   // The window: the sign-in page's own layout (.auth-wrap, .auth-card,
@@ -216,9 +214,63 @@ const AuthModal = (() => {
     document.getElementById('am-form-signin').addEventListener('submit', _handleSignIn);
     document.getElementById('am-form-signup').addEventListener('submit', _handleSignUp);
     document.getElementById('am-forgot-btn').addEventListener('click', _handleForgotPassword);
-    for (const [id, name] of [['google', 'Google'], ['github', 'GitHub']]) {
-      document.getElementById(`am-${id}-btn`).addEventListener('click', () => _handleOAuth(id, name, false));
-      document.getElementById(`am-${id}-btn-su`).addEventListener('click', () => _handleOAuth(id, name, true));
+    offerMicrosoft(_overlay, signup => _handleOAuth('azure', 'Microsoft', signup));
+    document.getElementById('am-google-btn').addEventListener('click', () => _handleOAuth('google', 'Google', false));
+    document.getElementById('am-google-btn-su').addEventListener('click', () => _handleOAuth('google', 'Google', true));
+  }
+
+  // Microsoft sign-in is independent of the Microsoft 365 connector. Older
+  // servers reject a disabled provider on a raw error page. Only offer it
+  // after the public sign-in settings say it is available.
+  let _microsoftCheck = null;
+  async function _microsoftEnabled() {
+    const res = await Utils.fetchWithin(SB._url + '/auth/v1/settings', {
+      headers: { apikey: SB._key }, cache: 'no-store',
+    }, 5000);
+    return res.ok && (await res.json())?.external?.azure === true;
+  }
+
+  // Recheck only forms still on screen when the connection returns. The
+  // listener holds no reference to a dialog that has since been closed.
+  const _retryMicrosoft = new WeakMap();
+  function _backOnline() {
+    for (const row of document.querySelectorAll('.auth-providers')) {
+      const retry = _retryMicrosoft.get(row);
+      if (!retry) continue;
+      _retryMicrosoft.delete(row);
+      retry();
+    }
+  }
+
+  async function offerMicrosoft(root, start) {
+    const rows = root.querySelectorAll('.auth-providers');
+    if (!rows.length || !SB._url || !SB._key) return;
+    try {
+      // Profile can redraw as it subscribes to the current user. Share
+      // the pending check and let later visits read fresh settings.
+      if (!_microsoftCheck) _microsoftCheck = _microsoftEnabled().finally(() => { _microsoftCheck = null; });
+      if (!await _microsoftCheck) return;
+    } catch {
+      if (rows[0].isConnected) {
+        _retryMicrosoft.set(rows[0], () => offerMicrosoft(root, start));
+        window.addEventListener('online', _backOnline, { once: true });
+      }
+      return;
+    }
+    for (const row of rows) {
+      if (!root.contains(row) || row.querySelector('.auth-microsoft-btn')) continue;
+      const signup = row.closest('form').id.endsWith('signup');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'auth-microsoft-btn';
+      btn.title = 'Microsoft';
+      btn.setAttribute('aria-label', signup ? 'Sign up with Microsoft' : 'Sign in with Microsoft');
+      btn.innerHTML = `<svg width="18" height="18" viewBox="0 0 21 21" aria-hidden="true">
+        <path fill="#f25022" d="M0 0h10v10H0z"/><path fill="#7fba00" d="M11 0h10v10H11z"/>
+        <path fill="#00a4ef" d="M0 11h10v10H0z"/><path fill="#ffb900" d="M11 11h10v10H11z"/>
+      </svg>`;
+      btn.addEventListener('click', () => start(signup));
+      row.appendChild(btn);
     }
   }
 
@@ -233,12 +285,16 @@ const AuthModal = (() => {
     document.cookie = `${K}=1; path=/; SameSite=Lax` + (on || app ? '; max-age=0' : '');
   }
 
+  function _submitButton(id) {
+    return document.getElementById(`am-${id}-btn`);
+  }
+
   async function _handleSignIn(e) {
     e.preventDefault();
     const email = document.getElementById('am-si-email').value;
     const pass  = document.getElementById('am-si-pass').value;
     const errEl = document.getElementById('am-si-error');
-    const btn   = document.getElementById('am-si-btn');
+    const btn   = _submitButton('si');
 
     errEl.style.color = '';
     errEl.textContent = '';
@@ -272,7 +328,7 @@ const AuthModal = (() => {
     const email = document.getElementById('am-su-email').value;
     const pass  = document.getElementById('am-su-pass').value;
     const errEl = document.getElementById('am-su-error');
-    const btn   = document.getElementById('am-su-btn');
+    const btn   = _submitButton('su');
 
     errEl.style.color = '';
     errEl.textContent = '';
@@ -328,7 +384,7 @@ const AuthModal = (() => {
       }
       const { error } = await c.auth.signInWithOAuth({
         provider,
-        options: { redirectTo: RETURN_URL },
+        options: { ...(provider === 'azure' ? { scopes: 'email' } : {}), redirectTo: RETURN_URL },
       });
       if (error) throw error;
       close();
@@ -449,7 +505,7 @@ const AuthModal = (() => {
     const pass  = document.getElementById('am-rs-pass').value;
     const pass2 = document.getElementById('am-rs-pass2').value;
     const errEl = document.getElementById('am-rs-error');
-    const btn   = document.getElementById('am-rs-btn');
+    const btn   = _submitButton('rs');
 
     errEl.style.color = '';
     errEl.textContent = '';
@@ -489,5 +545,5 @@ const AuthModal = (() => {
 
   const _esc = Utils.esc;
 
-  return { open, close, openPasswordReset, openPasswordChange, sendReset, sayRefused, keep, SIGNED_UP, MIN_PASSWORD, FOOT };
+  return { open, close, offerMicrosoft, openPasswordReset, openPasswordChange, sendReset, sayRefused, keep, SIGNED_UP, MIN_PASSWORD, BRAND, FOOT };
 })();

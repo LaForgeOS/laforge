@@ -1,7 +1,7 @@
 /**
  * OAuth signup terms gate. #884 made the terms checkbox required on both
  * email signup forms, but the OAuth buttons are type="button" and never
- * trigger the form's native validation — a Google/Microsoft/GitHub signup
+ * trigger the form's native validation — a Google or Microsoft signup
  * used to sail past the checkbox on both surfaces. These tests pin the
  * handler-level guard: OAuth from the signup tab requires the checkbox,
  * OAuth from the sign-in tab is untouched.
@@ -71,9 +71,9 @@ describe('ProfileView._handleOAuth — signup terms gate', () => {
 
   it('proceeds from the signup tab once terms are checked', async () => {
     document.getElementById('su-accept').checked = true;
-    await ProfileView._handleOAuth('github', true);
+    await ProfileView._handleOAuth('azure', true);
     expect(signInWithOAuth).toHaveBeenCalledWith(
-      expect.objectContaining({ provider: 'github' })
+      expect.objectContaining({ provider: 'azure' })
     );
     expect(document.getElementById('su-error').textContent).toBe('');
   });
@@ -109,18 +109,11 @@ describe('AuthModal — signup terms gate', () => {
     expect(document.getElementById('am-si-error').textContent).toBe('');
   });
 
-  it('blocks GitHub signup when terms are unchecked', async () => {
-    document.getElementById('am-github-btn-su').click();
-    await Promise.resolve();
-    expect(signInWithOAuth).not.toHaveBeenCalled();
-    expect(document.getElementById('am-su-error').textContent).toMatch(/Terms of Service/);
-  });
-
   // A button for one that is off at the server led to a page of raw words.
   it('offers only the ways in that are switched on, in the window and on Profile', () => {
     const el = document.createElement('div');
     ProfileView.render(el);
-    for (const at of [document, el]) expect([...at.querySelectorAll('.auth-providers button')].map(b => b.title)).toEqual(['Google', 'GitHub', 'Google', 'GitHub']);
+    for (const at of [document, el]) expect([...at.querySelectorAll('.auth-providers button')].map(b => b.title)).toEqual(['Google', 'Google']);
   });
 
   it('proceeds with Google signup once terms are checked', async () => {
@@ -152,8 +145,8 @@ describe('AuthModal — signup terms gate', () => {
 
   // Supabase appends '#access_token=…' to the return address. A '#' already in
   // it (the old '/app/#/') hid the tokens from the client and sign-in failed.
-  it.each(['am-google-btn', 'am-github-btn'])('%s returns to an address without a #', async (id) => {
-    document.getElementById(id).click();
+  it('Google returns to an address without a #', async () => {
+    document.getElementById('am-google-btn').click();
     await vi.waitFor(() => expect(signInWithOAuth).toHaveBeenCalled());
     expect(signInWithOAuth.mock.calls.at(-1)[0].options.redirectTo).toBe(`${location.origin}/app/`);
   });
@@ -405,16 +398,16 @@ describe('OAuth in the iPhone and iPad app', () => {
 
   it('signs in through the app sheet from both sign-in surfaces, with no page redirect', async () => {
     AuthModal.open();
-    document.getElementById('am-github-btn').click();
-    await vi.waitFor(() => expect(NativeApp.signIn).toHaveBeenCalledWith(SB.client, 'github'));
+    document.getElementById('am-google-btn').click();
+    await vi.waitFor(() => expect(NativeApp.signIn).toHaveBeenCalledWith(SB.client, 'google'));
     document.body.innerHTML = '<div class="auth-error" id="si-error"></div>';
-    await ProfileView._handleOAuth('google');
-    expect(NativeApp.signIn).toHaveBeenLastCalledWith(SB.client, 'google');
+    await ProfileView._handleOAuth('azure');
+    expect(NativeApp.signIn).toHaveBeenLastCalledWith(SB.client, 'azure');
     expect(signInWithOAuth).not.toHaveBeenCalled();
   });
 });
 
-describe('Google, Microsoft and GitHub sign-in in the desktop app', () => {
+describe('Google and Microsoft sign-in in the desktop app', () => {
   const signIn = vi.fn(async () => true);
   beforeEach(() => {
     signIn.mockClear();
@@ -427,10 +420,10 @@ describe('Google, Microsoft and GitHub sign-in in the desktop app', () => {
     document.body.innerHTML = '';
     AuthModal.close();
     AuthModal.open();
-    document.getElementById('am-github-btn').click();
-    await vi.waitFor(() => expect(signIn).toHaveBeenCalledWith(SB.client, 'github'));
+    document.getElementById('am-google-btn').click();
+    await vi.waitFor(() => expect(signIn).toHaveBeenCalledWith(SB.client, 'google'));
     expect(signInWithOAuth).not.toHaveBeenCalled();
-    await vi.waitFor(() => expect(document.getElementById('am-github-btn')).toBeNull());
+    await vi.waitFor(() => expect(document.getElementById('am-google-btn')).toBeNull());
   });
 
   it('says where to finish while it waits', async () => {
@@ -459,7 +452,7 @@ describe('"Keep me signed in"', () => {
   beforeEach(() => { AuthModal.keep(true); });
   afterEach(() => { AuthModal.keep(true); });
 
-  it('off, marks a sign-in with Google, Microsoft or GitHub as an email one', async () => {
+  it('off, marks a sign-in with Google or Microsoft as an email one', async () => {
     document.body.innerHTML = '<input type="checkbox" id="si-remember"><div id="si-error"></div>';
     await ProfileView._handleOAuth('google', false);
     expect(marked()).toEqual(['1', '1', true]);
@@ -473,7 +466,7 @@ describe('"Keep me signed in"', () => {
     AuthModal.close();
     AuthModal.open();
     document.getElementById('am-si-remember').checked = false;
-    document.getElementById('am-github-btn').click();
+    document.getElementById('am-google-btn').click();
     await new Promise(r => setTimeout(r));
     expect(marked()).toEqual(['1', '1', true]);
   });
@@ -554,5 +547,110 @@ describe('the sign-up and new-password forms', () => {
     expect(page.querySelector('#su-error').getAttribute('role')).toBe('status');
     expect(page.querySelector('#su-name').autocomplete).toBe('name');
     expect(page.querySelector('#su-name').maxLength).toBe(300);
+  });
+});
+
+describe('Microsoft on the sign-in page and in the dialog', () => {
+  const settings = vi.fn();
+  beforeEach(() => {
+    AuthModal.close();
+    document.body.innerHTML = '<main></main>';
+    SB._url = 'https://auth.example';
+    SB._key = 'public-test';
+    vi.spyOn(Utils, 'fetchWithin').mockImplementation(settings);
+    signInWithOAuth.mockClear();
+  });
+  afterEach(() => {
+    AuthModal.close();
+    delete SB._url;
+    delete SB._key;
+    vi.restoreAllMocks();
+    settings.mockReset();
+  });
+  const show = () => {
+    ProfileView.render(document.querySelector('main'));
+    AuthModal.open();
+  };
+  const enabled = { ok: true, json: async () => ({ external: { azure: true } }) };
+  it('offers only Google then Microsoft on both tabs in both forms', async () => {
+    settings.mockResolvedValue(enabled);
+    show();
+    await vi.waitFor(() => expect(document.querySelectorAll('.auth-microsoft-btn')).toHaveLength(4));
+    for (const row of document.querySelectorAll('.auth-providers')) {
+      expect([...row.querySelectorAll('button')].map(b => b.title)).toEqual(['Google', 'Microsoft']);
+    }
+  });
+  it('shares an in-flight check across a Profile redraw and the dialog, then checks anew', async () => {
+    let finish;
+    settings.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    // State.onScoped immediately calls its listener for an already known signed-out user.
+    vi.spyOn(State, 'onScoped').mockImplementation((key, fn) => { if (key === 'user') fn(null); });
+    show();
+    finish(enabled);
+    await new Promise(resolve => setTimeout(resolve));
+    expect(settings).toHaveBeenCalledTimes(1);
+    expect(document.querySelectorAll('.auth-microsoft-btn')).toHaveLength(4);
+    AuthModal.close();
+    settings.mockResolvedValueOnce({ ok: true, json: async () => ({ external: { azure: false } }) });
+    AuthModal.open();
+    await new Promise(resolve => setTimeout(resolve));
+    expect(settings).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('.auth-modal .auth-microsoft-btn')).toBeNull();
+  });
+  it('offers Microsoft after reconnecting without replacing the open forms or starting sign-in', async () => {
+    settings.mockRejectedValue(new Error('offline'));
+    show();
+    const email = document.querySelector('#am-si-email');
+    email.value = 'reader@example.test';
+    await new Promise(resolve => setTimeout(resolve));
+    expect(document.querySelectorAll('.auth-microsoft-btn')).toHaveLength(0);
+    settings.mockResolvedValue(enabled);
+    window.dispatchEvent(new Event('online'));
+    await new Promise(resolve => setTimeout(resolve));
+    expect(document.querySelectorAll('.auth-microsoft-btn')).toHaveLength(4);
+    expect(document.querySelector('#am-si-email').value).toBe('reader@example.test');
+    window.dispatchEvent(new Event('online'));
+    expect(settings).toHaveBeenCalledTimes(2);
+    expect(signInWithOAuth).not.toHaveBeenCalled();
+  });
+  it('does not retry settings for a closed dialog', async () => {
+    settings.mockRejectedValue(new Error('offline'));
+    AuthModal.open();
+    await new Promise(resolve => setTimeout(resolve));
+    AuthModal.close();
+    window.dispatchEvent(new Event('online'));
+    expect(settings).toHaveBeenCalledTimes(1);
+  });
+  it.each([false, 'false', null, 'error', 'offline'])('omits Microsoft for settings %s', async value => {
+    settings.mockImplementation(async () => {
+      if (value === 'offline') throw new Error('offline');
+      return { ok: value !== 'error', json: async () => ({ external: { azure: value === 'error' ? true : value } }) };
+    });
+    show();
+    await new Promise(resolve => setTimeout(resolve));
+    expect(settings).toHaveBeenCalled();
+    expect(document.querySelectorAll('.auth-microsoft-btn')).toHaveLength(0);
+    expect(document.querySelectorAll('.auth-providers button')).toHaveLength(4);
+  });
+  it.each(['am-', ''])('uses only email and keeps the signup gate for %s', async prefix => {
+    settings.mockResolvedValue({ ok: true, json: async () => ({ external: { azure: true } }) });
+    show();
+    await vi.waitFor(() => expect(document.querySelectorAll('.auth-microsoft-btn')).toHaveLength(4));
+    expect(settings).toHaveBeenCalledWith('https://auth.example/auth/v1/settings', {
+      headers: { apikey: 'public-test' }, cache: 'no-store',
+    }, 5000);
+    const button = tab => document.querySelector('#' + prefix + 'form-' + tab + ' .auth-microsoft-btn');
+    expect(button('signin').getAttribute('aria-label')).toBe('Sign in with Microsoft');
+    button('signup').click();
+    expect(signInWithOAuth).not.toHaveBeenCalled();
+    expect(document.getElementById(prefix + 'su-error').textContent).toMatch(/Terms/);
+    document.getElementById(prefix + 'su-accept').checked = true;
+    button('signup').click();
+    button('signin').click();
+    expect(signInWithOAuth).toHaveBeenCalledTimes(2);
+    for (const [opts] of signInWithOAuth.mock.calls) {
+      expect(opts).toEqual({ provider: 'azure', options: { scopes: 'email', redirectTo: location.origin + '/app/' } });
+    }
+    await Promise.resolve();
   });
 });
