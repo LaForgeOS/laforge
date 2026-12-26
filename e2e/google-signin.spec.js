@@ -29,20 +29,37 @@ test('Google sign-in uses the web callback from both the dialog and Profile', as
   }
 });
 
-test('the built return page requests the current sign-in script', async ({ request }) => {
-  const built = (await (await request.get('./')).text()).includes('nice.bundle.min.js');
-  const html = await (await request.get('/desktop-return.html')).text();
-  const js = await request.get('/desktop-return.js');
+// The source server keeps the marketing site under /site. The production
+// build moves its pages and their root-relative assets to the site root.
+async function siteRoot(request) {
+  const app = await request.get('./');
+  expect(app.ok()).toBe(true);
+  return (await app.text()).includes('nice.bundle.min.js') ? '' : '/site';
+}
+
+test('the return page requests the current sign-in script', async ({ request }) => {
+  const root = await siteRoot(request);
+  const html = await (await request.get(root + '/desktop-return.html')).text();
+  const js = await request.get(root + '/desktop-return.js');
   expect(js.ok()).toBe(true);
   const tag = createHash('sha256').update(await js.body()).digest('hex').slice(0, 12);
-  const src = '/desktop-return.js' + (built ? '?v=' + tag : '');
+  const src = '/desktop-return.js' + (root ? '' : '?v=' + tag);
   expect(html).toContain(`<script src="${src}">`);
 });
 
-test('Open LaForge appears only when there is a result to return', async ({ page, baseURL }) => {
+test('Open LaForge appears only when there is a result to return', async ({ page, request, baseURL }) => {
+  const root = await siteRoot(request);
   const site = new URL(baseURL).origin;
-  await page.route('**/*', route => new URL(route.request().url()).origin === site ? route.continue() : route.abort());
-  await page.goto('/desktop-return.html');
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== site) return route.abort();
+    if (root && ['/desktop-return.js', '/style.css'].includes(url.pathname)) {
+      url.pathname = root + url.pathname;
+      return route.continue({ url: url.href });
+    }
+    return route.continue();
+  });
+  await page.goto(root + '/desktop-return.html');
   const open = page.locator('#open-app');
   await expect(open).toHaveCount(1);
   await expect(open).toBeHidden({ timeout: 2000 });
