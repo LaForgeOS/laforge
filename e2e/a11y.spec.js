@@ -21,7 +21,7 @@ const PAGES = [
   ['/nice', '.nc-conductor-hint'],
   ['/shared/:shared', '.nc-shared-note'],
   ['/voice', '.voice-view'],
-  ['/code', '.code-empty'],
+  ['/code', '.code-view #code-input'],
   ['/remote', '.remote-lead'],
   ['/connections', '.mcp-tool-pill--off'],
   ['/scheduled', '.sched-item.is-off'],

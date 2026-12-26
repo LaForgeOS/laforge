@@ -1,6 +1,6 @@
 # LaForge
 
-LaForge is an open-source workspace for working with AI models: **NICE**, a chat where many models work on your projects, and **Code**, a coding agent for the folders on your computer, with a browser beside it. Use your own models: API keys for the major providers, or your own server (Ollama, LM Studio, llama.cpp, or anything that speaks OpenAI's API) on your computer, your network or the cloud. LaForge's hosted models are there too, for when you'd rather not set anything up.
+LaForge is an open-source workspace for working with AI models: **NICE**, a chat where many models work on your projects, and **Code**, a coding assistant that can also work in a folder on your computer. Use your own models: API keys for the major providers, or your own server (Ollama, LM Studio, llama.cpp, or anything that speaks OpenAI's API) on your computer, your network or the cloud. LaForge's hosted models are there too, for when you'd rather not set anything up.
 
 - Website: [laforgeos.com](https://laforgeos.com)
 - Licence: [Apache 2.0](LICENSE), © NICE SPACESHIP
@@ -9,12 +9,26 @@ LaForge is an open-source workspace for working with AI models: **NICE**, a chat
 ## What's here
 
 - `app/`: the web app, served at laforgeos.com/app. Plain JavaScript modules loaded in order by `app/index.html`, no build step.
-- `desktop/`: the Electron desktop app, which adds Code (a coding agent for a folder on your computer), the shared browser, and models on your own API keys and servers.
+- `desktop/`: the Electron desktop app, which adds local folder tools to Code, a shared browser, and models on your own API keys and servers.
 - `mobile/`: the iPhone, iPad and Android apps, the web app in a Capacitor shell.
 - `site/`: the laforgeos.com front page.
 - `e2e/` and `app/js/__tests__/`: the Playwright and Vitest suites.
 
 The app talks to LaForge's hosted backend (sign-in, the model proxy, connections and billing), which stays private.
+
+## Getting started with Code
+
+Choose **Code** on the web or desktop and type a question, paste a snippet or attach a file. The suggestions fill the prompt for you to edit. Chats stay on this device. Choose **New chat** to start another one.
+
+On desktop, choose **Open folder** to give Code access to a project. The default **Ask first** mode asks before edits and commands. Use the sidebar to switch between chats and folders. On narrow windows the drawer closes when you make a selection.
+
+The project panel includes Files, Search, Terminal, Diff and Browser. Select a search result to add its file and line number to the prompt. Three more tools work in the open folder.
+
+- **Git** — Open the repository root and choose **Refresh** to see the current branch and local changes. With a clean working tree, you can switch to an existing local branch or create a new one. Nothing is pushed.
+- **Tests** — Review the suggested test command or enter your own. Run it to see the output, reported totals and individual results when available. Choose **Failures only** to narrow a mixed list.
+- **Diagnostics** — Run a linter, compiler or type checker. Select a reported location to open it in Files. Use **+** to add one finding to the prompt before sending it.
+
+These three tools show the command and folder for approval each time. Only run commands in projects you trust. Test and check results stay in memory for the open folder and clear on a branch switch through Git.
 
 ## Running it
 
@@ -55,7 +69,7 @@ npm run ios          # copies the web app into the iOS project and opens it in X
 npm run android      # the same for the Android project, in Android Studio
 ```
 
-They bundle the same `app/`, `public/` and `assets/` as the desktop app and serve them from `capacitor://localhost` on iPhone and `https://localhost` on Android. Google and Microsoft sign-in open Apple's sign-in sheet, or a browser tab on Android, and come back to `com.laforgeos.app://auth`, which must be in Supabase Auth's redirect URLs. Code stays in the desktop app: in the phone app, Code is Remote (`app/js/lib/remote.js`, `app/js/views/remote.js`). The desktop app's Remote page shows a QR code holding a `com.laforgeos.app://pair` link with a fresh 256-bit key; the phone keeps the key, and the two exchange AES-GCM-sealed messages over a Supabase Realtime broadcast channel named after a hash of the key. The desktop acts only for a phone signed in to the same account, and only through Code's own approvals.
+They bundle the same `app/`, `public/` and `assets/` as the desktop app and serve them from `capacitor://localhost` on iPhone and `https://localhost` on Android. Google and Microsoft sign-in open Apple's sign-in sheet, or a browser tab on Android, and come back to `com.laforgeos.app://auth`, which must be in Supabase Auth's redirect URLs. In the native phone and tablet apps, Code is Remote (`app/js/lib/remote.js`, `app/js/views/remote.js`). The desktop app's Remote page shows a QR code holding a `com.laforgeos.app://pair` link with a fresh 256-bit key; the phone keeps the key, and the two exchange AES-GCM-sealed messages over a Supabase Realtime broadcast channel named after a hash of the key. The desktop acts only for a phone signed in to the same account, and only through Code's own approvals.
 
 ### Microsoft sign-in
 

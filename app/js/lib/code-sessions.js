@@ -5,7 +5,8 @@
    (Utils.KEYS.codeSessions), sessions grouped by the folder they belong
    to (its path). Like the recent folders list, they go with the computer
    and not with the LaForge account: they are about folders on its disk,
-   and Code works signed out too, on the user's own keys.
+   and Code works signed out too, on the user's own keys. Chats without
+   a folder use a separate chat: key per account (or guest).
 
    A session is { id, title, createdAt, updatedAt, thread, history, tasks,
    cut }:
@@ -96,7 +97,7 @@ const CodeSessions = (() => {
   function _shrink(data, keep, dropped) {
     const old = _oldest(data, keep);
     if (old) {
-      dropped.push(old.s.title);
+      dropped.push(old.root.startsWith('chat:') ? 'Code chat' : old.s.title);
       data.folders[old.root] = data.folders[old.root].filter(s => s !== old.s);
       if (!data.folders[old.root].length) delete data.folders[old.root];
       return true;
@@ -239,7 +240,7 @@ const CodeSessions = (() => {
     data.folders[root] = sessions.slice(0, MAX_SESSIONS);
     // The folders used longest ago go when there are too many.
     const roots = Object.keys(data.folders).filter(r => r !== root).sort((a, b) => (data.folders[b][0].updatedAt || 0) - (data.folders[a][0].updatedAt || 0));
-    for (const old of roots.slice(MAX_FOLDERS - 1)) { dropped.push(...data.folders[old].map(x => x.title)); delete data.folders[old]; }
+    for (const old of roots.slice(MAX_FOLDERS - 1)) { dropped.push(...data.folders[old].map(x => old.startsWith('chat:') ? 'Code chat' : x.title)); delete data.folders[old]; }
     const saved = _write(data, s, dropped);
     // Not written, the record is as it was, with all of them in it.
     return { id: s.id, title: s.title, saved, dropped: saved ? dropped : [] };
@@ -268,9 +269,11 @@ const CodeSessions = (() => {
   }
 
   /* ── Drafts: a folder's prompt box, as it was left ── */
-  function _readDrafts() {
+  // A signed-out draft is private to the tab making the trip to sign in.
+  const _draftStore = root => root === 'chat:guest' ? sessionStorage : localStorage;
+  function _readDrafts(root) {
     let data = null;
-    try { data = JSON.parse(localStorage.getItem(Utils.KEYS.codeDrafts) || 'null'); } catch { data = null; }
+    try { data = JSON.parse(_draftStore(root).getItem(Utils.KEYS.codeDrafts) || 'null'); } catch { data = null; }
     const out = {};
     if (!data || typeof data !== 'object' || Array.isArray(data)) return out;
     for (const [root, d] of Object.entries(data)) {
@@ -281,7 +284,7 @@ const CodeSessions = (() => {
 
   /** What was typed in the folder's prompt box and not sent, or ''. */
   function draft(root) {
-    const d = _readDrafts()[root];
+    const d = _readDrafts(root)[root];
     return d ? d.text : '';
   }
 
@@ -290,7 +293,7 @@ const CodeSessions = (() => {
    * is one too long to keep whole: half a message would be worse than none.
    */
   function keepDraft(root, text) {
-    const all = _readDrafts();
+    const all = _readDrafts(root);
     const t = String(text == null ? '' : text);
     const keep = !!t.trim() && t.length <= DRAFT_MAX;
     // Nothing to write when it is what is there already.
@@ -300,8 +303,8 @@ const CodeSessions = (() => {
     const roots = Object.keys(all).sort((a, b) => all[b].at - all[a].at);
     for (const old of roots.slice(MAX_FOLDERS)) delete all[old];
     try {
-      if (Object.keys(all).length) localStorage.setItem(Utils.KEYS.codeDrafts, JSON.stringify(all));
-      else localStorage.removeItem(Utils.KEYS.codeDrafts);
+      if (Object.keys(all).length) _draftStore(root).setItem(Utils.KEYS.codeDrafts, JSON.stringify(all));
+      else _draftStore(root).removeItem(Utils.KEYS.codeDrafts);
     } catch { /* storage full: the draft stays in the box, and is lost with a reload */ }
   }
 
