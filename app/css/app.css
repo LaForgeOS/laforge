@@ -1999,8 +1999,8 @@ html:not([data-theme]) .app-main,
 .auth-card .auth-core > .jv-pp-reactor:not(:has(> .tc-nice)) { inset:4%; }
 :is([data-theme="jarvis"] .auth-core .jv-pp-reactor:not([data-theme]), .auth-core .jv-pp-reactor[data-theme="jarvis"]) .jv-sch-hud { transform:translate(-50%,-50%) scale(var(--voice-fit, 1)); }
 :is([data-theme="jarvis"] .auth-core .jv-pp-reactor:not([data-theme]), .auth-core .jv-pp-reactor[data-theme="jarvis"]) .jv-arc-reactor { transform:translate(-50%,-50%) scale(calc(1.75 * var(--voice-fit, 1))); }
-/* On a wide page the form keeps to the left and the core fills the rest,
-   NICE's orbits about 70% of the page across, passing dimly behind the form.
+/* On a wide page the form keeps to the right and the core fills the rest,
+   its middle about 40% of the page across, passing dimly behind the form.
    By the page's own width, as the menu beside it may be open or shut. */
 .auth-wrap { container:auth / inline-size; position:relative; isolation:isolate; overflow:clip; }
 @media (orientation:landscape) {
@@ -2008,13 +2008,13 @@ html:not([data-theme]) .app-main,
     /* The foot goes with the form here, under its buttons: the two stand
        together in the middle of the page's height. */
     .auth-card, .auth-foot { --in:clamp(16px, 5cqw, 96px); }
-    .auth-card { flex:none; margin:auto auto 0 var(--in); }
-    .auth-wrap > .auth-foot { width:100%; max-width:320px; margin:0 auto auto var(--in); padding-top:32px; }
+    .auth-card { flex:none; margin:auto var(--in) 0 auto; }
+    .auth-wrap > .auth-foot { width:100%; max-width:320px; margin:0 var(--in) auto auto; padding-top:32px; }
     .auth-core {
-      position:absolute; z-index:-1; top:0; bottom:0; right:-5%; width:90%; max-height:none;
-      /* The form's right edge, from the core's left one: dim as far as that. */
+      position:absolute; z-index:-1; top:0; bottom:0; left:-5%; width:90%; max-height:none;
+      /* The form's left edge, from the core's right one: dim as far as that. */
       --edge:calc(clamp(16px, 5cqw, 96px) + 320px - 15cqw);
-      -webkit-mask-image:linear-gradient(to right, rgb(0 0 0 / .25) var(--edge), #000 max(45%, var(--edge) + 110px)); mask-image:linear-gradient(to right, rgb(0 0 0 / .25) var(--edge), #000 max(45%, var(--edge) + 110px));
+      -webkit-mask-image:linear-gradient(to left, rgb(0 0 0 / .25) var(--edge), #000 max(45%, var(--edge) + 110px)); mask-image:linear-gradient(to left, rgb(0 0 0 / .25) var(--edge), #000 max(45%, var(--edge) + 110px));
     }
   }
 }
