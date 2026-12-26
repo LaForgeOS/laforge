@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { appPolicy } from '../scripts/csp-hashes.js';
 import { test, expect, setTheme } from './test.js';
@@ -703,6 +704,21 @@ async function expectSignInBrand(page) {
 
 test.describe('Sign-in window', () => {
   test.use({ signInWindow: true });
+  test('uses the same current wordmark online and offline', async ({ request }) => {
+    const logo = '/assets/laforge/laforge-lockup-light.png';
+    const image = await request.get(logo);
+    expect(image.ok()).toBe(true);
+    const tag = createHash('sha256').update(await image.body()).digest('hex').slice(0, 12);
+    // The website stamps picture URLs. An unpackaged checkout uses local paths.
+    const built = (await (await request.get('./')).text()).includes('nice.bundle.min.js');
+    const address = built ? logo + '?v=' + tag : logo;
+    const css = await (await request.get('./css/app.css')).text();
+    const worker = await (await request.get('./sw.js')).text();
+    const references = css.match(/\/assets\/laforge\/laforge-lockup-light\.png[^"')\s]*/g);
+    expect(new Set(references)).toEqual(new Set([address]));
+    expect(worker).toContain("'" + address + "'");
+  });
+
   test('comes up once as the app opens signed out, and closing it leaves the app', async ({ page }) => {
     await waitForApp(page);
     const box = page.locator('.auth-modal');

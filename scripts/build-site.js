@@ -93,7 +93,8 @@ for (const f of ['app/css/app.css', 'public/css/theme.css', ...SITE_ASSETS.filte
 const { createHash } = require('crypto');
 const tagOf = f => createHash('sha256').update(readFileSync(resolve(OUT, f))).digest('hex').slice(0, 12);
 const sitePages = readdirSync(OUT).filter(n => n.endsWith('.html'));
-for (const f of [...SITE_ASSETS, ...sitePages, 'app/index.html']) {
+// The sign-in style and the service worker's offline copy need the same URL.
+for (const f of [...SITE_ASSETS, ...sitePages, 'app/index.html', 'app/css/app.css', 'app/sw.js']) {
   const file = resolve(OUT, f);
   writeFileSync(file, tagPictures(readFileSync(file, 'utf8'), tagOf));
 }
