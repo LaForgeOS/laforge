@@ -1135,11 +1135,12 @@ const NICE = (() => {
   // chats. Pages of no mode (Settings, Profile, Wallet…) keep the mode they
   // were opened from.
   const _onCodeRoute = () => /^#\/code(\?|$)/.test(location.hash);
+  const _mobileRemote = () => typeof RemoteView !== 'undefined' && typeof NativeApp !== 'undefined' && NativeApp.isApp();
   const _NICE_ROUTE = /^#\/(project\/|chat\/|(nice|voice)(\?|$)|$|\?)|^#?$/;
   let _lastMode = 'nice';
   function _modeOf() {
     const h = location.hash || '';
-    if (_onCodeRoute()) _lastMode = 'code';
+    if (_onCodeRoute() || (/^#\/remote(\?|$)/.test(h) && _mobileRemote())) _lastMode = 'code';
     else if (_NICE_ROUTE.test(h)) _lastMode = 'nice';
     return _lastMode;
   }
@@ -1388,14 +1389,14 @@ const NICE = (() => {
     if (host && host.recent) { try { folders = await host.recent(); } catch { folders = []; } }
     if (seq !== _folderSeq || _sidebarMode !== 'code') return;
     const esc = Utils.esc;
-    const remote = typeof RemoteView !== 'undefined' && typeof NativeApp !== 'undefined' && NativeApp.isApp();
-    const chats = !remote && typeof CodeView !== 'undefined' && CodeView.chats ? CodeView.chats() : null;
+    const chats = typeof CodeView !== 'undefined' && CodeView.chats ? CodeView.chats() : null;
     // Folder names and paths come from disk, where a name may hold quotes.
     const attr = Utils.escAttr;
     const refocus = _listPlace(el);
     _closeShipMenu();
     el.innerHTML = `
       ${chats ? `<button type="button" class="side-link side-code-chat" data-code-chat="">${Utils.icon('compose')}<span>New chat</span></button>` : ''}
+      ${_mobileRemote() ? `<a href="#/remote" class="side-link side-code-remote">${Utils.icon('monitor')}<span>Remote</span></a>` : ''}
       ${host ? `<a href="#/code?open=folder" class="side-link side-folder-open" title="Open folder">
         ${Utils.icon('folder')}<span>Open folder</span>
       </a>` : ''}
@@ -1410,8 +1411,7 @@ const NICE = (() => {
           </button>
         </div>`).join('')}
       ${chats?.list.length ? `<div class="side-group-hdr side-code-heading"><h2>Chats on this device</h2></div>
-        ${chats.list.map(c => `<button type="button" class="side-link side-code-chat${c.id === chats.current ? ' active' : ''}" data-code-chat="${attr(c.id)}" title="${attr(c.title)}"${c.id === chats.current ? ' aria-current="page"' : ''}><span>${esc(c.title)}</span></button>`).join('')}` : ''}
-      ${remote ? '<p class="side-empty">Your folders show here in the desktop app</p>' : ''}`;
+        ${chats.list.map(c => `<button type="button" class="side-link side-code-chat" data-code-chat="${attr(c.id)}" title="${attr(c.title)}"><span>${esc(c.title)}</span></button>`).join('')}` : ''}`;
     _currentFolder = chats?.active ? null : (folders.find(f => f.current) || {}).id || null;
     _highlightSidebarFolder();
     refocus();
@@ -1420,8 +1420,12 @@ const NICE = (() => {
   // Router clears links that carry a query on every route change, so the
   // open folder is marked again on nice:navsync, as the projects are.
   function _highlightSidebarFolder() {
-    document.querySelectorAll('#side-ships .side-folder').forEach(a => {
-      const on = _onCodeRoute() && a.dataset.folder === _currentFolder;
+    const code = _onCodeRoute();
+    const current = code && typeof CodeView !== 'undefined' && CodeView.chats?.().current;
+    document.querySelectorAll('#side-ships .side-folder, #side-ships [data-code-chat], #side-ships .side-code-remote').forEach(a => {
+      const on = a.classList.contains('side-code-remote') ? /^#\/remote(\?|$)/.test(location.hash)
+        : a.hasAttribute('data-code-chat') ? !!current && a.dataset.codeChat === current
+        : code && a.dataset.folder === _currentFolder;
       a.classList.toggle('active', on);
       if (on) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
@@ -2084,9 +2088,7 @@ const NICE = (() => {
     const whole = (view) => Object.assign(view, { ownHead: true });
     Router.on('/shared/:data', whole(lazy('SharedChatView', 'Shared chat', () => typeof SharedChatView !== 'undefined' ? SharedChatView : null))); // A chat shared by link (ChatShare)
     Router.on('/voice', whole(lazy('VoiceView', 'Voice', () => typeof VoiceView !== 'undefined' ? VoiceView : null))); // A spoken conversation with it
-    // Web and desktop support coding chats. Native mobile uses Remote.
-    const appRemote = typeof RemoteView !== 'undefined' && typeof NativeApp !== 'undefined' && NativeApp.isApp();
-    Router.on('/code', appRemote ? RemoteView : CodeView);
+    Router.on('/code', CodeView);
     if (typeof RemoteView !== 'undefined') Router.on('/remote', RemoteView); // Remote: pair a phone, or work a paired computer
     Router.on('/connections', ConnectionsView);      // Connectors (old ?tab=models links move on to Models)
     Router.on('/scheduled', lazy('ScheduledView', 'Scheduled', () => typeof ScheduledView !== 'undefined' ? ScheduledView : null)); // Scheduled chats (ChatSchedules)

@@ -222,3 +222,71 @@ test('project results fit every theme and pass the light and dark accessibility 
   expect(found).toEqual([]);
   expect(await commands(page)).toHaveLength(3);
 });
+
+test('a paired mobile app receives only the project results explicitly shared by this desktop', async ({ page, browser, baseURL }) => {
+  const phone = await browser.newContext({ baseURL, serviceWorkers: 'block', viewport: { width: 390, height: 844 }, hasTouch: true });
+  const origin = new URL(baseURL).origin;
+  try {
+    await phone.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    await phone.routeWebSocket('**/*', socket => socket.close());
+    await phone.addInitScript(() => {
+      sessionStorage.setItem('nice-signin-offered', '1');
+      window.Capacitor = {
+        isNativePlatform: () => true, getPlatform: () => 'android', nativePromise: async () => ({}),
+        Plugins: { App: { addListener() {}, getLaunchUrl: async () => null }, SystemBars: { setStyle: async () => {} } },
+      };
+    });
+    const mobile = await phone.newPage();
+    await mobile.goto('./#/code');
+    // Relay only local broadcast envelopes. Pairing, project selection,
+    // consent, serialization and both renderers use the app's own code.
+    for (const [here, there] of [[page, mobile], [mobile, page]]) {
+      await here.waitForFunction(() => State.get('guestMode') === true);
+      await here.exposeFunction('relay', packet => there.evaluate(p => window.receiveLocal(p), packet));
+      await here.evaluate(() => {
+        if (window.NiceDesktop) window.NiceDesktop.isDesktop = true;
+        State.set('user', { id: '00000000-0000-4000-8000-000000000001', email: 'code@example.test' });
+        SB.client.channel = topic => ({
+          on(type, { event }, fn) {
+            window.receiveLocal = p => { if (p.topic === topic && p.event === event) fn(p); };
+            return this;
+          },
+          subscribe(fn) { setTimeout(() => fn('SUBSCRIBED'), 0); },
+          async send(p) { await window.relay({ ...p, topic }); return 'ok'; },
+        });
+      });
+    }
+    const link = await page.evaluate(async () => (await RemoteHost.pair()).link);
+    expect(await mobile.evaluate(url => RemoteView.acceptLink(url), link)).toBe('');
+    await mobile.locator('#remote-tools-toggle').click();
+    const report = mobile.locator('#remote-results');
+    await expect(report).toContainText('Share tool results');
+    await page.locator('#code-tab-git').click();
+    await page.locator('#code-git-refresh').click();
+    await approve(page, ' status ');
+    await expect(page.locator('#code-git-current')).toHaveText('main');
+    await page.locator('#code-share-tools').check();
+    await expect(report).toContainText('main');
+    await expect(report).toContainText('cart.ts');
+    await mobile.locator('#remote-tab-tests').click();
+    await page.locator('#code-tab-tests').click();
+    await page.locator('#code-tests-command').fill('node --test');
+    await page.locator('#code-tests-run').click();
+    await approve(page, 'node --test');
+    await expect(report).toContainText('1 passed');
+    await expect(report).toContainText('1 failed');
+    await expect(report).toContainText('cart.test.js:5');
+    await mobile.locator('#remote-tab-diagnostics').click();
+    await page.locator('#code-tab-diagnostics').click();
+    await page.locator('#code-diagnostics-command').fill('npm run typecheck');
+    await page.locator('#code-diagnostics-run').click();
+    await approve(page, 'npm run typecheck');
+    await expect(report).toContainText('cart.ts:2:7');
+    await expect(report).toContainText('Invalid price type.');
+    await expect(report).not.toContainText('/test/cart');
+    await page.locator('#code-share-tools').uncheck();
+    await expect(report).toContainText('Share tool results');
+    await expect(report).not.toContainText('Invalid price type.');
+    expect(await commands(page)).toHaveLength(3);
+  } finally { await phone.close(); }
+});

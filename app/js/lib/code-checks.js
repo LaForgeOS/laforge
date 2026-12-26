@@ -35,7 +35,7 @@ const CodeChecks = (() => {
     return 'Finished · exit 0';
   }
 
-  function create({ host, root, run, active, changed, openFile, append, show }) {
+  function create({ host, root, run, active, changed, openFile, append, show, summaryChanged }) {
     const last = { tests: null, diagnostics: null };
     const panels = {};
     let suggestions;
@@ -109,7 +109,7 @@ const CodeChecks = (() => {
           if (view.running) {
             view.running = false;
             form.querySelector('button').disabled = false;
-            if (active()) { paint(kind); changed(); }
+            if (active()) { paint(kind); changed(); summaryChanged?.(); }
           }
         }
       });
@@ -121,12 +121,14 @@ const CodeChecks = (() => {
       const log = CodeTools.plainOutput([r.stdout, r.stderr, r.error].filter(Boolean).join('\n')).trimEnd();
       const data = parsed || CodeResults.parse(log, root);
       last[kind] = {
-        command, source, log, data, status: summary(r, data), duration,
+        command, source, log, data, status: summary(r, data), duration, updated: Date.now(),
         cut: data.truncated || r.stdoutTruncated || r.stderrTruncated,
         stoppedBackground: r.stoppedBackground,
       };
       if (!panels[kind]?.running) paint(kind);
       if (kind === 'tests') paint('diagnostics');
+      // A panel run invalidates Git in its finally block before publishing.
+      if (!panels[kind]?.running) summaryChanged?.();
     }
 
     // Commands that already ran through Code (or its single-command
@@ -236,15 +238,25 @@ const CodeChecks = (() => {
         if (!tests && last.tests) last.tests.data.diagnostics = [];
         paint('tests');
         paint('diagnostics');
+        summaryChanged?.();
         view.input.focus();
       });
       report.append(clear);
     }
 
-    return { panel, observe, clear() {
+    // Keep shell commands, logs and source labels private to the desktop report.
+    function result(kind) {
+      const item = last[kind];
+      if (!item) return null;
+      const { status, updated, data, cut } = item;
+      return { status, updated, data, cut };
+    }
+
+    return { panel, observe, result, clear() {
       last.tests = last.diagnostics = null;
       suggestions = null;
       for (const key of Object.keys(panels)) delete panels[key];
+      summaryChanged?.();
     } };
   }
   return { create };

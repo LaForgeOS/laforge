@@ -69,7 +69,11 @@ npm run ios          # copies the web app into the iOS project and opens it in X
 npm run android      # the same for the Android project, in Android Studio
 ```
 
-They bundle the same `app/`, `public/` and `assets/` as the desktop app and serve them from `capacitor://localhost` on iPhone and `https://localhost` on Android. Google and Microsoft sign-in open Apple's sign-in sheet, or a browser tab on Android, and come back to `com.laforgeos.app://auth`, which must be in Supabase Auth's redirect URLs. In the native phone and tablet apps, Code is Remote (`app/js/lib/remote.js`, `app/js/views/remote.js`). The desktop app's Remote page shows a QR code holding a `com.laforgeos.app://pair` link with a fresh 256-bit key; the phone keeps the key, and the two exchange AES-GCM-sealed messages over a Supabase Realtime broadcast channel named after a hash of the key. The desktop acts only for a phone signed in to the same account, and only through Code's own approvals.
+They bundle the same `app/`, `public/` and `assets/` as the desktop app and serve them from `capacitor://localhost` on iPhone and `https://localhost` on Android. Google and Microsoft sign-in open Apple's sign-in sheet, or a browser tab on Android, and come back to `com.laforgeos.app://auth`, which must be in Supabase Auth's redirect URLs.
+
+Code opens a standalone coding chat on Android, iPhone and iPad. You can ask questions, paste code and attach files without pairing. Code saves the chat history on that device. Choose **Remote** to work in a folder on a paired computer. In the desktop app, open Git, Tests or Diagnostics and select **Share tool results** for that folder. Open **Tools** in Remote to view the latest shared results. On tablets the panel opens beside or below chat when space permits. Phones and narrow windows use a drawer. Refresh Git and run checks on the computer. Sharing resets when you leave the folder, change accounts or restart.
+
+Remote (`app/js/lib/remote.js`, `app/js/views/remote.js`) requires the same account on both devices. The desktop app's Remote page shows a QR code holding a `com.laforgeos.app://pair` link with a fresh 256-bit key; the phone keeps the key, and the two exchange AES-GCM-sealed messages over a Supabase Realtime broadcast channel named after a hash of the key. The desktop acts only for a phone signed in to the same account, and only through Code's own approvals.
 
 ### Microsoft sign-in
 

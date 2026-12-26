@@ -1,9 +1,8 @@
 /* ═══════════════════════════════════════════════════════════════════
    LaForge — Remote View
    On the computer (desktop app): pair a phone or tablet with a QR code, and
-   see or remove the paired ones. Everywhere else, and as Code in the
-   phone and tablet app: work Code on a paired computer, following its
-   thread, sending messages, answering its questions and stopping it.
+   see or remove the paired ones. On a phone or tablet, follow Code on
+   a paired computer, send messages, answer questions and view results.
    The pairing and the encrypted channel are lib/remote.js.
 ═══════════════════════════════════════════════════════════════════ */
 
@@ -35,10 +34,14 @@ const RemoteView = (() => {
   let _as;                 // the account the page is open for: its id, '' for none, undefined until it is known
   let _offUser = null;
   let _joinSeq = 0;
+  let _tools = null;
+  let _fresh = false;      // Only a new snapshot restores tools after a disconnect.
+  let _draft = null;       // One unsent Remote message while visiting Code chat.
 
   const _esc = (s) => Utils.esc(String(s == null ? '' : s));
   const _attr = (s) => Utils.escAttr(String(s == null ? '' : s));
   const _desktop = () => !!(window.NiceDesktop && window.NiceDesktop.isDesktop);
+  const _native = () => typeof NativeApp !== 'undefined' && NativeApp.isApp();
   const _user = () => (typeof State !== 'undefined' && State.get('user')) || null;
 
   function render(el) {
@@ -48,6 +51,13 @@ const RemoteView = (() => {
   }
 
   function destroy() {
+    const text = _el?.querySelector('.remote-native #remote-input')?.value;
+    if (text && _hostPair && _snap?.folder && _as && _as === _account()) {
+      _dropDraft();
+      _draft = { text, pair: _hostPair.id, user: _as, folder: _snap.folder };
+      State.on('user', _checkDraftOwner);
+    }
+    _disposeTools();
     if (_tick) { clearInterval(_tick); _tick = 0; }
     if (_offChanged) { _offChanged(); _offChanged = null; }
     if (_awayTimer) { clearTimeout(_awayTimer); _awayTimer = 0; }
@@ -179,6 +189,15 @@ const RemoteView = (() => {
   // The account signed in here, as _as keeps it.
   const _account = () => { const u = typeof State !== 'undefined' ? State.get('user') : null; return u === undefined ? undefined : u ? u.id : ''; };
 
+  function _dropDraft() {
+    if (!_draft) return;
+    State.off('user', _checkDraftOwner);
+    _draft = null;
+  }
+  function _checkDraftOwner() {
+    if (_draft && _account() !== _draft.user) _dropDraft();
+  }
+
   // Signed out, or in as someone else, while the page is open: what it
   // shows goes, and the computer is asked again for whoever it is now.
   function _followUser() {
@@ -195,9 +214,11 @@ const RemoteView = (() => {
   }
 
   function _paintNoHost() {
+    _dropDraft();
+    _disposeTools();
     // Only the app can take a pairing code (it is a link that opens the app),
     // so a phone's browser is told where Remote is, not steps that can't work.
-    if (typeof NativeApp === 'undefined' || !NativeApp.isApp()) {
+    if (!_native()) {
       _el.innerHTML = `
       <div class="remote-page remote-pair">
         <h2 class="remote-pair-title">Remote is in the LaForge app</h2>
@@ -209,8 +230,9 @@ const RemoteView = (() => {
     // and left-aligned: three steps read down the left edge.
     _el.innerHTML = `
       <div class="remote-page remote-pair">
+        ${_chatLink()}
         <h2 class="remote-pair-title">Pair this device with your computer</h2>
-        <p class="remote-lead">Then you can message Code, follow its work and answer its questions from here.</p>
+        <p class="remote-lead">Follow a project, message Code and see shared Git status, test results and diagnostics here.</p>
         <ol class="remote-steps">
           <li>On your computer, open LaForge and choose Remote in the account menu.</li>
           <li>Click Pair a phone or tablet.</li>
@@ -221,6 +243,9 @@ const RemoteView = (() => {
 
   async function _connect(host) {
     if (_link) { _link.close(); _link = null; }
+    const input = _el?.querySelector('.remote-native #remote-input');
+    if (input) input.value = '';
+    if (_draft && _draft.pair !== host.id) _dropDraft();
     _hostPair = host;
     _snap = null;
     _note = '';
@@ -334,7 +359,12 @@ const RemoteView = (() => {
     _heard = Date.now();
     // LaForge was opened again on the computer: what is on screen is from
     // before, so it is asked for anew.
-    if (body.t === 'here') { _ask({ t: 'hello', device: _deviceName() }); return; }
+    if (body.t === 'here') {
+      _fresh = false;
+      _tools?.paint();
+      _ask({ t: 'hello', device: _deviceName() });
+      return;
+    }
     if (_awayTimer) { clearTimeout(_awayTimer); _awayTimer = 0; }
     if (body.t === 'refused') {
       // Nothing of what the computer showed before stays on the screen, and
@@ -348,6 +378,7 @@ const RemoteView = (() => {
     }
     if (_status === 'refused') _note = '';   // the reason is past
     if (body.t === 'unpaired') {
+      _dropDraft();
       Remote.removePair(_hostPair.id);
       if (_link) { _link.close(); _link = null; }
       if (_retry) { clearInterval(_retry); _retry = 0; }
@@ -357,11 +388,24 @@ const RemoteView = (() => {
     }
     if (body.t === 'sent') _onSent(body);
     // Where things stand now: a question still there can be answered again.
-    if (body.t === 'snap' && body.s) { _snap = body.s; _answered = null; }
+    if (body.t === 'snap' && body.s) {
+      _snap = body.s;
+      _answered = null;
+      _fresh = !_lost && navigator.onLine !== false;
+      // Wait for the computer to confirm the folder. Never copy the draft
+      // into another project or replace anything typed since returning.
+      if (_fresh && _draft) {
+        const input = _el?.querySelector('.remote-native #remote-input');
+        if (input && !input.value && _hostPair?.id === _draft.pair &&
+            _account() === _draft.user && _snap.folder === _draft.folder) input.value = _draft.text;
+        _dropDraft();
+      }
+    }
     _setStatus('live');
   }
 
   function _setStatus(s) {
+    if (s !== 'live') _fresh = false;
     _status = s;
     _paintRemote();
   }
@@ -394,15 +438,190 @@ const RemoteView = (() => {
     return `<div class="code-msg code-msg-assistant" dir="auto">${md}</div>`;
   }
 
+  /* The paired app displays only the latest results shared by the desktop.
+     These tabs never request a command, files or additional permissions. */
+  const _chatLink = () => `<a id="remote-chat-link" href="#/code">${Utils.icon('arrow-left')}Code chat</a>`;
+  const _tabs = {
+    git: ['Git', 'branch', 'Open Git on your computer and choose Refresh to update the branch and changes.'],
+    tests: ['Tests', 'tests', 'Open Tests on your computer and choose Run tests.'],
+    diagnostics: ['Diagnostics', 'alert', 'Open Diagnostics on your computer and choose Run check.'],
+  };
+
+  function _toolsHTML() {
+    return `<dialog id="remote-tools" aria-labelledby="remote-tools-title">
+      <div class="remote-tools-head">
+        <div><h2 id="remote-tools-title">Project tools</h2><span id="remote-tools-context"></span></div>
+        <button type="button" class="code-icon-btn" id="remote-tools-close" aria-label="Close project tools">${Utils.icon('x')}</button>
+      </div>
+      <div class="remote-tabs" role="tablist" aria-label="Project tools">
+        ${Object.entries(_tabs).map(([key, [name, icon]]) => `
+          <button type="button" role="tab" id="remote-tab-${key}" data-tool="${key}" aria-controls="remote-results"
+            aria-selected="${key === 'git'}" tabindex="${key === 'git' ? 0 : -1}">${Utils.icon(icon)}${name}</button>`).join('')}
+      </div>
+      <div id="remote-results" role="tabpanel" aria-labelledby="remote-tab-git" tabindex="0"></div>
+    </dialog>`;
+  }
+
+  function _results(tab) {
+    const hint = (text) => `<p class="remote-note">${_esc(text)}</p>`;
+    if (navigator.onLine === false || _lost || _status === 'away') return hint('Disconnected. Results will return when your computer reconnects.');
+    if (_status === 'refused') return hint(_statusText());
+    if (!_fresh) return hint('Waiting for your computer…');
+    if (!_snap.folder) return hint('Open a folder in Code on your computer to see project results.');
+    const project = _snap.project;
+    if (!project) return hint('Update LaForge on your computer to share project results.');
+    if (project.shared !== true) return hint('On your computer, open Git, Tests or Diagnostics in Code and turn on “Share tool results”.');
+    const [name, , help] = _tabs[tab];
+    if (project.running === tab) return hint(tab === 'git' ? 'Checking Git status…' : name + ' running on your computer…');
+    const data = project[tab];
+    if (!data) return hint(help);
+    const git = tab === 'git', tests = tab === 'tests';
+    const rows = git ? data.files : data.rows;
+    const items = Array.isArray(rows) ? rows.filter(Boolean) : [];
+    const updated = new Date(data.updated);
+    const stamp = Number.isFinite(data.updated) && Number.isFinite(updated.getTime())
+      ? hint('Updated ' + updated.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })) : '';
+    let summary = `<strong dir="auto">${_esc(git ? data.branch : data.status)}</strong>`;
+    if (git) {
+      if (data.tracking) summary += hint(data.tracking);
+      summary += hint(data.clean ? 'Working tree clean' : `${data.total} changed ${data.total === 1 ? 'file' : 'files'}`);
+    } else if (tests) {
+      const c = data.counts;
+      summary += hint(c ? `${c.passed} passed · ${c.failed} failed · ${c.skipped} skipped` : 'No complete test totals. Check the output on your computer.');
+    } else if (!items.length) summary += hint('No diagnostic locations reported. Check the output on your computer.');
+    const list = items.map(row => {
+      const label = git ? row.group : tests ? row.status : row.severity;
+      const text = tests ? row.name : row.message;
+      const location = row.path && [row.path, row.line, row.column].filter(Boolean).join(':');
+      const dot = ['failed', 'error', 'Conflicts'].includes(label) ? 'dot-r' : label === 'passed' ? 'dot-g' : 'dot-i';
+      return `<li>
+        <div class="remote-result-label"><span class="status-dot ${dot}" aria-hidden="true"></span>${_esc(label)}${row.code ? ' · ' + _esc(row.code) : ''}</div>
+        ${!git && text ? `<span dir="auto">${_esc(text)}</span>` : ''}
+        ${location ? `<code><bdi>${_esc(location)}</bdi></code>` : ''}
+      </li>`;
+    }).join('');
+    return `<div class="remote-summary">${summary}${stamp}
+      ${data.truncated ? hint('Some results were shortened. See the full list on your computer.') : ''}
+      ${git ? hint(help) : ''}
+    </div>${list ? `<ul class="remote-result-list">${list}</ul>` : ''}`;
+  }
+
+  function _disposeTools() {
+    _tools?.destroy();
+    _tools = null;
+    _fresh = false;
+  }
+
+  function _bindTools(root) {
+    const dialog = root.querySelector('#remote-tools');
+    const toggle = root.querySelector('#remote-tools-toggle');
+    const context = dialog.querySelector('#remote-tools-context');
+    const panel = dialog.querySelector('#remote-results');
+    const tabs = [...dialog.querySelectorAll('[role="tab"]')];
+    let selected = tabs[0];
+
+    function paint() {
+      const folder = dialog.open && _fresh && _snap?.folder;
+      const label = folder ? folder + ' · Read only' : 'Read only';
+      if (context.textContent !== label) context.textContent = label;
+      const html = dialog.open ? _results(selected.dataset.tool) : '';
+      if (panel._html !== html) {
+        panel._html = html;
+        panel.innerHTML = html;
+        panel.scrollTop = 0;
+      }
+    }
+
+    function select(tab) {
+      selected = tab;
+      tabs.forEach(t => {
+        t.setAttribute('aria-selected', String(t === selected));
+        t.tabIndex = t === selected ? 0 : -1;
+      });
+      panel.setAttribute('aria-labelledby', selected.id);
+      paint();
+      selected.focus({ preventScroll: true });
+    }
+
+    function show() {
+      const method = dialog.dataset.layout === 'drawer' ? 'showModal' : 'show';
+      if (dialog[method]) dialog[method]();
+      else dialog.setAttribute('open', '');
+      toggle.setAttribute('aria-expanded', 'true');
+      select(selected);
+    }
+    function close(restore = true) {
+      if (dialog.close) dialog.close();
+      else dialog.removeAttribute('open');
+      toggle.setAttribute('aria-expanded', 'false');
+      paint();
+      if (restore) toggle.focus({ preventScroll: true });
+    }
+
+    // Use the room left after the app sidebar. A landscape phone can be
+    // wide enough for two columns, but doesn't have room for a long report.
+    function layout() {
+      const width = root.clientWidth || window.innerWidth;
+      const mode = width >= 700 && window.innerHeight >= 500 ? 'side'
+        : width >= 480 && window.innerHeight >= 740 ? 'stack' : 'drawer';
+      if (dialog.dataset.layout === mode) return;
+      const open = dialog.open;
+      const typing = document.activeElement === root.querySelector('#remote-input');
+      if (open) close(false);
+      dialog.dataset.layout = mode;
+      if (open && !typing) show();
+    }
+    function offline() { _fresh = false; paint(); }
+    layout();
+    // Opening the side panel widens the console itself. Observe the space
+    // the app gives it so changing layout cannot trigger its own observer.
+    const observer = typeof ResizeObserver !== 'undefined' && new ResizeObserver(layout);
+    if (observer) observer.observe(root.parentElement);
+    window.addEventListener('resize', layout);
+    window.addEventListener('offline', offline);
+    toggle.addEventListener('click', () => dialog.open ? close() : show());
+    dialog.querySelector('#remote-tools-close').addEventListener('click', () => close());
+    dialog.addEventListener('cancel', e => { e.preventDefault(); close(); });
+    dialog.addEventListener('click', e => {
+      if (e.target !== dialog || dialog.dataset.layout !== 'drawer') return;
+      if (e.clientY < dialog.getBoundingClientRect().top) close();
+    });
+    root.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && dialog.open && !e.isComposing) {
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+      }
+    });
+    tabs.forEach((tab, i) => {
+      tab.addEventListener('click', () => select(tab));
+      tab.addEventListener('keydown', e => {
+        const next = { Home: 0, End: tabs.length - 1, ArrowRight: (i + 1) % tabs.length, ArrowLeft: (i + tabs.length - 1) % tabs.length }[e.key];
+        if (!Number.isInteger(next)) return;
+        e.preventDefault();
+        select(tabs[next]);
+      });
+    });
+    return { paint, destroy() {
+      if (dialog.open) close(false);
+      if (observer) observer.disconnect();
+      window.removeEventListener('resize', layout);
+      window.removeEventListener('offline', offline);
+    } };
+  }
+
   // The console is drawn once; each change repaints only what changed, so
   // the message being typed and the keyboard stay put.
   function _shell() {
     if (_el.querySelector('.remote-console')) return;
+    const native = _native();
     _el.innerHTML = `
-      <div class="remote-console">
+      <div class="remote-console${native ? ' remote-native' : ''}">
         <div class="remote-status">
+          ${native ? _chatLink() : ''}
           <span class="status-dot" aria-hidden="true"></span>
           <span class="remote-status-text" role="status"></span>
+          ${native ? '<button type="button" class="btn btn-sm" id="remote-tools-toggle" aria-controls="remote-tools" aria-expanded="false">Tools</button>' : ''}
           <button type="button" class="btn btn-sm remote-forget" data-act="forget">Unpair</button>
         </div>
         <div class="code-thread remote-thread" id="remote-thread" aria-live="polite"></div>
@@ -410,7 +629,9 @@ const RemoteView = (() => {
           <textarea id="remote-input" dir="auto" rows="2" aria-label="Message to Code"></textarea>
           <span class="remote-prompt-btn"></span>
         </form>
+        ${native ? _toolsHTML() : ''}
       </div>`;
+    if (native) _tools = _bindTools(_el.querySelector('.remote-console'));
     _el.querySelector('#remote-prompt').addEventListener('submit', (e) => {
       e.preventDefault();
       const input = _el.querySelector('#remote-input');
@@ -536,6 +757,7 @@ const RemoteView = (() => {
     if (!_el || _desktop()) return;
     if (!_hostPair) { _paintNoHost(); return; }
     _shell();
+    _tools?.paint();
     const dot = _el.querySelector('.remote-status .status-dot');
     dot.className = 'status-dot ' + (_status === 'live' ? 'dot-g' : _status === 'waiting' ? 'dot-a' : 'dot-r');
     const said = _el.querySelector('.remote-status-text'), text = _statusText();
@@ -564,6 +786,7 @@ const RemoteView = (() => {
 
   function _forgetHost() {
     if (!confirm(`Unpair ${(_hostPair && _hostPair.name) || 'this computer'}? You'll need to scan a new code to pair again.`)) return;
+    _dropDraft();
     if (_link) { _link.send({ t: 'bye', user: (_user() || {}).id || '' }); _link.close(); _link = null; }
     if (_retry) { clearInterval(_retry); _retry = 0; }
     Remote.removePair(_hostPair.id);
@@ -590,8 +813,7 @@ const RemoteView = (() => {
     if (p.userId !== user.id) return 'That code is for a different LaForge account. Sign in with the account you use on your computer.';
     Remote.savePair({ id: p.id, key: p.key, role: 'host', name: p.name, user: user.id, created: Date.now() });
     _hostPair = null;
-    // In the phone app Code is Remote; in a browser it's its own page.
-    if (typeof Router !== 'undefined') Router.navigate(typeof NativeApp !== 'undefined' && NativeApp.isApp() ? '#/code' : '#/remote');
+    if (typeof Router !== 'undefined') Router.navigate('#/remote');
     if (_el && !_desktop()) _renderRemote();
     return '';
   }

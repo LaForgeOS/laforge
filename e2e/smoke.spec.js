@@ -333,7 +333,7 @@ test.describe('Smoke Tests', () => {
     expect(await page.getAttribute('html', 'data-theme')).toBe('nice');
   });
 
-  test('choosing Code on a phone closes the drawer and reveals Remote', async ({ page }) => {
+  test('choosing Code on a phone closes the drawer and opens chat with a link to Remote', async ({ page }) => {
     onlyAt('phone');
     await page.setViewportSize({ width: 390, height: 844 });
     await page.addInitScript((platform) => {
@@ -350,7 +350,11 @@ test.describe('Smoke Tests', () => {
     await expect(page).toHaveURL(/#\/code$/);
     await expect(page.locator('#app-sidebar')).not.toHaveClass(/\bopen\b/);
     await expect(page.locator('.app-main')).toHaveJSProperty('inert', false);
+    await expect(page.locator('#code-input')).toBeInViewport();
+    await page.locator('#code-remote-link').click();
     await expect(page.locator('.remote-pair-title')).toBeInViewport();
+    await page.locator('#remote-chat-link').click();
+    await expect(page.locator('#code-input')).toBeInViewport();
   });
 
   test('responsive layout at mobile width', async ({ page }) => {
