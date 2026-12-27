@@ -152,7 +152,7 @@
       <p class="docs-lead">Open Connectors in the account menu to link a service. In NICE Chat, choose Connectors beside the prompt or in the + menu. Select the accounts this chat can use. The Tools button on each connected card controls which tools are available.</p>
 
       <h2>What you can connect</h2>
-      <p>Most services ask you to sign in on their own site. If a sign-in expires, choose Reconnect. Supabase and Cloudflare Pages use scoped tokens. Enter them only in the connector form. Never paste a token into chat.</p>
+      <p>Choose <strong>Connect</strong> on a service’s card. Sign in on the provider’s site, check what LaForge can access, then return to LaForge. On a phone or tablet, connect on the web or desktop using the same LaForge account. Choose <strong>Reconnect</strong> if access expires.</p>
 
       <h3>Workspace &amp; communications</h3>
       <ul>
@@ -196,9 +196,13 @@
       <p>More are coming, among them monday.com, Vercel, Asana, Figma and DocuSign.</p>
 
       <h2>Connecting a project</h2>
-      <p>For <strong>Supabase</strong>, use a scoped personal access token for one project. Give Project settings read-only access. For table metadata, functions or migration history, add read-only access to Database, Edge Functions or Migrations. Chat cannot query your rows or change your database through this connector.</p>
-      <p>For <strong>Cloudflare Pages</strong>, create a separate API token with only Cloudflare Pages Edit for the intended account. Enter the account ID and the existing project name. Start with a preview deployment. Anyone with its link may be able to view it. Upload a complete static site with up to 50 text files (512 KiB total), including an index.html or index.htm. Publishing to production replaces the entire site and removes omitted files. Check the destination and file contents before confirming. If the upload stalls, check its status before retrying.</p>
-      <p>Choose Replace token to update access without losing the project or its chat selections. To switch projects, disconnect first. Disconnecting removes the connection from LaForge. Revoke unused tokens in the provider’s settings.</p>
+      <p>For <strong>Supabase</strong>, sign in and grant read-only access to exactly one project. If project selection is unavailable, use Manual setup. Back in LaForge, select the project and choose <strong>Connect project</strong>. Chat cannot query your rows or change your database through this connector.</p>
+      <p>For <strong>Cloudflare Pages</strong>, sign in to Cloudflare, choose an account and an existing Pages project, then select <strong>Connect project</strong>. Cloudflare grants Pages access at the account level. LaForge limits this connector to the selected project. Start with a preview deployment. Anyone with its link may be able to view it. Upload a complete static site with up to 50 text files (512 KiB total), including an index.html or index.htm. Publishing to production replaces the entire site and removes omitted files. Check the destination and file contents before confirming. If the upload stalls, check its status before retrying.</p>
+      <p>Choose <strong>Reconnect</strong> and select the same project to renew access. To switch projects, disconnect first. Disconnecting removes the connection from LaForge. Revoke unused access and tokens in the provider’s settings.</p>
+
+      <h2>Manual setup</h2>
+      <p>If provider sign-in is unavailable, <strong>Manual setup</strong> accepts a Supabase token scoped to one project, a Cloudflare Pages token or a private Zapier MCP server URL. Enter these only in the connector form. Never paste them into chat.</p>
+      <p>For Supabase, give Project settings read-only access. Table metadata, functions and migration history need read-only access to Database, Edge Functions and Migrations respectively. For Cloudflare, limit the token to Cloudflare Pages Edit on the intended account and enter the account ID and existing project name.</p>
 
       <h2>Adding custom MCP servers</h2>
       <p>Any MCP-compatible server can be connected. Open <strong>Connectors</strong> from the account menu, choose <strong>Add custom MCP server</strong>, and give its name, its URL and its transport (Streamable HTTP or SSE).</p>

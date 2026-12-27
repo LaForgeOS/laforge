@@ -5580,6 +5580,10 @@ h2 + .te-part { margin-top:0; }
 .mcp-catalog-name { font-family:var(--font-b); font-size:.85rem; font-weight:var(--fw-bold); }
 .mcp-catalog-desc { font-family:var(--font-b); font-size:var(--text-2xs); color:var(--text-muted); letter-spacing:var(--tracking-normal); text-wrap:balance; }
 .intg-project-name { overflow-wrap:anywhere; color:var(--text); }
+#modal-project-picker select { width:100%; min-width:0; min-height:40px; font-size:var(--text-sm); }
+#modal-project-picker select:disabled { opacity:.55; }
+#modal-project-picker [role="status"]:empty { display:none; }
+#modal-project-picker .auth-sub { text-align:start; line-height:1.5; text-wrap:pretty; }
 #project-connector-form { gap:14px; }
 #project-connector-form .auth-sub { text-align:start; text-wrap:pretty; line-height:1.5; }
 #project-connector-form input { min-width:0; width:100%; }

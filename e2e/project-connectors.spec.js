@@ -51,7 +51,7 @@ test('Supabase and Pages connect separately and only the chosen chat receives ac
 
   for (const project of projects) {
     const target = '[data-catalog-id="' + project.catalogId + '"]';
-    await page.locator('.mcp-connect-btn' + target).click();
+    await page.locator('.mcp-manual-btn' + target).click();
     const form = page.locator('#project-connector-form');
     const secret = form.locator('#project-connector-token');
     const submit = form.locator('button[type="submit"]');
@@ -139,4 +139,82 @@ test('Pages review shows all source as text and requires a deliberate answer', a
   await expect(box).toContainText('preview link');
   await box.getByRole('button', {name:'Publish preview'}).click();
   expect(await page.evaluate(() => window.reviewResult)).toBe(true);
+});
+
+test('provider login returns to an explicit project choice with no credentials to copy', async ({ page, context, baseURL }) => {
+  const site = new URL(baseURL);
+  expect(['localhost', '127.0.0.1', '[::1]']).toContain(site.hostname);
+  await context.routeWebSocket(/.*/, socket => socket.close());
+  await context.route('**/*', route => {
+    const req = route.request();
+    return new URL(req.url()).origin === site.origin && req.method() === 'GET' ? route.continue() : route.abort();
+  });
+  await page.goto('./#/connections');
+  await page.locator('#intg-mcp-search').waitFor();
+  await page.waitForFunction(() => State.get('guestMode') === true);
+  const setup = 'q'.repeat(43);
+  const accountId = 'a'.repeat(32);
+  const pages = 'test-pages';
+  const supabase = 's'.repeat(20);
+  await page.evaluate(({ setup, accountId, pages, supabase }) => {
+    const user = { id: '10000000-0000-4000-8000-000000000001', email: 'fixture@example.invalid' };
+    const connections = [];
+    const db = SB.db;
+    SB.db = table => table === 'mcp_connections' ? {
+      list: async () => connections.slice(),
+    } : db(table);
+    SB.auth.getSession = async () => ({ user, access_token: 'synthetic' });
+    State.set('user', user);
+    State.set('guestMode', false);
+    State.set('mcp_connections', []);
+    const fetch = window.fetch;
+    window.__setupCalls = [];
+    window.fetch = async (url, init) => {
+      const match = String(url).match(/\/functions\/v1\/(cf-pages|supabase)-oauth\/(projects|select|cancel)$/);
+      if (!match) return fetch(url, init);
+      const [, service, action] = match;
+      const payload = JSON.parse(init.body);
+      if (payload.setup !== setup || payload.expectedUserId !== user.id ||
+          init.method !== 'POST' || init.headers.Authorization !== 'Bearer synthetic') throw new Error('Bad setup request');
+      window.__setupCalls.push(service + '/' + action);
+      if (action === 'cancel') return Response.json({ ok: true });
+      if (service === 'cf-pages' && !payload.accountId) return Response.json({ accounts: [{ id: accountId, name: 'Test account' }] });
+      if (service === 'cf-pages' && payload.accountId !== accountId) throw new Error('Wrong account');
+      const id = service === 'cf-pages' ? pages : supabase;
+      if (action === 'projects') return Response.json({ projects: [{ id, name: 'Fixture site' }] });
+      if (payload.project !== id) throw new Error('Wrong project');
+      const connectionId = '10000000-0000-4000-8000-000000000002';
+      connections.push({ id: connectionId, catalog_id: service, name: 'Cloudflare Pages · ' + id, status: 'connected', available_tools: ['cf_pages_project'] });
+      return Response.json({ ok: true, connectionId });
+    };
+  }, { setup, accountId, pages, supabase });
+
+  const begin = service => page.evaluate(({ service, setup }) => {
+    location.hash = '#/connections?service=' + service + '&setup=' + setup;
+  }, { service, setup });
+  const picker = page.locator('#modal-project-picker');
+  await expect(page.getByRole('button', { name: 'Connect Cloudflare Pages', exact: true })).toBeVisible();
+  await begin('cf-pages');
+  await expect(picker).toBeVisible();
+  await expect(page).toHaveURL(/#\/connections$/);
+  await expect(picker.locator('input')).toHaveCount(0);
+  await picker.getByLabel('Cloudflare account').selectOption(accountId);
+  const submit = picker.getByRole('button', { name: 'Connect project' });
+  await expect(submit).toBeDisabled();
+  await picker.getByLabel('Pages project', { exact: true }).selectOption(pages);
+  await expect(picker.getByRole('alert', { includeHidden: true })).toBeEmpty();
+  await expect(submit).toBeEnabled();
+  await submit.click();
+  await expect(picker).toHaveCount(0);
+  await expect(page.locator('.intg-project-name')).toHaveText(pages);
+  await begin('supabase');
+  await picker.getByLabel('Supabase project').selectOption(supabase);
+  await page.keyboard.press('Escape');
+  await expect(picker).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.__setupCalls)).toEqual([
+    'cf-pages/projects', 'cf-pages/projects', 'cf-pages/select', 'supabase/projects', 'supabase/cancel',
+  ]);
+  expect(await page.evaluate(ticket => JSON.stringify([
+    location.href, document.body.innerHTML, State.get('mcp_connections'), localStorage, sessionStorage,
+  ]).includes(ticket), setup)).toBe(false);
 });
