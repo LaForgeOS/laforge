@@ -729,8 +729,9 @@ const SettingsView = (() => {
     try {
       const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
       for (const key of keys) {
-        if (key !== null) try { localStorage.removeItem(key); } catch { /* keep going */ }
+        if (key !== null && !Utils.isGuestClaim(key)) try { localStorage.removeItem(key); } catch { /* keep going */ }
       }
+      Utils.clearGuestClaims();
       return localStorage.length === 0;
     } catch { return false; }
   }

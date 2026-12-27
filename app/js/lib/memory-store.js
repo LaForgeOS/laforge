@@ -44,6 +44,7 @@ const MemoryStore = (() => {
       if (typeof Notify !== 'undefined') Notify.send({ title: 'Memory not saved', message: 'Finish the pending transfer in the original account before adding guest notes.', type: 'warning' });
       return false;
     }
+    Utils.reserveGuest(_key());
     if (!d.waiting.length) delete d.waiting;
     let saved = true;
     try { localStorage.setItem(_key(), JSON.stringify(d)); }

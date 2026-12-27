@@ -350,6 +350,7 @@ const NiceChatView = (() => {
     const all = _readUnsent(key);
     const keep = !!t.trim() && t.length <= UNSENT_MAX && !_tempAt(place);
     if (keep ? (all[place] && all[place].text === t) : !all[place]) return;
+    if (keep) Utils.reserveGuest(key);
     if (keep) all[place] = { text: t, at: Date.now() }; else delete all[place];
     let size = 0;
     Object.keys(all).sort((a, b) => all[b].at - all[a].at).forEach((p, i) => {

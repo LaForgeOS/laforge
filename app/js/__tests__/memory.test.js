@@ -10,6 +10,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { JSDOM } from 'jsdom';
 import { installViewMocks, loadModule, mountView } from './helpers/view-harness.js';
 
 installViewMocks();
@@ -153,6 +154,53 @@ describe('MemoryStore', () => {
     MemoryStore.takeSignedOut();
     expect(MemoryStore.list().map(x => x.text)).toEqual(['Spare note']);
     expect(localStorage.getItem('nice-memory-guest')).toBeNull();
+  });
+
+  it('keeps the first account as recipient across a tab restart when sign-in uses the last free space', () => {
+    // The shared test store has no quota. Use a real, bounded Storage here.
+    const quota = 5 * 1024 * 1024;
+    const tab = new JSDOM('', { url: 'https://fixture.invalid/', storageQuota: quota });
+    const original = { localStorage, Utils, MemoryStore };
+    const first = { id: '11111111-1111-4111-8111-111111111111' };
+    try {
+      globalThis.localStorage = tab.window.localStorage;
+      loadModule('lib/utils.js');
+      State.set('user', null);
+      ChatStore.init();
+      Utils.holdRoom();
+      const note = MemoryStore.add('Guest preference').item;
+      const used = Object.entries(localStorage).reduce((n, [k, v]) => n + k.length + v.length, 0);
+      localStorage.setItem('fill', 'x'.repeat(quota - used - 'fill'.length));
+      // As in the session adapter, release the reserve to store the session.
+      Utils.freeRoom();
+      localStorage.setItem('nice-auth', 'x'.repeat(1980));
+      Utils.holdRoom();
+      expect(Utils.hasRoom(80)).toBe(false);
+      State.set('user', first);
+      expect(MemoryStore.list()).toEqual([]);
+      localStorage.removeItem('nice-auth');
+      State.set('user', null);
+
+      // A new tab keeps only persistent storage, with no in-memory claims.
+      sessionStorage.clear();
+      ChatStore._reset();
+      State._reset();
+      loadModule('lib/utils.js');
+      loadModule('lib/memory-store.js');
+      ChatStore.init();
+      const guest = MemoryStore.list();
+      State.set('user', { id: 'second' });
+      const second = MemoryStore.list();
+      localStorage.removeItem('fill');
+      State.set('user', first);
+      expect({ guest, second, first: MemoryStore.list() }).toEqual({ guest: [], second: [], first: [note] });
+      expect(localStorage.getItem(Utils.KEYS.memory(null))).toBeNull();
+    } finally {
+      ChatStore._reset();
+      sessionStorage.clear();
+      Object.assign(globalThis, original);
+      tab.window.close();
+    }
   });
 
   it('keeps the guest copy when the account\'s notes cannot be saved (storage full)', () => {

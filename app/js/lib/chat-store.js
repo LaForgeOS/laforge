@@ -258,6 +258,7 @@ const ChatStore = (() => {
     // A newer LaForge's chats are never written over by an older one.
     const newer = !!_unread && _unread.key === key && !!_unread.newer;
     if (!newer) _putAside(key);
+    if (!newer && !_userId()) Utils.reserveGuest(key);
     const saved = !newer && _attempt(key, JSON.stringify(_persisted(data)));
     if (!saved && !_unsaved) _unsaved = ++_stretches;
     _cache = _held = data;
@@ -418,8 +419,9 @@ const ChatStore = (() => {
   }
 
   function _id() {
-    if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
-    return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    if (crypto.randomUUID) return crypto.randomUUID();
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    return 'c' + Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
   }
 
   const _now = () => new Date().toISOString();
@@ -1090,7 +1092,7 @@ const ChatStore = (() => {
     if (_tab) return _tab;
     try { _tab = sessionStorage.getItem(Utils.KEYS.chatTab); } catch {}
     if (!_tab) {
-      _tab = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      _tab = _id();
       try { sessionStorage.setItem(Utils.KEYS.chatTab, _tab); } catch {}
     }
     return _tab;

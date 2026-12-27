@@ -203,6 +203,33 @@ describe('SettingsView — account-deletion submit', () => {
     expect(location.href).toBe('/');
   });
 
+  it('keeps ownership until the last guest record can be removed', async () => {
+    mocks.SB.isReady = () => true;
+    vi.stubGlobal('location', { href: '' });
+    vi.stubGlobal('FileStore', { clearAll: vi.fn(async () => true) });
+    await mount();
+    const key = Utils.KEYS.memory(null);
+    localStorage.setItem(key, 'fixture');
+    Utils.claimGuest(key, 'first');
+    const remove = localStorage.removeItem.bind(localStorage);
+    const bulk = vi.spyOn(localStorage, 'clear').mockImplementation(() => {});
+    const one = vi.spyOn(localStorage, 'removeItem').mockImplementation(k => {
+      if (k !== key) remove(k);
+    });
+    try {
+      type(els().input, 'DELETE');
+      await submit(els().form);
+      expect(told().textContent).toContain('Some data may still be on this device');
+      expect(Utils.guestOwner(key)).toBe('first');
+      await leave();
+      expect(Utils.guestOwner(key)).toBe('first');
+    } finally {
+      bulk.mockRestore();
+      one.mockRestore();
+      localStorage.clear();
+    }
+  });
+
   it.each(['throws', 'ignored', 'one key blocked'])('tries each remaining key when bulk removal is refused (%s)', async reason => {
     mocks.SB.isReady = () => true;
     vi.stubGlobal('location', { href: '' });
