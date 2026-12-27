@@ -1,10 +1,10 @@
-import { test, expect } from './test.js';
+import { test, expect, setTheme } from './test.js';
 
 // Synthetic setup only. Restrict the context before the app starts, including
 // any requests made while the session and connector stubs are being installed.
 test.use({ serviceWorkers: 'block' });
 
-test('Supabase and Pages connect separately and only the chosen chat receives access', async ({ page, context, baseURL }) => {
+test.beforeEach(async ({ context, baseURL }) => {
   const site = new URL(baseURL);
   expect(['localhost', '127.0.0.1', '[::1]']).toContain(site.hostname);
   await context.routeWebSocket(/.*/, socket => socket.close());
@@ -13,6 +13,62 @@ test('Supabase and Pages connect separately and only the chosen chat receives ac
     const url = new URL(req.url());
     return url.origin === site.origin && req.method() === 'GET' ? route.continue() : route.abort();
   });
+});
+
+test('connector logos retain color and thin outlines follow connection status in both views', async ({ page }) => {
+  await page.goto('./#/connections');
+  await page.locator('#intg-mcp-search').waitFor();
+  await page.waitForFunction(() => State.get('guestMode') === true);
+  await page.evaluate(() => {
+    const rows = [
+      { id: 'worker', catalog_id: 'cloudflare', status: 'connected' },
+      { id: 'pages', catalog_id: 'cf-pages', status: 'error' },
+      { id: 'custom', name: 'Test server', status: 'error' },
+    ];
+    const db = SB.db;
+    SB.db = table => table === 'mcp_connections' ? { list: async () => rows } : db(table);
+    State.set('user', { id: 'qa-account' });
+    State.set('guestMode', false);
+    State.set('mcp_connections', rows);
+  });
+
+  // Normalize rgb() and color(srgb ...) without tying the test to exact shades.
+  const outline = card => card.evaluate(el => {
+    const style = getComputedStyle(el);
+    const ctx = document.createElement('canvas').getContext('2d');
+    if (!style.boxShadow.includes('inset') || !style.boxShadow.includes('0.5px') || parseFloat(style.borderTopWidth)) return 'none';
+    ctx.fillStyle = style.getPropertyValue('--outline-color').trim();
+    ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+    if (!a) return 'none';
+    if (g > Math.max(r, b) + 20) return 'green';
+    if (r > Math.max(g, b) + 20) return 'red';
+    return 'neutral';
+  });
+  for (const theme of ['nice', 'nice-dark']) {
+    await setTheme(page, theme);
+    for (const view of ['grid', 'list']) {
+      await page.locator('#mcp-view-' + view).click();
+      const cards = page.locator('#intg-mcp-grid > ' + (view === 'grid' ? '.mcp-catalog-card' : '.intg-list-row'));
+      const card = id => cards.filter({ has: page.locator('[data-catalog-id="' + id + '"]') });
+      await expect(card('cloudflare').locator('svg').first()).toHaveCSS('filter', 'none');
+      expect(await outline(card('cloudflare'))).toBe('green');
+      expect(await outline(card('supabase'))).toBe('red');
+      expect(await outline(card('cf-pages'))).toBe('red');
+      expect(await outline(cards.filter({ hasText: 'Test server' }))).toBe('red');
+      expect(await outline(cards.filter({ hasText: 'Coming soon' }).first())).toBe('neutral');
+    }
+  }
+  const pages = page.locator('#intg-mcp-grid > .intg-list-row').filter({ hasText: 'Cloudflare Pages' });
+  await page.evaluate(() => State.set('mcp_connections', null));
+  await expect(pages).toContainText('Loading');
+  expect(await outline(pages)).toBe('neutral');
+  await page.evaluate(() => State.set('mcp_connections', [{ id: 'pages', catalog_id: 'cf-pages', status: 'connected' }]));
+  await expect(pages).toContainText('Connected');
+  expect(await outline(pages)).toBe('green');
+});
+
+test('Supabase and Pages connect separately and only the chosen chat receives access', async ({ page }) => {
   const projects = [
     { catalogId: 'supabase', label: 'Supabase', project: 'abcdefghijklmnopqrst', token: 'sbp_fc' + 'synthetic'.repeat(4),
       id: '10000000-0000-4000-8000-000000000001', tools: ['supabase_project', 'supabase_tables', 'supabase_functions', 'supabase_migrations'] },
@@ -111,14 +167,7 @@ test('Supabase and Pages connect separately and only the chosen chat receives ac
   expect(await page.evaluate(() => ChatStore.createChat({ title: 'New chat' }).connectors || [])).toEqual([]);
 });
 
-test('Pages review shows all source as text and requires a deliberate answer', async ({ page, context, baseURL }) => {
-  const site = new URL(baseURL);
-  expect(['localhost', '127.0.0.1', '[::1]']).toContain(site.hostname);
-  await context.routeWebSocket(/.*/, socket => socket.close());
-  await context.route('**/*', route => {
-    const req = route.request();
-    return new URL(req.url()).origin === site.origin && req.method() === 'GET' ? route.continue() : route.abort();
-  });
+test('Pages review shows all source as text and requires a deliberate answer', async ({ page }) => {
   await page.goto('./#/');
   await page.locator('#nc-input').waitFor();
   await page.waitForFunction(() => State.get('guestMode') === true);
@@ -158,14 +207,7 @@ test('Pages review shows all source as text and requires a deliberate answer', a
   expect(await page.evaluate(() => window.reviewResult)).toBe(true);
 });
 
-test('provider login returns to an explicit project choice with no credentials to copy', async ({ page, context, baseURL }) => {
-  const site = new URL(baseURL);
-  expect(['localhost', '127.0.0.1', '[::1]']).toContain(site.hostname);
-  await context.routeWebSocket(/.*/, socket => socket.close());
-  await context.route('**/*', route => {
-    const req = route.request();
-    return new URL(req.url()).origin === site.origin && req.method() === 'GET' ? route.continue() : route.abort();
-  });
+test('provider login returns to an explicit project choice with no credentials to copy', async ({ page }) => {
   await page.goto('./#/connections');
   await page.locator('#intg-mcp-search').waitFor();
   await page.waitForFunction(() => State.get('guestMode') === true);

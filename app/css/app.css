@@ -1508,8 +1508,8 @@ html:not([data-theme]) .app-main,
 /* Working shows as a busy (orange) dot (crew, schematic, the prompt panel's
    elapsed chip), just finished as go (green). */
 :is([data-theme="nice"],[data-theme="nice-dark"]) .nice-llm-status-dot { background:var(--dot-busy); border-color:var(--dot-busy); }
-/* Third-party integration logos render in grayscale. */
-:is([data-theme="nice"],[data-theme="nice-dark"]) .mcp-catalog-icon-svg { filter:grayscale(1); }
+/* Keep model logos monochrome. Connectors use their own brand colors. */
+:is([data-theme="nice"],[data-theme="nice-dark"]) .vault-model-card .mcp-catalog-icon-svg { filter:grayscale(1); }
 :is([data-theme="nice"],[data-theme="nice-dark"]) :is(.rarity-mythic, .computing-inv-card[data-rarity], .computing-inv-card[data-rarity]:hover) { animation:none; }
 /* Links in running text can't lean on color alone, so the blue
    ones are underlined too (WCAG 1.4.1). This also outranks component rules that drop the
@@ -5543,7 +5543,6 @@ h2 + .te-part { margin-top:0; }
 .intg-list-container { display:flex; flex-direction:column; gap:4px; }
 .intg-list-row { display:flex; align-items:center; gap:12px; padding:8px 12px; border:1px solid var(--border); border-radius:var(--radius); background:var(--panel-bg); transition:background .15s; }
 .intg-list-row:hover { background:var(--bg-alt); }
-.intg-list-row--connected { border-color:var(--accent); }
 .intg-list-row--error { border-color:var(--color-error); background:color-mix(in srgb, var(--color-error) 6%, var(--panel-bg)); }
 .intg-list-icon { flex-shrink:0; width:24px; display:flex; align-items:center; justify-content:center; color:var(--accent); }
 .intg-list-icon-svg { width:24px; height:24px; }
@@ -5562,8 +5561,23 @@ h2 + .te-part { margin-top:0; }
   padding:14px; display:flex; flex-direction:column; gap:10px; transition:border-color .2s;
 }
 .mcp-catalog-card:hover { border-color:var(--accent); }
-.mcp-catalog-card--connected { border-color:var(--accent); }
 .mcp-catalog-card--error { border-color:var(--color-error); background:color-mix(in srgb, var(--color-error) 6%, var(--panel-bg)); }
+/* An inset line stays half a CSS pixel even in browsers that round borders up.
+   Loading and coming-soon cards keep the neutral outline. */
+#intg-mcp-grid :is(.mcp-catalog-card, .intg-list-row) {
+  --outline-color:color-mix(in srgb, var(--text) 22%, transparent);
+  border:0;
+  /* Keep the stroke when the theme suppresses decorative shadows. */
+  box-shadow:inset 0 0 0 .5px var(--outline-color) !important;
+}
+#intg-mcp-grid :is(.mcp-catalog-card--connected, .intg-list-row--connected) { --outline-color:var(--dot-go, #16a34a); }
+#intg-mcp-grid :is(.mcp-catalog-card--disconnected, .intg-list-row--disconnected, .mcp-catalog-card--error, .intg-list-row--error) { --outline-color:var(--dot-stop, #ef4444); }
+#intg-mcp-grid :is(.mcp-catalog-icon, .intg-list-icon) { color:var(--text); }
+#intg-mcp-grid [data-custom] :is(.mcp-catalog-icon, .intg-list-icon) { color:var(--dot-info, #3b82f6); }
+#intg-mcp-grid svg:has(use[href="#icon-brand-sentry"]) { filter:brightness(2) saturate(1.5); }
+@media (forced-colors:active) {
+  #intg-mcp-grid :is(.mcp-catalog-card, .intg-list-row) { border:1px solid CanvasText; }
+}
 .mcp-error-badge {
   display:inline-block; margin-left:6px; padding:1px 7px;
   font-family:var(--font-b); font-size:var(--card-text-meta, .625rem);

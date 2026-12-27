@@ -439,21 +439,22 @@ const IntegrationsView = (() => {
     return `<button class="btn ${sizeCls} btn-primary mcp-connect-btn" data-catalog-id="${mcp.id}" aria-label="Connect ${mcp.name}">Connect</button>${manual}`;
   }
 
+  function _cardClass(viewMode, conn, comingSoon) {
+    const base = viewMode === 'list' ? 'intg-list-row' : 'mcp-catalog-card';
+    if (comingSoon || _pending()) return base;
+    const status = !conn ? 'disconnected' : conn.status === 'error' ? 'error' : 'connected';
+    return `${base} ${base}--${status}`;
+  }
+
   function _renderMcpCards(catalog, mcps, viewMode) {
     return catalog.map(mcp => {
       const conn = _cardConn(mcp, mcps);
       const connected = !!conn;
       const errored = connected && conn.status === 'error';
-      // OAuth tokens that the provider rejected — see _renderActionButton
-      // for the Reconnect CTA. We add a card-level modifier so the visual
-      // signal isn't button-only.
-      const stateMod = errored ? 'mcp-catalog-card--error'
-                       : connected ? 'mcp-catalog-card--connected' : '';
-      const listMod  = errored ? 'intg-list-row--error'
-                       : connected ? 'intg-list-row--connected' : '';
+      const cardClass = _cardClass(viewMode, conn, mcp.comingSoon);
       const errorBadgeTip = errored && _reconnectHint(mcp, conn);
       if (viewMode === 'list') {
-        return `<div class="intg-list-row ${listMod}" data-cat="${mcp.cat}">
+        return `<div class="${cardClass}" data-cat="${mcp.cat}">
           <div class="intg-list-icon"><svg class="intg-list-icon-svg"><use href="#icon-${mcp.icon}"/></svg></div>
           <span class="intg-list-name" role="heading" aria-level="2">${mcp.name}${errored ? ` <span class="mcp-error-badge" title="${Utils.escAttr(errorBadgeTip)}">Reconnect</span>` : ''}</span>
           <span class="intg-list-desc">${_descFor(mcp, conn)}</span>
@@ -473,7 +474,7 @@ const IntegrationsView = (() => {
         ? ` <span class="mcp-error-badge" title="${Utils.escAttr(errorBadgeTip)}">Reconnect</span>`
         : '';
 
-      return `<div class="mcp-catalog-card ${stateMod}" data-cat="${mcp.cat}">
+      return `<div class="${cardClass}" data-cat="${mcp.cat}">
         <div class="mcp-catalog-top">
           <div class="mcp-catalog-icon"><svg class="mcp-catalog-icon-svg"><use href="#icon-${mcp.icon}"/></svg></div>
           <div class="mcp-catalog-info">
@@ -525,20 +526,21 @@ const IntegrationsView = (() => {
 
   function _renderCustomCards(rows, viewMode) {
     return rows.map(conn => {
+      const cardClass = _cardClass(viewMode, conn);
       const tools = conn.available_tools || [];
       const none = conn.status === 'error' ? 'Could not be reached' : 'No tools yet';
       const name = _esc(_customName(conn));
       const desc = _esc(['Custom server', _hostOf(conn.server_url)].filter(Boolean).join(' · '));
       const icon = (cls) => `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-globe"/></svg>`;
       if (viewMode === 'list') {
-        return `<div class="intg-list-row intg-list-row--connected" data-custom="${Utils.escAttr(conn.id)}">
+        return `<div class="${cardClass}" data-custom="${Utils.escAttr(conn.id)}">
           <div class="intg-list-icon">${icon('intg-list-icon-svg')}</div>
           <span class="intg-list-name" role="heading" aria-level="2">${name}</span>
           <span class="intg-list-desc">${desc}${tools.length ? '' : ` · ${none}`}</span>
           ${_renderCustomActions(conn, 'btn-xs')}
         </div>`;
       }
-      return `<div class="mcp-catalog-card mcp-catalog-card--connected" data-custom="${Utils.escAttr(conn.id)}">
+      return `<div class="${cardClass}" data-custom="${Utils.escAttr(conn.id)}">
         <div class="mcp-catalog-top">
           <div class="mcp-catalog-icon">${icon('mcp-catalog-icon-svg')}</div>
           <div class="mcp-catalog-info">
