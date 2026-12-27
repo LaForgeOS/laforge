@@ -339,20 +339,19 @@ const VaultView = (() => {
 
   /* ── Which models the menus show (LLMConfig.kind) ────────────── */
   const KIND_CHOICES = [
-    { value: 'all', label: 'All' },
-    { value: 'open', label: 'Open-weight' },
-    { value: 'closed', label: 'Closed' },
+    { value: 'all', label: 'All', help: 'Show both open-weight and closed models here and in Chat and Code. Existing chats keep their selected model.' },
+    { value: 'open', label: 'Open-weight', help: 'You can download the model’s learned settings (weights) and run a copy under its license. Hosted use may still cost credit.' },
+    { value: 'closed', label: 'Closed', help: 'The provider keeps the model’s weights private. You use the model online and can’t download a copy to run yourself.' },
   ];
-  const KIND_HELP = 'Open-weight models have published weights, so anyone can run them; closed ones run only on their maker\'s servers. This picks which kind this page and the chat and Code menus show. A chat keeps the model it already has.';
 
   function _renderKindGroup() {
     if (typeof LLMConfig === 'undefined' || !LLMConfig.kind) return '';
     const k = LLMConfig.kind();
     const keys = _keysView();
     return `
-            <div class="vault-kind" role="group" aria-label="Which models to show" title="${Utils.escAttr(KIND_HELP)}">
-              ${KIND_CHOICES.map(c => `<button type="button" data-kind="${c.value}" aria-pressed="${!keys && c.value === k}">${_esc(c.label)}</button>`).join('')}
-              ${_hasOwnKeys() ? `<button type="button" data-show="keys" aria-pressed="${keys}">Keys</button>` : ''}
+            <div class="vault-kind" role="group" aria-label="Which models to show">
+              ${KIND_CHOICES.map(c => `<button type="button" data-kind="${c.value}" aria-description="${Utils.escAttr(c.help)}" aria-pressed="${!keys && c.value === k}">${_esc(c.label)}</button>`).join('')}
+              ${_hasOwnKeys() ? `<button type="button" data-show="keys" aria-description="Connect your own API keys or model servers. When you use a key, the model provider bills your account directly." aria-pressed="${keys}">Keys</button>` : ''}
             </div>`;
   }
 
@@ -365,7 +364,6 @@ const VaultView = (() => {
             <h3 class="vault-section-title" aria-level="2">Show in model menus</h3>
             ${group}
           </div>
-          <p class="vault-stacks-intro">${_esc(KIND_HELP)}</p>
         </div>`;
   }
 

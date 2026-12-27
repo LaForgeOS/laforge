@@ -23,6 +23,48 @@ async function expectFrameless(cards) {
   expect(framed).toEqual([]);
 }
 
+test('each model filter explains itself without changing the selection', async ({ page, hasTouch, browserName }) => {
+  await page.goto('./#/models');
+  const group = page.locator('.vault-kind');
+  await expect(group).toBeVisible();
+  await expect(group).not.toHaveAttribute('title');
+  await page.evaluate(() => {
+    window.NiceDesktop = { llm: { providers: async () => [], models: async () => [] } };
+  });
+  await setTheme(page, 'nice-dark');
+  const popup = page.locator('.side-tip');
+  for (const [name, words] of [['All', 'Chat and Code'], ['Open-weight', 'learned settings'], ['Closed', 'weights private'], ['Keys', 'API keys']]) {
+    const button = group.getByRole('button', { name, exact: true });
+    await expect(button).toHaveAttribute('aria-description', new RegExp(words));
+    if (hasTouch) await button.dispatchEvent('pointerdown', { pointerType: 'touch' });
+    else await button.hover();
+    await expect(popup).toBeVisible();
+    await expect(popup).toContainText(words);
+    const bounds = await popup.boundingBox();
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(page.viewportSize().width + 1);
+    if (hasTouch) {
+      await button.dispatchEvent('pointerup', { pointerType: 'touch' });
+      await button.dispatchEvent('click', { detail: 1 });
+    }
+    await page.keyboard.press('Escape');
+    await expect(popup).toBeHidden();
+  }
+  await expect(group.locator('[data-kind="all"]')).toHaveAttribute('aria-pressed', 'true');
+  if (!hasTouch) {
+    // WebKit uses Option+Tab to include buttons in keyboard navigation.
+    const next = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+    await page.keyboard.press(next);
+    await group.locator('[data-kind="open"]').focus();
+    await expect(popup).toBeVisible();
+    await expect(popup).toContainText('learned settings');
+    await page.keyboard.press(next);
+    await expect(group.locator('[data-kind="closed"]')).toBeFocused();
+    await expect(popup).toBeVisible();
+    await expect(popup).toContainText('weights private');
+  }
+});
+
 test('model cards stay frameless with color logos as models are switched on and off', async ({ page }) => {
   await page.goto('./#/models');
   await page.locator('.vault-model-card').first().waitFor({ state: 'attached' });

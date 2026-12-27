@@ -931,47 +931,66 @@ const NICE = (() => {
     window.addEventListener('hashchange', syncHistory);
     syncHistory();
 
-    // Hover labels for the sidebar's icon buttons: one label on <body>, so
-    // nothing in the sidebar clips it. Under the button, or beside it on
-    // the collapsed rail. Mouse hover or keyboard focus only (a tap on a
-    // phone leaves no label behind).
+    // Sidebar labels and model definitions share one unclipped popup.
     const tip = document.createElement('div');
     tip.className = 'side-tip';
     tip.setAttribute('aria-hidden', 'true');
     tip.hidden = true;
     document.body.appendChild(tip);
     const showTip = (el) => {
-      const text = el.dataset.tip;
+      const model = el.closest('.vault-kind');
+      const text = model ? el.getAttribute('aria-description') : el.dataset.tip;
       if (!text) return;
+      tip.classList.toggle('side-tip--definition', !!model);
       tip.textContent = text;
       tip.hidden = false;
       const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
-      const rail = !sidebar.classList.contains('open') && !_isMobile();
+      const rail = !model && !sidebar.classList.contains('open') && !_isMobile();
       let left, top;
       if (rail) { left = r.right + 8; top = r.top + r.height / 2 - h / 2; }
       else { left = r.left + r.width / 2 - w / 2; top = r.bottom + 6; }
       left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
+      if (model && top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
       tip.style.setProperty('--tip-x', Math.round(left) + 'px');
       tip.style.setProperty('--tip-y', Math.round(top) + 'px');
     };
-    const hideTip = () => { tip.hidden = true; };
-    // Only the header's icon buttons, Search among them.
-    const tipTarget = (node) => (node && node.closest && node.closest('.side-header [data-tip]')) || null;
-    sidebar.addEventListener('pointerover', (e) => {
+    let holdTimer, held;
+    const hideTip = () => { clearTimeout(holdTimer); tip.hidden = true; };
+    const modelButton = '.vault-kind button[aria-description]';
+    const tipTarget = node => node.closest?.('.side-header [data-tip], ' + modelButton);
+    document.addEventListener('pointerover', (e) => {
       const el = tipTarget(e.target);
       if (el && e.pointerType === 'mouse') showTip(el);
     });
-    sidebar.addEventListener('pointerout', (e) => {
+    document.addEventListener('pointerout', (e) => {
       const el = tipTarget(e.target);
-      if (el && !el.contains(e.relatedTarget)) hideTip();
+      if (el && el !== held && !el.contains(e.relatedTarget)) hideTip();
     });
-    sidebar.addEventListener('focusin', (e) => {
+    document.addEventListener('focusin', (e) => {
       const el = tipTarget(e.target);
       if (el && el.matches(':focus-visible')) showTip(el);
     });
-    sidebar.addEventListener('focusout', hideTip);
-    sidebar.addEventListener('click', hideTip);
+    document.addEventListener('focusout', e => { if (tipTarget(e.target)) hideTip(); });
+    // A touch hold reads the definition without selecting the filter.
+    document.addEventListener('pointerdown', e => {
+      hideTip();
+      held = null;
+      const el = e.pointerType === 'touch' && e.target.closest?.(modelButton);
+      if (el) holdTimer = setTimeout(() => {
+        if (el.isConnected) { held = el; showTip(el); }
+      }, 500);
+    });
+    document.addEventListener('pointerup', () => clearTimeout(holdTimer));
+    document.addEventListener('pointercancel', hideTip);
+    document.addEventListener('click', e => {
+      if (held && e.detail && held.contains(e.target)) {
+        held = null;
+        e.preventDefault();
+        e.stopPropagation();
+      } else hideTip();
+    }, true);
     window.addEventListener('scroll', hideTip, true);
+    window.addEventListener('resize', hideTip);
     window.addEventListener('hashchange', hideTip);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideTip(); });
     new MutationObserver(hideTip).observe(sidebar, { attributes: true, attributeFilter: ['class'] });
