@@ -204,6 +204,22 @@ describe('NativeApp.finishSignIn', () => {
     expect(AuthModal.close).toHaveBeenCalledTimes(1);
   });
 
+  it('explains a missing Android return, but still accepts a delayed Google link exactly once', async () => {
+    window.Capacitor.getPlatform = () => 'android';
+    window.Capacitor.nativePromise = vi.fn().mockRejectedValue({ code: 'NO_CALLBACK', message: 'untrusted' });
+    NativeApp.finishSignIn();
+    await expect(NativeApp.signIn(SB.client, 'google')).rejects.toThrow('If Google is still open, finish signing in there. Otherwise, tap Google again.');
+    expect(pk.auth.signInWithOAuth).toHaveBeenCalledTimes(1);
+    expect(pk.auth.exchangeCodeForSession).not.toHaveBeenCalled();
+    expect(SB.client.auth.setSession).not.toHaveBeenCalled();
+    expect(localStorage.getItem(VERIFIER)).toBe('"v1"');
+    await app.open(LINK + '-after-return');
+    await app.open(LINK + '-after-return');
+    expect(pk.auth.exchangeCodeForSession.mock.calls).toEqual([['late-after-return']]);
+    expect(SB.client.auth.setSession).toHaveBeenCalledTimes(1);
+    expect(AuthModal.close).toHaveBeenCalledTimes(1);
+  });
+
   it('discards a delayed Google callback after Android browser cancellation and email sign-in', async () => {
     window.Capacitor.getPlatform = () => 'android';
     window.Capacitor.nativePromise = vi.fn(async () => { throw Object.assign(new Error('closed'), { code: 'CANCELED' }); });

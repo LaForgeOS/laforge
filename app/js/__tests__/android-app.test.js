@@ -58,12 +58,21 @@ describe('The Android app', () => {
     expect(plugin).toContain('@CapacitorPlugin(name = "WebAuth")');
     expect(plugin).toMatch(/@PluginMethod\s+public void start\(PluginCall call\)/);
     // Its answers are the ones NativeApp.signIn reads.
-    for (const code of ['"CANCELED"', '"INVALID"', '"FAILED"']) expect(plugin).toContain(code);
+    for (const code of ['"CANCELED"', '"NO_CALLBACK"', '"INVALID"', '"FAILED"']) expect(plugin).toContain(code);
     expect(plugin).toContain('ret.put("url", url);');
     expect(read('app/js/lib/native-app.js')).toContain("cap.nativePromise('WebAuth', 'start', { url: data.url, callbackScheme: SCHEME })");
     const main = read(`${ANDROID}/src/main/java/com/laforgeos/app/MainActivity.java`);
     expect(main.indexOf('registerPlugin(WebAuthPlugin.class);')).toBeGreaterThan(-1);
     expect(main.indexOf('registerPlugin(WebAuthPlugin.class);')).toBeLessThan(main.indexOf('super.onCreate'));
+  });
+
+  it('limits the missing-link timer to a continuous visit to the app', () => {
+    const plugin = read(`${ANDROID}/src/main/java/com/laforgeos/app/WebAuthPlugin.java`);
+    const resume = plugin.slice(plugin.indexOf('protected void handleOnResume()'), plugin.indexOf('protected void handleOnPause()'));
+    const pause = plugin.slice(plugin.indexOf('protected void handleOnPause()'), plugin.indexOf('private void finish('));
+    expect(resume).toContain('main.postDelayed(missingLink, CANCEL_AFTER_MS)');
+    expect(pause).toContain('main.removeCallbacks(missingLink)');
+    expect(plugin.slice(plugin.indexOf('private void finish('))).toContain('main.removeCallbacks(missingLink)');
   });
 
   it('has the SaveFile plugin the page saves files with', () => {

@@ -13,7 +13,7 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 /**
- * Google and GitHub sign-in, as the iPhone app's WebAuthPlugin
+ * Google and Microsoft sign-in, as the iPhone app's WebAuthPlugin
  * (mobile/ios/App/App/CapacitorView.swift) does it. Google refuses to sign in
  * inside an app's own web view, so the page hands the sign-in address to a
  * browser tab (Custom Tabs: Chrome, which the app can't read into). When the
@@ -22,8 +22,8 @@ import com.getcapacitor.annotation.CapacitorPlugin;
  * the page gets that address, with a code in it that only the page can use.
  *
  * From the page: Capacitor.nativePromise('WebAuth', 'start', { url, callbackScheme })
- * resolves { url }, or rejects with code "CANCELED" when the person comes back
- * to the app without finishing.
+ * resolves { url }, or rejects with NO_CALLBACK when the browser returns
+ * without a link. Only a superseded attempt is silently canceled.
  */
 @CapacitorPlugin(name = "WebAuth")
 public class WebAuthPlugin extends Plugin {
@@ -37,6 +37,7 @@ public class WebAuthPlugin extends Plugin {
     private PluginCall pending;
     private String scheme;
     private boolean away;
+    private final Runnable missingLink = () -> finish(null, "Sign-in didn't finish.", "NO_CALLBACK");
 
     @PluginMethod
     public void start(PluginCall call) {
@@ -51,12 +52,12 @@ public class WebAuthPlugin extends Plugin {
             call.reject("Sign-in needs the address to come back to.", "INVALID");
             return;
         }
-        // One sign-in at a time: a second tap ends the first.
-        if (pending != null) pending.reject("Sign-in was canceled.", "CANCELED");
-        pending = call;
-        scheme = back;
-        away = false;
         getActivity().runOnUiThread(() -> {
+            // Keep the pending call and its timer on the same thread.
+            if (pending != null) finish(null, "Sign-in was canceled.", "CANCELED");
+            pending = call;
+            scheme = back;
+            away = false;
             try {
                 new CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(getActivity(), url);
                 away = true;
@@ -86,13 +87,19 @@ public class WebAuthPlugin extends Plugin {
     protected void handleOnResume() {
         super.handleOnResume();
         if (pending == null || !away) return;
-        final PluginCall waiting = pending;
-        main.postDelayed(() -> {
-            if (pending == waiting) finish(null, "Sign-in was canceled.", "CANCELED");
-        }, CANCEL_AFTER_MS);
+        main.removeCallbacks(missingLink);
+        main.postDelayed(missingLink, CANCEL_AFTER_MS);
+    }
+
+    @Override
+    protected void handleOnPause() {
+        super.handleOnPause();
+        // A brief switch to LaForge and back to the browser isn't a return.
+        main.removeCallbacks(missingLink);
     }
 
     private void finish(String url, String error, String code) {
+        main.removeCallbacks(missingLink);
         PluginCall call = pending;
         pending = null;
         scheme = null;

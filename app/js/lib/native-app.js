@@ -112,6 +112,12 @@ const NativeApp = (() => {
       return await _finish(client, code, pk);
     } catch (err) {
       if (err && err.code === 'CANCELED') return false;
+      // Coming back from a browser tab doesn't tell us whether Google
+      // finished. Leave the verifier for a late appUrlOpen or a manual retry.
+      if (platform() === 'android' && err?.code === 'NO_CALLBACK') {
+        const name = provider === 'azure' ? 'Microsoft' : 'Google';
+        throw new Error(`If ${name} is still open, finish signing in there. Otherwise, tap ${name} again.`);
+      }
       throw err;
     } finally { _waiting--; }
   }
