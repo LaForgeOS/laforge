@@ -255,6 +255,10 @@ function parseKey(spec) {
 function pageSnapshot(opts) {
   const o = opts || {};
   const W = window;
+  const privateFields = () => document.querySelector('input[type="password"], input[autocomplete="one-time-code"], input[autocomplete^="cc-"]');
+  if (o.chat && (!o.expectUrl || location.href !== o.expectUrl || privateFields())) {
+    return { error: 'EPRIVATE' };
+  }
   if (!W.__niceRefs || W.__niceRefsDoc !== document) { W.__niceRefs = new Map(); W.__niceRefsDoc = document; W.__niceRefSeq = 0; W.__niceRefOf = new WeakMap(); }
   const refs = W.__niceRefs;
   const SEL = 'a[href], button, input, select, textarea, summary, [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="tab"], [role="menuitem"], [role="option"], [role="switch"], [role="combobox"], [role="textbox"], [contenteditable=""], [contenteditable="true"], [onclick], [tabindex]:not([tabindex="-1"])';
@@ -290,6 +294,16 @@ function pageSnapshot(opts) {
     return t === 'button' ? 'button' : 'clickable';
   };
   const elements = [];
+  // A chat gets only named links and buttons. A ref can be reused
+  // after navigation or its label or target can change under an open
+  // permission dialog. Check the original element in this same world.
+  const current = o.chat && new WeakSet();
+  if (o.chat) {
+    W.__niceChatTarget = (el, expected) => current.has(el) && !privateFields() &&
+      !el.disabled && !el.form && !editable(el) && visible(el) &&
+      clip(labelOf(el), 80) === expected.name && roleOf(el) === expected.role &&
+      (el.href || '') === (expected.href || '');
+  }
   const cap = o.elementsMax || 250;
   let found = [...document.querySelectorAll(SEL)].filter(el => !el.disabled && visible(el));
   const more = Math.max(0, found.length - cap);
@@ -305,6 +319,15 @@ function pageSnapshot(opts) {
     if (!ref) { ref = String(++W.__niceRefSeq); W.__niceRefOf.set(el, ref); refs.set(ref, el); }
     const role = roleOf(el);
     const item = { ref, role, name: clip(labelOf(el), 80) };
+    if (o.chat) {
+      if (!item.name || item.name.endsWith('…') || editable(el) || el.form) continue;
+      if (role === 'link' && el.tagName === 'A' && /^https?:$/.test(el.protocol) &&
+        !el.username && !el.password && el.href.length <= 500) item.href = el.href;
+      else if (role !== 'button' || el.tagName !== 'BUTTON') continue;
+      current.add(el);
+      elements.push(item);
+      continue;
+    }
     if (role === 'link') item.href = clip(el.href, 200);
     if (role === 'textbox' || role === 'combobox') {
       // A dropdown is known by the words of its options, as the user sees them.
@@ -319,9 +342,23 @@ function pageSnapshot(opts) {
     elements.push(item);
   }
   const body = document.body;
-  let text = body ? (body.innerText || body.textContent || '') : '';
-  text = text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  let text = '';
   const max = o.textMax || 20000;
+  if (o.chat && body) {
+    // innerText also includes textarea defaults and editable regions.
+    // Never copy fields, scripts, hidden text, or form contents into chat.
+    const parts = [];
+    let size = 0;
+    const walk = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+    for (let node; size < max && (node = walk.nextNode());) {
+      const el = node.parentElement;
+      if (!el || el.closest('form,input,textarea,select,script,style,noscript,[contenteditable],[aria-hidden="true"],[hidden]') || !visible(el)) continue;
+      const part = node.textContent.trim().slice(0, max - size);
+      if (part) { parts.push(part); size += part.length + 1; }
+    }
+    text = parts.join('\n');
+  } else if (body) text = body.innerText || body.textContent || '';
+  text = text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   // `textFrom`: how many characters to skip, to read on where a read was cut.
   const from = Math.min(Math.max(0, Math.floor(Number(o.textFrom) || 0)), text.length);
   return {
@@ -341,6 +378,8 @@ function pageLocate(args) {
   const el = refs && refs.get(String(args.ref));
   if (!el) return { error: 'ENOREF' };
   if (!el.isConnected) return { error: 'EGONE' };
+  if (args.expectElement && (location.href !== args.expectUrl ||
+    !W.__niceChatTarget || !W.__niceChatTarget(el, args.expectElement))) return { error: 'EGONE' };
   // 'instant': on a page with smooth scrolling the element would be
   // measured where it was, before the page had moved.
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
@@ -1245,6 +1284,7 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey,
     if (expectHost != null && hostOf(url).toLowerCase() !== String(expectHost).toLowerCase()) {
       throw _err('ESITE', url + ' is not on ' + expectHost + ', which this was allowed for.');
     }
+    if (opts && opts.expectUrl != null && state().url !== opts.expectUrl) throw _err('ESITE', 'The page changed before opening the address.');
     ensure();
     const c = wc();
     // Only the newest open() speaks for the page: an older one still
@@ -1373,6 +1413,14 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey,
     _page();
     await _waitLoaded(5000);
     const from = Math.max(0, Math.floor(Number(opts && opts.from) || 0));
+    if (opts && opts.chat) {
+      if (!shown || !opts.expectUrl || state().url !== opts.expectUrl) throw _err('ESITE', 'The shared page changed or closed.');
+      const page = await _run(pageSnapshot, { chat: true, expectUrl: opts.expectUrl, textMax: 6000, elementsMax: 80 }, 'Reading the shared page');
+      if (!shown || !page || page.error || page.url !== opts.expectUrl || state().url !== opts.expectUrl) {
+        throw _err('ESITE', 'The shared page changed or needs your attention.');
+      }
+      return { url: page.url, elements: page.elements, text: page.text };
+    }
     const r = await _run(pageSnapshot, { textMax: TEXT_MAX, elementsMax: ELEMENTS_MAX, textFrom: from }, 'Reading the page');
     // A page that did not load shows Chromium's own error page, which has
     // an address of its own (chrome-error://...) and nothing to read. What
@@ -1477,9 +1525,15 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey,
     _notPicking();
     _onSite(c, expectHost);
     await _whenShownOnce();
-    const at = await _locate(ref, { hitTest: true });
+    const chat = opts && opts.expectElement;
+    const check = () => {
+      if (chat && (!shown || !opts.expectUrl || c.getURL() !== opts.expectUrl)) throw _err('ESITE', 'The shared page changed or closed.');
+    };
+    check();
+    const at = await _locate(ref, { hitTest: true, ...(chat ? { expectUrl: opts.expectUrl, expectElement: chat } : {}) });
     if (at.x < 0 || at.y < 0 || at.x >= at.vw || at.y >= at.vh) throw _err('EOFFSCREEN', 'Element ' + ref + ' is outside the visible page and could not be scrolled into view.');
     _onSite(c, expectHost);
+    check();
     await _mouse(c, at.x, at.y);
     return _forAgent(await _settle());
   }

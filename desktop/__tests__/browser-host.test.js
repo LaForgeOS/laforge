@@ -126,6 +126,36 @@ describe('page scripts', () => {
     expect(r.text).toContain('Docs');
   });
 
+  it('gives a shared chat visible text and named controls only, and refuses credential pages', () => {
+    const opts = { chat: true, expectUrl: location.href };
+    expect(pageSnapshot(opts)).toEqual({ error: 'EPRIVATE' });
+    document.getElementById('pw').remove();
+    document.body.insertAdjacentHTML('beforeend', `
+      <textarea>private draft</textarea><script>private script</script>
+      <form><button>private action</button>private form</form>
+      <a href="mailto:test@example.com">Contact</a>
+      <span hidden>private details</span>`);
+    const result = pageSnapshot(opts);
+    expect(result.text).toContain('Docs');
+    expect(result.text).not.toMatch(/private|Notes|Hidden/);
+    expect(result.elements.map(e => e.name)).toEqual(['Next page', 'Close dialog']);
+    expect(JSON.stringify(result)).not.toContain('a@b.c');
+    expect(pageSnapshot({ ...opts, expectUrl: location.href + 'other' })).toEqual({ error: 'EPRIVATE' });
+  });
+
+  it('binds a shared chat click to the named control, destination and exact page it read', () => {
+    document.getElementById('pw').remove();
+    const expectUrl = location.href;
+    const [link, button] = pageSnapshot({ chat: true, expectUrl }).elements;
+    const find = el => pageLocate({ ref: el.ref, expectUrl, expectElement: el });
+    expect(find(link)).toMatchObject({ tag: 'A' });
+    expect(find(button)).toMatchObject({ tag: 'BUTTON' });
+    document.querySelector('a').href = '/elsewhere';
+    document.querySelector('button').setAttribute('aria-label', 'Changed');
+    expect(find(link)).toEqual({ error: 'EGONE' });
+    expect(find(button)).toEqual({ error: 'EGONE' });
+  });
+
   it('keeps an element\'s ref across reads and cuts long text', () => {
     const a = pageSnapshot({});
     document.body.insertAdjacentHTML('beforeend', '<p>' + 'y'.repeat(50) + '</p>');
@@ -544,6 +574,22 @@ describe('createBrowser', () => {
     await expect(b.open('evil.test', { expectHost: 'example.com' })).rejects.toMatchObject({ code: 'ESITE' });
     // An approval whose site could not be read binds to no site, and is refused.
     await expect(b.key('Enter', { expectHost: '' })).rejects.toMatchObject({ code: 'ESITE' });
+  });
+
+  it('checks the shared page while reading and again before the click lands', async () => {
+    const expectUrl = 'https://example.com/';
+    const opts = { chat: true, expectUrl };
+    await b.open(expectUrl, { expectUrl: '' });
+    const c = f.views[0].webContents;
+    await expect(b.read(opts)).rejects.toMatchObject({ code: 'ESITE' });
+    b.place({ x: 0, y: 0, width: 100, height: 100 });
+    expect(await b.read(opts)).toEqual({ url: expectUrl, text: 'hi', elements: [] });
+    const answer = c.answer;
+    c.answer = (code) => { if (code.includes('pageLocate')) c.url = expectUrl + 'other'; return answer(code); };
+    await expect(b.click('1', { expectUrl, expectElement: { name: 'Go', role: 'button' } })).rejects.toMatchObject({ code: 'ESITE' });
+    expect(c.inputs).toEqual([]);
+    await expect(b.open('example.com/next', { expectUrl })).rejects.toMatchObject({ code: 'ESITE' });
+    await expect(b.read(opts)).rejects.toMatchObject({ code: 'ESITE' });
   });
 
   it('sends input through the DevTools protocol when it can attach', async () => {

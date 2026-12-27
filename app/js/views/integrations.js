@@ -22,7 +22,9 @@ const IntegrationsView = (() => {
     { id:'notion',    name:'Notion',            desc:'Pages, databases, comments, teams, users',             icon:'brand-notion', tools:['notion-search','notion-fetch','notion-get-comments','notion-get-teams','notion-get-users'], transport:'streamable-http', auth:'oauth', cat:'docs' },
     { id:'stripe',    name:'Stripe',            desc:'Customers, payments, subscriptions, invoices, products', icon:'brand-stripe', tools:['list_customers','list_payment_intents','list_subscriptions','list_invoices','list_products','list_prices','list_coupons','list_disputes','retrieve_balance','get_stripe_account_info','fetch_stripe_resources','search_stripe_resources','search_stripe_documentation','stripe_api_details','stripe_api_search','stripe_integration_recommender'], transport:'streamable-http', auth:'oauth', cat:'payments' },
     { id:'atlassian', name:'Atlassian',         desc:'Jira issues, Confluence pages, Compass components — read-only',     icon:'brand-atlassian', tools:['searchJiraIssuesUsingJql','getJiraIssue','getVisibleJiraProjects','getTransitionsForJiraIssue','getIssueLinkTypes','getJiraIssueRemoteIssueLinks','getJiraIssueTypeMetaWithFields','getJiraProjectIssueTypesMetadata','lookupJiraAccountId','searchConfluenceUsingCql','getConfluencePage','getConfluenceSpaces','getPagesInConfluenceSpace','getConfluencePageDescendants','getConfluencePageFooterComments','getConfluencePageInlineComments','getConfluenceCommentChildren','searchAtlassian','fetchAtlassian','getTeamworkGraphContext','getTeamworkGraphObject','getCompassComponent','getCompassComponents','getCompassComponentActivityEvents','getCompassComponentLabels','getCompassComponentTypes','getCompassCustomFieldDefinitions','getCompassComponentsOwnedByMyTeams','atlassianUserInfo','getAccessibleAtlassianResources'], transport:'streamable-http', auth:'oauth', cat:'pm' },
+    { id:'supabase', name:'Supabase', desc:'Read project details, table names, Edge Functions and migration history.', icon:'brand-supabase', tools:['supabase_project','supabase_tables','supabase_functions','supabase_migrations'], transport:'streamable-http', auth:'project', cat:'dev' },
     { id:'cloudflare',name:'Cloudflare',        desc:'Workers, KV, R2, D1, Hyperdrive — read, and run any SQL on D1', icon:'brand-cloudflare', tools:['accounts_list','set_active_account','search_cloudflare_documentation','workers_list','workers_get_worker','workers_get_worker_code','kv_namespaces_list','kv_namespace_get','r2_buckets_list','r2_bucket_get','d1_databases_list','d1_database_get','d1_database_query','hyperdrive_configs_list','hyperdrive_config_get','migrate_pages_to_workers_guide'], transport:'streamable-http', auth:'oauth', cat:'dev' },
+    { id:'cf-pages', name:'Cloudflare Pages', desc:'Deploy a static site to an existing Pages project and check its status.', find:'hosting preview production publish', icon:'brand-cloudflare', tools:['cf_pages_project','cf_pages_status','cf_pages_deploy'], transport:'streamable-http', auth:'project', cat:'dev' },
     { id:'cf-browser', name:'Cloudflare Browser',       desc:'Read web pages — HTML, Markdown, screenshots — billed to your Cloudflare account', icon:'brand-cloudflare', tools:['accounts_list','set_active_account','get_url_html_content','get_url_markdown','get_url_screenshot'], transport:'streamable-http', auth:'oauth', cat:'dev' },
     { id:'cf-observability', name:'Cloudflare Observability', desc:'Workers logs, metrics, field discovery — read-only debugging for production Workers', icon:'brand-cloudflare', tools:['accounts_list','set_active_account','query_worker_observability','observability_keys','observability_values'], transport:'streamable-http', auth:'oauth', cat:'dev' },
     { id:'cf-builds',  name:'Cloudflare Builds',        desc:'Workers Builds CI/CD — list builds, fetch details, pull logs — read-only',          icon:'brand-cloudflare', tools:['accounts_list','set_active_account','workers_builds_set_active_worker','workers_builds_list_builds','workers_builds_get_build','workers_builds_get_build_logs'], transport:'streamable-http', auth:'oauth', cat:'dev' },
@@ -156,6 +158,7 @@ const IntegrationsView = (() => {
     _mcpView = 'grid'; _mcpQ = '';
     _closeDisconnect();
     _closeToolPicker();
+    _closeProject();
     if (_pending()) _loadMcps();
 
     // The search, counts and grid/list switch go in the page's header row,
@@ -338,6 +341,7 @@ const IntegrationsView = (() => {
     const id = user ? user.id : null;
     if (id === _userId) return;
     _userId = id;
+    _closeProject();
     if (!_showing()) return;
     if (_pending()) _loadMcps();
     _paint(_mounted);
@@ -383,11 +387,14 @@ const IntegrationsView = (() => {
     }
     if (conn && conn.status === 'error') {
       const baseTip = 'The OAuth token for this connection was rejected by the provider. Click to re-authorize.';
-      const tip = conn.last_error ? `${baseTip}\n\nGateway: ${conn.last_error}` : baseTip;
+      const tip = mcp.auth === 'project' ? 'Reconnect the same project with a fresh token.' : conn.last_error ? `${baseTip}\n\nGateway: ${conn.last_error}` : baseTip;
       return `<button class="btn ${sizeCls} btn-danger mcp-reconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}" aria-label="Reconnect ${mcp.name}" title="${Utils.escAttr(tip)}"><span class="status-dot dot-r"></span> Reconnect</button><button class="btn ${sizeCls} mcp-disconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}" aria-label="Disconnect ${mcp.name}">Disconnect</button>`;
     }
     if (conn) {
-      return `<button class="btn ${sizeCls} mcp-disconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}" aria-label="${mcp.name}: connected. Disconnect"><span class="status-dot dot-g"></span> Connected</button>${_renderToolsButton(conn, sizeCls, mcp.id)}`;
+      const renew = mcp.auth === 'project'
+        ? `<button class="btn ${sizeCls} mcp-reconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}" aria-label="Replace ${mcp.name} token">Replace token</button>`
+        : '';
+      return `<button class="btn ${sizeCls} mcp-disconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}" aria-label="${mcp.name}: connected. Disconnect"><span class="status-dot dot-g"></span> Connected</button>${_renderToolsButton(conn, sizeCls, mcp.id)}${renew}`;
     }
     return `<button class="btn ${sizeCls} btn-primary mcp-connect-btn" data-catalog-id="${mcp.id}" aria-label="Connect ${mcp.name}">Connect</button>`;
   }
@@ -404,9 +411,9 @@ const IntegrationsView = (() => {
                        : connected ? 'mcp-catalog-card--connected' : '';
       const listMod  = errored ? 'intg-list-row--error'
                        : connected ? 'intg-list-row--connected' : '';
-      const errorBadgeTip = errored && conn.last_error
-        ? `OAuth token rejected — click Reconnect to re-authorize.\n\nGateway: ${conn.last_error}`
-        : 'OAuth token rejected — click Reconnect to re-authorize';
+      const errorBadgeTip = mcp.auth === 'project'
+        ? 'Reconnect the same project with a fresh token.'
+        : 'OAuth token rejected — click Reconnect to re-authorize' + (errored && conn.last_error ? '\n\nGateway: ' + conn.last_error : '');
       if (viewMode === 'list') {
         return `<div class="intg-list-row ${listMod}" data-cat="${mcp.cat}">
           <div class="intg-list-icon"><svg class="intg-list-icon-svg"><use href="#icon-${mcp.icon}"/></svg></div>
@@ -424,11 +431,8 @@ const IntegrationsView = (() => {
         : mcp.tools.map(t => `<span class="mcp-tool-pill">${t}</span>`).join('');
 
       const scopeBadge = connected ? _renderScopeBadge(realTools, conn) : '';
-      const cardBadgeTip = errored && conn.last_error
-        ? `OAuth token rejected by the provider — click Reconnect to re-authorize.\n\nGateway: ${conn.last_error}`
-        : 'OAuth token rejected by the provider — click Reconnect to re-authorize';
       const errorBadge = errored
-        ? ` <span class="mcp-error-badge" title="${Utils.escAttr(cardBadgeTip)}">Reconnect</span>`
+        ? ` <span class="mcp-error-badge" title="${Utils.escAttr(errorBadgeTip)}">Reconnect</span>`
         : '';
 
       return `<div class="mcp-catalog-card ${stateMod}" data-cat="${mcp.cat}">
@@ -555,7 +559,11 @@ const IntegrationsView = (() => {
   /** 'read', or 'write' for a tool a chat asks about first: the same rule. */
   function _classifyTool(name, conn) {
     const def = ((conn && conn.tool_definitions) || {})[name];
-    return AgentExecutor.classifyTool('mcp::' + name, def && def.annotations);
+    // The gateway defines these fixed, project-specific tools. Even
+    // before discovery, distinguish the deploy action from metadata reads.
+    const project = MCP_CATALOG.find(m => m.auth === 'project' && m.id === conn?.catalog_id);
+    const hints = def?.annotations || (project?.tools.includes(name) ? { readOnlyHint: name !== 'cf_pages_deploy' } : undefined);
+    return AgentExecutor.classifyTool('mcp::' + name, hints);
   }
 
   /** Render the tool pill list with read/write coloring; a tool not ticked is crossed out. */
@@ -732,6 +740,10 @@ const IntegrationsView = (() => {
       ("read-only" beside R+W, "read & write" beside R), drop the words so the
       card doesn't contradict itself. */
   function _descFor(mcp, conn) {
+    if (mcp.auth === 'project' && conn) {
+      const project = _projectName(mcp, conn);
+      if (project) return `<strong class="intg-project-name">${_esc(project)}</strong> · ${mcp.desc}`;
+    }
     const tools = conn ? (conn.available_tools || []) : [];
     if (!tools.length) return mcp.desc;
     const writes = tools.some(t => _classifyTool(t, conn) === 'write');
@@ -815,8 +827,7 @@ const IntegrationsView = (() => {
         const mcpConn = e.target.closest('.mcp-connect-btn');
         if (mcpConn) return _connectMcp(mcpConn.dataset.catalogId, el);
         const mcpReconn = e.target.closest('.mcp-reconnect-btn');
-        // Reconnect re-uses the same OAuth flow as Connect — the callback
-        // upserts the existing row by user_id+catalog_id and resets status.
+        // Reconnect uses the same sign-in or project form as Connect.
         if (mcpReconn) return _connectMcp(mcpReconn.dataset.catalogId, el, { reconnect: true });
         const mcpTools = e.target.closest('.mcp-tools-btn');
         if (mcpTools) return _openToolPicker(mcpTools.dataset.connId, mcpTools.dataset.catalogId);
@@ -892,13 +903,12 @@ const IntegrationsView = (() => {
       return;
     }
     const conns = State.get('mcp_connections') || [];
-    // Allow re-OAuth when an existing row is in error state (token rejected
-    // by provider). The OAuth callbacks upsert by user_id+catalog_id and
-    // reset status to 'connected', so re-running the same flow recovers
-    // the row in place.
-    const existing = _matchConnection(catalogId, conns) || conns.find(c => c.name === catalog.name);
+    // A custom server named like a project is a different connection.
+    const existing = _matchConnection(catalogId, conns) || (catalog.auth !== 'project' && conns.find(c => c.name === catalog.name));
     const isReconnect = !!(opts && opts.reconnect);
     if (existing && !isReconnect && existing.status !== 'error') return;
+
+    if (catalog.auth === 'project') return _openProject(el, catalog, existing);
 
     // OAuth-based connections: redirect to OAuth flow
     if (catalog.auth === 'oauth' && catalogId === 'google') {
@@ -1270,11 +1280,164 @@ const IntegrationsView = (() => {
     if (gone.size < rows.length) {
       Notify.send({ title: 'Disconnect failed', message: `Could not disconnect ${name}. It is still active, please try again.`, type: 'error' });
     } else {
-      Notify.send({ title: `${name} disconnected`, message: 'LaForge no longer has access to it.', type: 'system' });
+      const project = MCP_CATALOG.some(m => m.id === catalogId && m.auth === 'project');
+      Notify.send({ title: `${name} disconnected`, message: project ? 'LaForge removed the connection. Revoke the token in your provider settings if you no longer need it.' : 'LaForge no longer has access to it.', type: 'system' });
     }
   }
 
-  // One of the page's two forms in a window, empty each time.
+  // Project tokens are entered only here. The gateway checks the selected
+  // project and keeps the credential. Reload the normal public columns after
+  // success, never use the submitted form as a connection row.
+  let _projectWindow = null;
+  function _closeProject() {
+    if (_projectWindow) Utils.shutWindow(_projectWindow);
+  }
+
+  function _projectName(catalog, conn) {
+    const prefix = catalog.name + ' · ';
+    if (!conn?.name?.startsWith(prefix)) return '';
+    const name = conn.name.slice(prefix.length);
+    return /^[a-z0-9-]{1,58}$/.test(name) ? name : '';
+  }
+
+  // Neither a provider response nor a thrown transport error is safe to
+  // display here. Both might include the request.
+  function _projectError(status) {
+    if (navigator.onLine === false) return 'You’re offline. Reconnect to the internet and try again.';
+    switch (status) {
+      case 400: return 'Check the project details and token format, then try again.';
+      case 401: return 'Sign in to LaForge again, then reconnect the project.';
+      case 403: return 'Access was denied. Check the token, its permissions and the selected project.';
+      case 404: return 'Project not found. Check the project details and token access.';
+      case 409: return 'Reload Connectors and check the current project. Disconnect it first to switch projects.';
+      case 429: return 'Too many requests. Wait a moment and try again.';
+      case 502: return 'The project service did not respond as expected. Try again later.';
+      case 503: return 'Project connections are unavailable on this server. Please try again later.';
+      case 504: return 'The connection timed out. Check the connector before trying again.';
+      default: return 'Could not confirm the connection. Check your network and try again in a moment.';
+    }
+  }
+
+  function _openProject(el, catalog, existing) {
+    const userId = State.get('user')?.id;
+    if (!userId) {
+      if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign in required', message: `Sign in to LaForge to connect ${catalog.name}.`, type: 'error' });
+      return;
+    }
+    const pages = catalog.id === 'cf-pages';
+    const buttonLabel = existing ? 'Reconnect' : 'Connect';
+    const launch = existing?.status === 'connected' ? `Replace ${catalog.name} token` : `${buttonLabel} ${catalog.name}`;
+    const key = catalog.id + ':' + userId;
+    if (_connecting.has(key)) return;
+    _closeProject();
+    const win = document.createElement('div');
+    win.className = 'modal-overlay';
+    win.id = 'modal-project-connector';
+    win.innerHTML = `
+      <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="project-connector-title">
+        <div class="modal-hdr">
+          <h3 class="modal-title" id="project-connector-title">${launch}</h3>
+          <button type="button" class="modal-close" aria-label="Close">${Utils.icon('x', 'icon-sm')}</button>
+        </div>
+        <div class="modal-body">
+          <form id="project-connector-form" class="auth-form" method="post" autocomplete="off" novalidate>
+            <p class="auth-sub">${pages
+              ? 'Connect one existing Pages project. Use a <a href="https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/" target="_blank" rel="noopener noreferrer">Cloudflare token</a> with only Account → Cloudflare Pages → Edit for this account. Deployments replace the whole site in the selected environment.'
+              : 'Create a <a href="https://supabase.com/dashboard/account/tokens" target="_blank" rel="noopener noreferrer">scoped access token</a> for one project. Give Project settings read-only access. For additional tools, grant read-only access to Database, Edge Functions or Migrations.'}</p>
+            ${existing ? '<p class="auth-sub">Use the same project. To change projects, disconnect first.</p>' : ''}
+            ${pages ? `<div class="auth-field">
+              <label for="project-connector-account">Cloudflare account ID</label>
+              <input id="project-connector-account" type="text" required autocapitalize="none" spellcheck="false" placeholder="32 hexadecimal characters" aria-describedby="project-connector-error">
+            </div>` : ''}
+            <div class="auth-field">
+              <label for="project-connector-project">${pages ? 'Pages project name' : 'Project reference'}</label>
+              <input id="project-connector-project" type="text" required autocapitalize="none" spellcheck="false" placeholder="${pages ? 'my-site' : '20 letters and numbers'}" aria-describedby="project-connector-error">
+            </div>
+            <div class="auth-field">
+              <label for="project-connector-token">${pages ? 'Cloudflare API token' : 'Scoped personal access token'}</label>
+              <input id="project-connector-token" type="password" required autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="project-connector-note project-connector-error">
+            </div>
+            <p class="auth-sub" id="project-connector-note">LaForge stores this token on the server. Never paste it into chat.</p>
+            <div class="auth-error" id="project-connector-error" role="alert"></div>
+            <button type="submit" class="auth-submit">${launch}</button>
+          </form>
+        </div>
+      </div>`;
+    el.appendChild(win);
+    _projectWindow = win;
+    const form = win.querySelector('form');
+    const account = form.querySelector('#project-connector-account');
+    const project = form.querySelector('#project-connector-project');
+    const secret = form.querySelector('#project-connector-token');
+    const submit = form.querySelector('button');
+    const error = form.querySelector('.auth-error');
+    project.value = _projectName(catalog, existing);
+    project.readOnly = !!project.value;
+    const active = () => win === _projectWindow && State.get('user')?.id === userId;
+    const fail = (field, message) => {
+      error.textContent = message;
+      field.focus();
+    };
+    window.addEventListener('pagehide', _closeProject);
+    Utils.openWindow(win, {
+      first: account || (project.readOnly ? secret : project),
+      onShut: () => {
+        window.removeEventListener('pagehide', _closeProject);
+        form.reset();
+        win.remove();
+        _projectWindow = null;
+      },
+    });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const token = secret.value.trim();
+      secret.value = '';
+      if (!active() || _connecting.has(key)) return;
+      if (_pending()) return fail(secret, _NOT_LOADED);
+      const accountId = account?.value.trim().toLowerCase();
+      const name = project.value.trim();
+      if (pages && !/^[a-f0-9]{32}$/i.test(accountId)) return fail(account, 'Enter the 32-character Cloudflare account ID.');
+      if (pages && !/^[a-z0-9](?:[a-z0-9-]{0,56}[a-z0-9])?$/.test(name)) return fail(project, 'Enter the Pages project name using lowercase letters, numbers and hyphens.');
+      if (!pages && !/^[a-z0-9]{20}$/.test(name)) return fail(project, 'Enter the 20-character project reference from your Supabase settings.');
+      if (!pages && !/^sbp_fc[A-Za-z0-9_.-]{18,506}$/.test(token)) return fail(secret, 'Use a scoped access token beginning with sbp_fc. Project API keys cannot be used here.');
+      if (pages && (!/^[\x21-\x7e]{24,512}$/.test(token) || /^sb[p_]/.test(token))) return fail(secret, 'Use a Cloudflare Pages API token without spaces.');
+      if (navigator.onLine === false) return fail(secret, _projectError());
+      _connecting.add(key);
+      error.textContent = '';
+      submit.textContent = 'Connecting…';
+      if (account) account.disabled = true;
+      submit.disabled = secret.disabled = project.disabled = true;
+      try {
+        const { data, error: issue } = await SB.functions.invoke('mcp-gateway', {
+          body: { action: 'connect-project', catalogId: catalog.id, project: name, token, expectedUserId: userId, ...(pages ? { accountId } : {}) },
+        });
+        if (State.get('user')?.id !== userId) return;
+        if (issue || !data?.ok || !_isPersistedId(data.connectionId)) {
+          if (active()) error.textContent = _projectError(issue?.context?.status);
+          return;
+        }
+        if (active()) _closeProject();
+        await _loadMcps();
+        if (State.get('user')?.id !== userId) return;
+        const loaded = _conns().some(c => c.id === data.connectionId && c.catalog_id === catalog.id && c.status === 'connected');
+        if (typeof Notify !== 'undefined') Notify.send(loaded
+          ? { title: catalog.name + ' connected', message: 'Choose this connector in the chat where you want to use it.', type: 'system' }
+          : { title: 'Project saved', message: 'Reload Connectors to see the updated connection.', type: 'error' });
+      } catch {
+        if (active()) error.textContent = _projectError();
+      } finally {
+        _connecting.delete(key);
+        if (active()) {
+          submit.textContent = launch;
+          if (account) account.disabled = false;
+          submit.disabled = secret.disabled = project.disabled = false;
+          secret.focus();
+        }
+      }
+    });
+  }
+
+  // The custom and Zapier forms open empty each time.
   function _openForm(id, first) {
     const win = document.getElementById(id);
     if (!win) return;
@@ -1419,6 +1582,7 @@ const IntegrationsView = (() => {
   function destroy() {
     _closeDisconnect();
     _closeToolPicker();
+    _closeProject();
   }
 
   return { title, render, destroy, MCP_CATALOG, _isPersistedId, _disconnectMcp, _askDisconnect, _connectMcp, _addCustomMcp, _connectZapier, _initiateOAuthGeneric, desktopConnected };

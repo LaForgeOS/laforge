@@ -52,7 +52,7 @@ describe('IntegrationsView connector descriptions', () => {
     const soon = IntegrationsView.MCP_CATALOG.filter(m => m.comingSoon);
     expect(soon.length).toBeGreaterThan(0);
     for (const m of soon) expect(cardFor(el, m.name).textContent, m.name).toContain('Coming soon');
-    for (const text of [...soon.map(m => m.desc), DocsContent.BODIES.integrations]) expect(text).not.toMatch(/approval|review|enrollment|pending/i);
+    for (const text of [...soon.map(m => m.desc), DocsContent.BODIES.integrations]) expect(text).not.toMatch(/approval|\breview|enrollment|pending/i);
   });
 
   it('says before connecting what the sign-in lets a chat do', () => {

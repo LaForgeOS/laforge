@@ -197,7 +197,10 @@ const ToolRegistry = (() => {
     const label = ctx.toolLabel || toolId;
     const tool = resolve(toolId);
     if (!tool) throw new Error('Tool not found: ' + label);
-    if (tool.sideEffect && ctx.approvalMode === 'review' && typeof ctx.onApprovalNeeded === 'function') {
+    // A turn may require more approvals, e.g. before a connector query
+    // could carry text from a signed-in page to another service.
+    const review = tool.sideEffect || ctx.toolContext?.reviewTools?.has(tool.id);
+    if (review && ctx.approvalMode === 'review' && typeof ctx.onApprovalNeeded === 'function') {
       const approved = await ctx.onApprovalNeeded({
         tool:      ctx.toolLabel || tool.name || tool.id,
         toolId:    tool.id,

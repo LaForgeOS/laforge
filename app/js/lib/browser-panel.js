@@ -168,6 +168,14 @@ const BrowserPanel = (() => {
     if ((!_state || !_state.url) && opts.focus !== false && (opts.focus || !_writing())) input.focus();
     _startPlacing();
     return {
+      // An approval dialog temporarily covers the native page. Restore
+      // its placement before dispatching the approved call, and reject
+      // a different panel, an address being edited, or an ongoing pick.
+      isVisible() {
+        if (_mounted !== panel || _picking || input.dataset.edited || !_target(true)) return false;
+        _place();
+        return true;
+      },
       unmount(o) {
         if (_mounted !== panel) return;
         _mounted = null;
@@ -213,9 +221,9 @@ const BrowserPanel = (() => {
   // while it shows a page and nothing covers it, else nowhere. Checked
   // every frame, since the panel can move without resizing (the sidebar
   // opening, a banner) and dialogs can open over it.
-  function _target() {
+  function _target(allowEmpty = false) {
     const panel = _mounted;
-    if (!panel || !_state || !_state.url) return null;
+    if (!panel || (!allowEmpty && (!_state || !_state.url))) return null;
     if (panel.opts.isShown && !panel.opts.isShown()) return null;
     const vp = panel.box && panel.box.querySelector('.web-pane-view');
     if (!vp || !vp.isConnected) return null;

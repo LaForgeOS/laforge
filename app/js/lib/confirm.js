@@ -25,17 +25,19 @@ const Confirm = (() => {
   const SETTLE_MS = 500;
 
   function ask(opts = {}) {
+    if (opts.signal?.aborted) return Promise.resolve(false);
     if (!_open || !_open.isConnected) return _show(opts);
     const here = location.hash;
     return new Promise((resolve) => _waiting.push(() => {
       // One about a page that is gone by now is not asked any more.
-      if (!opts.unasked && location.hash !== here) { resolve(opts.dismissed === undefined ? false : opts.dismissed); _next(); }
+      if (opts.signal?.aborted) { resolve(false); _next(); }
+      else if (!opts.unasked && location.hash !== here) { resolve(opts.dismissed === undefined ? false : opts.dismissed); _next(); }
       else resolve(_show(opts, true));
     }));
   }
   const _next = () => { const show = _waiting.shift(); if (show) show(); };
 
-  function _show({ title = 'Are you sure?', message = '', confirm = 'OK', cancel = 'Cancel', danger = false, unasked = false, dismissed = false } = {}, waited = false) {
+  function _show({ title = 'Are you sure?', message = '', confirm = 'OK', cancel = 'Cancel', danger = false, unasked = false, dismissed = false, signal, files } = {}, waited = false) {
     const back = document.activeElement;
     const shown = Date.now();
     const overlay = document.createElement('div');
@@ -51,6 +53,23 @@ const Confirm = (() => {
           </div>
         </div>
       </div>`;
+    // Review source as inert text. Never render, execute or fetch a site
+    // supplied by a tool. Users can inspect every file before publishing.
+    if (files?.length) {
+      overlay.querySelector('.confirm-box').classList.add('confirm-site');
+      const list = document.createElement('div');
+      list.className = 'confirm-files';
+      for (const { path, content } of files) {
+        const details = document.createElement('details');
+        const summary = document.createElement('summary');
+        summary.textContent = path;
+        const pre = document.createElement('pre');
+        pre.textContent = content;
+        details.append(summary, pre);
+        list.append(details);
+      }
+      overlay.querySelector('.confirm-acts').before(list);
+    }
     Utils.toFront(overlay);
 
     return new Promise((resolve) => {
@@ -58,6 +77,7 @@ const Confirm = (() => {
       const finish = (yes) => {
         if (done) return;
         done = true;
+        signal?.removeEventListener('abort', abort);
         overlay.remove();
         document.removeEventListener('keydown', onKey, true);
         stay();
@@ -70,7 +90,7 @@ const Confirm = (() => {
       // second press of a double click is not an answer to it.
       const tooSoon = () => waited && Date.now() - shown < SETTLE_MS;
       const box = overlay.querySelector('.confirm-box');
-      const buttons = () => [...overlay.querySelectorAll('[data-answer]')];
+      const buttons = () => [...overlay.querySelectorAll('summary, [data-answer]')];
       const onKey = (e) => {
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (!tooSoon()) finish(dismissed); }
         else if (e.key === 'Tab') {
@@ -88,6 +108,8 @@ const Confirm = (() => {
       });
       document.addEventListener('keydown', onKey, true);
       // One that came up by itself is about a chat, wherever the reader is.
+      const abort = () => finish(false);
+      signal?.addEventListener('abort', abort);
       const stay = unasked ? () => {} : Utils.onLeave(() => finish(dismissed));
       _open = overlay;
       if (unasked) { box.tabIndex = -1; box.focus(); return; }
