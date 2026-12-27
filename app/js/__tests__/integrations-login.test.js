@@ -49,34 +49,103 @@ afterEach(async () => {
 });
 
 describe('provider sign-in', () => {
-  it('leaves upcoming cards disabled and reports when provider login is unavailable', async () => {
+  it('leaves upcoming cards disabled and keeps Zapier manual setup a separate choice', async () => {
     render();
     expect(host.querySelectorAll('button[aria-label$=": coming soon"]:disabled')).toHaveLength(5);
-    for (const id of ['supabase', 'cf-pages', 'zapier']) {
-      post.mockResolvedValueOnce(response({ code: 'not_configured' }, 503));
-      host.querySelector('.mcp-connect-btn[data-catalog-id="' + id + '"]').click();
-      await tick();
-      expect(Notify.send.mock.calls.at(-1)[0].message).toContain('Manual setup');
-    }
-    expect(post).toHaveBeenCalledTimes(3);
+    post.mockResolvedValueOnce(response({ code: 'not_configured' }, 503));
+    host.querySelector('.mcp-connect-btn[data-catalog-id=zapier]').click();
+    await tick();
+    expect(Notify.send.mock.calls.at(-1)[0].message).toContain('Manual setup');
+    expect(post).toHaveBeenCalledTimes(1);
+    vi.stubGlobal('NiceDesktop', { connectorStart: vi.fn().mockRejectedValue({ code: 'ENOTCONFIGURED' }) });
+    await IntegrationsView._connectMcp('zapier', host);
+    expect(Notify.send.mock.calls.at(-1)[0].message).toContain('Manual setup');
     expect(host.querySelector('.modal-overlay.open')).toBeNull();
     expect(State.get('mcp_connections')).toEqual([]);
   });
 
-  it('gives a retry message on a temporary outage on web and desktop', async () => {
-    post.mockResolvedValueOnce(response({ error: 'untrusted message' }, 503));
-    await IntegrationsView._connectMcp('cf-pages', host);
-    expect(Notify.send.mock.calls.at(-1)[0].message).toMatch(/temporarily unavailable.*Try again/);
-    vi.stubGlobal('NiceDesktop', { connectorStart: vi.fn().mockRejectedValue({ code: 'ESTART', status: 503 }) });
-    await IntegrationsView._connectMcp('zapier', host);
-    expect(Notify.send.mock.calls.at(-1)[0].message).toMatch(/temporarily unavailable.*Try again/);
+  describe.each([
+    ['supabase', 'Supabase', ref],
+    ['cf-pages', 'Cloudflare Pages', 'test-site'],
+  ])('%s staged login', (id, name, projectId) => {
+    it.each([
+      ['web', 'connect', 503],
+      ['web', 'reconnect', 404],
+      ['desktop', 'connect', 404],
+      ['desktop', 'reconnect', 503],
+    ])('opens the token form on %s %s when login is missing (%i)', async (platform, action, status) => {
+      const existing = action === 'reconnect'
+        ? [{ id: uuid, name: name + ' · ' + projectId, catalog_id: id, status: 'connected' }] : [];
+      State.set('mcp_connections', existing);
+      const connectorStart = vi.fn().mockRejectedValue(status === 404 ? { code: 'ESTART', status } : { code: 'ENOTCONFIGURED' });
+      if (platform === 'desktop') vi.stubGlobal('NiceDesktop', { connectorStart });
+      else post.mockResolvedValueOnce(response({ code: status === 503 ? 'not_configured' : 'NOT_FOUND' }, status));
+      render();
+      host.querySelector('.mcp-' + action + '-btn[data-catalog-id="' + id + '"]').click();
+      await tick();
+      if (platform === 'desktop') expect(connectorStart).toHaveBeenCalledExactlyOnceWith(id, login);
+      expect(post).toHaveBeenCalledTimes(platform === 'web' ? 1 : 0);
+      const form = host.querySelector('#project-connector-form');
+      expect(form.querySelector('#project-login-note').textContent).toContain(name + ' sign-in isn’t available');
+      expect(!!form.querySelector('#project-connector-account')).toBe(id === 'cf-pages');
+      expect(form.querySelector('#project-connector-project').value).toBe(existing.length ? projectId : '');
+      expect(form.querySelector('#project-connector-project').readOnly).toBe(!!existing.length);
+      expect(form.querySelector('#project-connector-token').value).toBe('');
+      expect(State.get('mcp_connections')).toEqual(existing);
+      expect(Notify.send).not.toHaveBeenCalled();
+      host.querySelector('#modal-project-connector .modal-close').click();
+      expect(host.querySelector('#project-connector-form')).toBeNull();
+      host.querySelector('.mcp-manual-btn[data-catalog-id="' + id + '"]').click();
+      expect(host.querySelector('#project-connector-form')).not.toBeNull();
+      expect(host.querySelector('#project-login-note')).toBeNull();
+    });
   });
 
-  it('offers manual setup when the desktop reports an unconfigured provider', async () => {
-    const connectorStart = vi.fn().mockRejectedValue({ code: 'ENOTCONFIGURED' });
-    vi.stubGlobal('NiceDesktop', { connectorStart });
+  it.each([401, 403, 429, 500, 503])('never asks for a token on a web or desktop failure (%i)', async status => {
+    render();
+    post.mockResolvedValueOnce(response({ error: 'untrusted message' }, status));
     await IntegrationsView._connectMcp('cf-pages', host);
-    expect(Notify.send.mock.calls.at(-1)[0].message).toMatch(/unavailable.*Manual setup/);
+    expect(host.querySelector('#project-connector-form')).toBeNull();
+    vi.stubGlobal('NiceDesktop', { connectorStart: vi.fn().mockRejectedValue({ code: 'ESTART', status }) });
+    await IntegrationsView._connectMcp('supabase', host);
+    expect(host.querySelector('#project-connector-form')).toBeNull();
+    expect(Notify.send).toHaveBeenCalledTimes(2);
+    if (status === 503) {
+      for (const [notice] of Notify.send.mock.calls) expect(notice.message).toMatch(/temporarily unavailable.*Try again/);
+    }
+  });
+
+  it.each(['route', 'destroy', 'account', 'dialog'])('ignores late setup fallback after a change of %s', async change => {
+    let finish;
+    post.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    render();
+    const pending = IntegrationsView._connectMcp('cf-pages', host);
+    await tick();
+    if (change === 'route') history.replaceState(null, '', '#/chat');
+    if (change === 'destroy') IntegrationsView.destroy();
+    if (change === 'account') State.set('user', { id: 'bob' });
+    if (change === 'dialog') host.querySelector('.mcp-manual-btn[data-catalog-id=supabase]').click();
+    const prior = host.querySelector('#project-connector-form');
+    finish(response({ code: 'not_configured' }, 503));
+    await pending;
+    expect(host.querySelector('#project-connector-form')).toBe(prior);
+    expect(Notify.send).not.toHaveBeenCalled();
+  });
+
+  it('does not fall back for a failed session lookup, network failure or cancelled provider login', async () => {
+    render();
+    await IntegrationsView._connectMcp('supabase', host);
+    expect(host.querySelector('#project-connector-form')).toBeNull();
+    render('cf_pages_error=declined');
+    expect(host.querySelector('#project-connector-form')).toBeNull();
+    const connectorStart = vi.fn().mockResolvedValue(false);
+    vi.stubGlobal('NiceDesktop', { connectorStart });
+    SB.auth.getSession.mockRejectedValueOnce({ status: 404 });
+    await IntegrationsView._connectMcp('cf-pages', host);
+    expect(connectorStart).not.toHaveBeenCalled();
+    await IntegrationsView._connectMcp('supabase', host);
+    await IntegrationsView.desktopConnected('supabase', null, true);
+    expect(host.querySelector('#project-connector-form')).toBeNull();
   });
 
   it('refuses a stale session before starting, claiming or loading projects', async () => {

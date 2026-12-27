@@ -29,7 +29,16 @@ test('Supabase and Pages connect separately and only the chosen chat receives ac
     SB.db = table => table === 'mcp_connections' ? {
       list: async ({ userId }) => userId === user.id ? connections.slice() : [],
     } : db(table);
+    SB.auth.getSession = async () => ({ user, access_token: 'synthetic' });
     window.__projectCalls = [];
+    const fetch = window.fetch;
+    window.fetch = async (url, init) => {
+      const start = String(url).match(/\/functions\/v1\/(cf-pages|supabase)-oauth\/start$/);
+      if (!start) return fetch(url, init);
+      if (init.method !== 'POST' || init.headers.Authorization !== 'Bearer synthetic') throw new Error('Unexpected login request');
+      window.__projectCalls.push(['start', start[1]]);
+      return Response.json({ code: 'not_configured' }, { status: 503 });
+    };
     SB.functions.invoke = async (fn, { body } = {}) => {
       if (fn !== 'mcp-gateway') return { error: { message: 'Offline' } };
       window.__projectCalls.push([body.action, body.catalogId]);
@@ -53,6 +62,12 @@ test('Supabase and Pages connect separately and only the chosen chat receives ac
     const target = '[data-catalog-id="' + project.catalogId + '"]';
     await page.locator('.mcp-manual-btn' + target).click();
     const form = page.locator('#project-connector-form');
+    await expect(form).toBeVisible();
+    await expect(form.locator('#project-login-note')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(form).toHaveCount(0);
+    await page.locator('.mcp-connect-btn' + target).click();
+    await expect(form.locator('#project-login-note')).toContainText(project.label + ' sign-in');
     const secret = form.locator('#project-connector-token');
     const submit = form.locator('button[type="submit"]');
     await expect(secret).toHaveAttribute('type', 'password');
@@ -68,7 +83,9 @@ test('Supabase and Pages connect separately and only the chosen chat receives ac
     await expect(page.locator('.mcp-disconnect-btn' + target)).toBeVisible();
     await expect(page.locator('.intg-project-name').filter({ hasText: project.project })).toBeVisible();
   }
-  expect(await page.evaluate(() => window.__projectCalls)).toEqual(projects.map(p => ['connect-project', p.catalogId]));
+  expect(await page.evaluate(() => window.__projectCalls)).toEqual(projects.flatMap(p => [
+    ['start', p.catalogId], ['connect-project', p.catalogId],
+  ]));
   expect(await page.evaluate(tokens => {
     const stored = JSON.stringify([localStorage, sessionStorage, State.get('mcp_connections')]);
     return tokens.some(t => stored.includes(t) || document.body.innerHTML.includes(t) || location.href.includes(t));

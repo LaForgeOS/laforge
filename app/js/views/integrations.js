@@ -934,7 +934,20 @@ const IntegrationsView = (() => {
       return;
     }
     if (existing && !opts?.reconnect && existing.status !== 'error') return;
-    if (catalog.auth === 'oauth') return _initiateOAuthGeneric(catalog.name, _oauthUrl(catalog));
+    if (catalog.auth === 'oauth') {
+      const attempt = ++_projectAttempt;
+      const route = window.location.hash;
+      const manual = catalog.project ? () => {
+        // Never ask for a token after the user left, switched accounts,
+        // started another connection or opened a different dialog.
+        if (attempt !== _projectAttempt || route !== window.location.hash || el !== _mounted ||
+            !_showing() || _pending() || document.querySelector('.modal-overlay.open')) return;
+        const current = _matchConnection(catalogId, _conns());
+        if (current?.id !== existing?.id) return;
+        _openProject(el, catalog, current, { loginUnavailable: true });
+      } : null;
+      return _initiateOAuthGeneric(catalog.name, _oauthUrl(catalog), manual);
+    }
 
     // Standard connections (API key / bearer / none)
     const serverUrl = `https://mcp.${catalogId}.com`;
@@ -1016,7 +1029,7 @@ const IntegrationsView = (() => {
 
   /** Start an OAuth connection. POST /start binds the flow to this signed-in
    *  user and this browser, then returns the provider's consent URL. */
-  async function _initiateOAuthGeneric(name, baseUrl) {
+  async function _initiateOAuthGeneric(name, baseUrl, onUnavailable) {
     const user = State.get('user');
     if (!user) {
       if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign in required', message: `Please sign in to connect ${name}.`, type: 'error' });
@@ -1035,48 +1048,53 @@ const IntegrationsView = (() => {
     const service = (String(baseUrl).match(/\/functions\/v1\/([a-z0-9-]+)-oauth$/) || [])[1];
     if (_starting.has(service)) return;
     _markStarting(service, true);
+    const failed = status => {
+      // Only /start can report a missing route or missing registration.
+      // Outages, sign-in failures and cancellations keep the normal error.
+      if (onUnavailable && navigator.onLine !== false && (status === 'not_configured' || status === 404)) return onUnavailable();
+      if (typeof Notify !== 'undefined') Notify.send({ title: 'Connection failed', message: _startError(service, name, status), type: 'error' });
+    };
+    let session;
+    try { session = await SB.auth.getSession(); } catch (_) { /* treated as signed out */ }
+    if (!_matchesSession(session, user.id)) {
+      _markStarting(service, false);
+      if (State.get('user')?.id === user.id) failed(401);
+      return;
+    }
     if (desk && service) {
       let started = false, status;
       try {
-        const session = await SB.auth.getSession();
-        if (_matchesSession(session, user.id)) started = await desk.connectorStart(service, session.access_token) === true;
-        else status = 401;
-      } catch (err) { status = err?.code === 'ENOTCONFIGURED' ? 'not_configured' : err?.status; }
-      finally { _markStarting(service, false); }
+        started = await desk.connectorStart(service, session.access_token) === true;
+      } catch (err) {
+        if (err?.code === 'ENOTCONFIGURED') status = 'not_configured';
+        else if (err?.code === 'ESTART') status = err.status;
+      } finally { _markStarting(service, false); }
       if (State.get('user')?.id !== user.id) return;
-      if (typeof Notify !== 'undefined') {
-        Notify.send(started
-          ? { title: 'Finish in your browser', message: `Sign in to ${name} in your browser, then come back to LaForge.`, type: 'system' }
-          : { title: 'Connection failed', message: _startError(service, name, status), type: 'error' });
-      }
+      if (!started) return failed(status);
+      if (typeof Notify !== 'undefined') Notify.send({ title: 'Finish in your browser', message: `Sign in to ${name} in your browser, then come back to LaForge.`, type: 'system' });
       return;
     }
     let consentUrl = null;
     let status;
     try {
-      const session = await SB.auth.getSession();
-      if (_matchesSession(session, user.id)) {
-        const res = await fetch(`${baseUrl}/start`, {
-          method: 'POST', redirect: 'error',
-          // The response sets the cookie the callback checks to prove this
-          // browser started the flow, so it must be stored.
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
-          body: JSON.stringify({ redirect_url: window.location.origin + '/app/#/connections' }),
-          signal: AbortSignal.timeout(20000),
-        });
-        status = res.status;
-        const body = res.ok || status === 503 ? await res.json() : null;
-        if (status === 503 && body?.code === 'not_configured') status = 'not_configured';
-        if (res.ok && typeof body?.url === 'string' && body.url.startsWith('https://')) consentUrl = body.url;
-      } else status = 401;
+      const res = await fetch(`${baseUrl}/start`, {
+        method: 'POST', redirect: 'error',
+        // The response sets the cookie the callback checks to prove this
+        // browser started the flow, so it must be stored.
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
+        body: JSON.stringify({ redirect_url: window.location.origin + '/app/#/connections' }),
+        signal: AbortSignal.timeout(20000),
+      });
+      status = res.status;
+      const body = res.ok || status === 503 ? await res.json() : null;
+      if (status === 503 && body?.code === 'not_configured') status = 'not_configured';
+      if (res.ok && typeof body?.url === 'string' && body.url.startsWith('https://')) consentUrl = body.url;
     } catch (_) { /* reported below */ }
     if (State.get('user')?.id !== user.id) return _markStarting(service, false);
     if (!consentUrl) {
       _markStarting(service, false);
-      const message = _startError(service, name, status);
-      if (typeof Notify !== 'undefined') Notify.send({ title: 'Connection failed', message, type: 'error' });
-      return;
+      return failed(status);
     }
     window.location.href = consentUrl;
     // Should this page stay (another app took the link) or be shown again on Back.
@@ -1265,7 +1283,9 @@ const IntegrationsView = (() => {
   // project and keeps the credential. Reload the normal public columns after
   // success, never use the submitted form as a connection row.
   let _projectWindow = null;
+  let _projectAttempt = 0;
   function _closeProject() {
+    _projectAttempt++;
     if (_projectWindow) Utils.shutWindow(_projectWindow);
   }
 
@@ -1503,7 +1523,7 @@ const IntegrationsView = (() => {
       : { title: 'Project saved', message: 'Reload Connectors to see the updated connection.', type: 'error' });
   }
 
-  function _openProject(el, catalog, existing) {
+  function _openProject(el, catalog, existing, { loginUnavailable = false } = {}) {
     const userId = State.get('user')?.id;
     if (!userId) {
       if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign in required', message: `Sign in to LaForge to connect ${catalog.name}.`, type: 'error' });
@@ -1519,13 +1539,14 @@ const IntegrationsView = (() => {
     win.className = 'modal-overlay';
     win.id = 'modal-project-connector';
     win.innerHTML = `
-      <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="project-connector-title">
+      <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="project-connector-title"${loginUnavailable ? ' aria-describedby="project-login-note"' : ''}>
         <div class="modal-hdr">
           <h3 class="modal-title" id="project-connector-title">${launch}</h3>
           <button type="button" class="modal-close" aria-label="Close">${Utils.icon('x', 'icon-sm')}</button>
         </div>
         <div class="modal-body">
           <form id="project-connector-form" class="auth-form" method="post" autocomplete="off" novalidate>
+            ${loginUnavailable ? `<p class="auth-sub" id="project-login-note">${catalog.name} sign-in isn’t available here yet. Use a token to connect this project.</p>` : ''}
             <p class="auth-sub">${pages
               ? 'Connect one existing Pages project. Use a <a href="https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/" target="_blank" rel="noopener noreferrer">Cloudflare token</a> with only Account → Cloudflare Pages → Edit for this account. Deployments replace the whole site in the selected environment.'
               : 'Create a <a href="https://supabase.com/dashboard/account/tokens" target="_blank" rel="noopener noreferrer">scoped access token</a> for one project. Give Project settings read-only access. For additional tools, grant read-only access to Database, Edge Functions or Migrations.'}</p>

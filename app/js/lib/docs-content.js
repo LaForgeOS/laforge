@@ -196,6 +196,7 @@
       <p>More are coming, among them monday.com, Vercel, Asana, Figma and DocuSign.</p>
 
       <h2>Connecting a project</h2>
+      <p>If Supabase or Cloudflare Pages sign-in isn’t set up on this server, <strong>Connect</strong> and <strong>Reconnect</strong> open the token form described under Manual setup.</p>
       <p>For <strong>Supabase</strong>, sign in and grant read-only access to exactly one project. If project selection is unavailable, use Manual setup. Back in LaForge, select the project and choose <strong>Connect project</strong>. Chat cannot query your rows or change your database through this connector.</p>
       <p>For <strong>Cloudflare Pages</strong>, sign in to Cloudflare, choose an account and an existing Pages project, then select <strong>Connect project</strong>. Cloudflare grants Pages access at the account level. LaForge limits this connector to the selected project. Start with a preview deployment. Anyone with its link may be able to view it. Upload a complete static site with up to 50 text files (512 KiB total), including an index.html or index.htm. Publishing to production replaces the entire site and removes omitted files. Check the destination and file contents before confirming. If the upload stalls, check its status before retrying.</p>
       <p>Choose <strong>Reconnect</strong> and select the same project to renew access. To switch projects, disconnect first. Disconnecting removes the connection from LaForge. Revoke unused access and tokens in the provider’s settings.</p>
