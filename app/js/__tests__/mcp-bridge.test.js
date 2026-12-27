@@ -60,6 +60,19 @@ describe('McpBridge.loadTools — short-name resolution for agents', () => {
     ]);
   });
 
+  it('checks the actual connector row before a scoped chat call reaches the gateway', async () => {
+    const [first] = State.get('mcp_connections');
+    State.set('mcp_connections', [first, { ...first, id: 'other' }]);
+    McpBridge.loadTools([]);
+    const allowConnection = vi.fn(id => id === first.id);
+    SB.functions.invoke.mockClear();
+    await expect(ToolRegistry.execute('mcp:google-gmail:gmail_search_messages', {}, {
+      toolContext: { allowConnection },
+    })).rejects.toThrow('no longer has access');
+    expect(allowConnection).toHaveBeenCalledWith('other', 'gmail_search_messages');
+    expect(SB.functions.invoke).not.toHaveBeenCalled();
+  });
+
   it('sends every argument of a tool that has a parameter named "input" of its own', async () => {
     State.set('mcp_connections', [{
       id: 'conn-tr-1', name: 'Translate', catalog_id: 'translate', status: 'connected',

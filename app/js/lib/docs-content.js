@@ -149,10 +149,10 @@
 
     get 'integrations'() { return `
       <h1>Connectors</h1>
-      <p class="docs-lead">Connect the services you use through MCP (Model Context Protocol). Each connection belongs to your account, and you sign in once, at the service itself.</p>
+      <p class="docs-lead">Open Connectors in the account menu to link a service. In NICE Chat, choose Connectors beside the prompt or in the + menu. Select the accounts this chat can use. The Tools button on each connected card controls which tools are available.</p>
 
       <h2>What you can connect</h2>
-      <p>The services below are ready to connect today, and we add more over time. LaForge renews each sign-in by itself. When a service wants you to sign in again, its card says Reconnect.</p>
+      <p>Most services ask you to sign in on their own site. If a sign-in expires, choose Reconnect. Supabase and Cloudflare Pages use scoped tokens. Enter them only in the connector form. Never paste a token into chat.</p>
 
       <h3>Workspace &amp; communications</h3>
       <ul>
@@ -167,6 +167,8 @@
         <li><strong>Linear</strong> — issues, projects, comments, teams, cycles, docs&nbsp;(read-only)</li>
         <li><strong>Atlassian</strong> — Jira issues, Confluence pages, Compass components&nbsp;(read-only)</li>
         <li><strong>Sentry</strong> — issues, events, projects, releases, Seer analysis&nbsp;(read-only)</li>
+        <li><strong>Supabase</strong> — project details, table names, Edge Functions and migration history in one project (read-only)</li>
+        <li><strong>Cloudflare Pages</strong> — deploy a static site to one existing Pages project after you confirm and check deployment status</li>
         <li><strong>Cloudflare</strong> — Workers, KV, R2, D1, Hyperdrive (read-only; D1 query allows raw SQL)</li>
         <li><strong>Cloudflare Browser</strong> — fetch URLs as HTML, Markdown, or screenshot (BYO Cloudflare account)</li>
         <li><strong>Cloudflare Observability</strong> — Workers logs, metrics, field discovery&nbsp;(read-only)</li>
@@ -192,6 +194,11 @@
 
       <h2>Coming soon</h2>
       <p>More are coming, among them monday.com, Vercel, Asana, Figma and DocuSign.</p>
+
+      <h2>Connecting a project</h2>
+      <p>For <strong>Supabase</strong>, use a scoped personal access token for one project. Give Project settings read-only access. For table metadata, functions or migration history, add read-only access to Database, Edge Functions or Migrations. Chat cannot query your rows or change your database through this connector.</p>
+      <p>For <strong>Cloudflare Pages</strong>, create a separate API token with only Cloudflare Pages Edit for the intended account. Enter the account ID and the existing project name. Start with a preview deployment. Anyone with its link may be able to view it. Upload a complete static site with up to 50 text files (512 KiB total), including an index.html or index.htm. Publishing to production replaces the entire site and removes omitted files. Check the destination and file contents before confirming. If the upload stalls, check its status before retrying.</p>
+      <p>Choose Replace token to update access without losing the project or its chat selections. To switch projects, disconnect first. Disconnecting removes the connection from LaForge. Revoke unused tokens in the provider’s settings.</p>
 
       <h2>Adding custom MCP servers</h2>
       <p>Any MCP-compatible server can be connected. Open <strong>Connectors</strong> from the account menu, choose <strong>Add custom MCP server</strong>, and give its name, its URL and its transport (Streamable HTTP or SSE).</p>

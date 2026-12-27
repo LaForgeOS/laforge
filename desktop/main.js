@@ -917,9 +917,10 @@ handle('browser:forward', (event) => _browser(event).forward());
 handle('browser:reload', (event) => _browser(event).reload());
 handle('browser:stop', (event) => _browser(event).stop());
 // read() takes where to read on from (a count of characters), for a page
-// too long for one read. Only that gets through, and only as a whole number
-// that is not negative: anything else reads from the top.
+// too long for one read. Chat takes only the page approved for this read,
+// in its own more restricted mode.
 function _readOpts(opts) {
+  if (opts && opts.chat === true) return { chat: true, expectUrl: typeof opts.expectUrl === 'string' ? opts.expectUrl : '' };
   const from = opts && typeof opts === 'object' && !Array.isArray(opts) ? opts.from : undefined;
   return typeof from === 'number' && Number.isFinite(from) && from >= 0 ? { from: Math.floor(from) } : {};
 }

@@ -15,6 +15,16 @@ const answer = (a) => box().querySelector(`[data-answer="${a}"]`).click();
 afterEach(() => { box()?.remove(); });
 
 describe('Confirm.ask', () => {
+  it('dismisses pending browser approvals when the chat is closed, including queued questions', async () => {
+    const controller = new AbortController();
+    const options = { signal: controller.signal, unasked: true };
+    const current = Confirm.ask(options);
+    const queued = Confirm.ask(options);
+    controller.abort();
+    await expect(Promise.all([current, queued, Confirm.ask(options)])).resolves.toEqual([false, false, false]);
+    expect(box()).toBeNull();
+  });
+
   it('shows the question as text and resolves true on the confirm button', async () => {
     const p = Confirm.ask({ title: 'Delete "<b>x</b>"?', message: 'Gone for good.', confirm: 'Delete', danger: true });
     expect(box().querySelector('[role="alertdialog"]')).toBeTruthy();
@@ -229,4 +239,20 @@ describe('Leaving the page under a question', () => {
     answer('yes');
     await expect(p).resolves.toBe(true);
   });
+});
+
+it('keeps every deployment file inert, readable and keyboard accessible', async () => {
+  const content = '<img src="https://fixture.invalid/image" onerror="fail()">' + 'a'.repeat(400);
+  const response = Confirm.ask({ unasked: true, files: [{ path: 'index.html', content }, { path: 'site.js', content: '2' }] });
+  const summaries = [...box().querySelectorAll('summary')];
+  expect(summaries.map(s => s.textContent)).toEqual(['index.html', 'site.js']);
+  expect(box().querySelector('img')).toBeNull();
+  expect(box().querySelector('pre').textContent).toBe(content);
+  summaries[0].click();
+  expect(box().querySelector('details').open).toBe(true);
+  box().querySelector('[data-answer=yes]').focus();
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+  expect(document.activeElement).toBe(summaries[0]);
+  answer('no');
+  await expect(response).resolves.toBe(false);
 });

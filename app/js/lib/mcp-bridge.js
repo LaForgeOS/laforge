@@ -288,15 +288,74 @@ const McpBridge = (() => {
      tools may be called with their arguments wrapped in { input: … } (the
      placeholder schema of a tool that gave none says so), and are unwrapped;
      unwrapping this one would send that one parameter and drop the rest. */
+  // A deployment is a full snapshot. The approval belongs to the exact
+  // arguments presented, including all file contents, for one invocation.
+  // No ticket is ever registered as a model argument or written to storage.
+  const _deployments = new WeakMap();
+  async function reviewDeployment(connectionId, input, active, signal) {
+    const uid = _uid();
+    if (!uid || !active() || signal.aborted || !input || !globalThis.crypto?.subtle) return false;
+    const { environment, files } = input;
+    if (!['preview', 'production'].includes(environment) || Object.keys(input).length !== 2 ||
+        !Array.isArray(files) || !files.length || files.length > 50 ||
+        !files.every(f => f && typeof f.path === 'string' && typeof f.content === 'string' &&
+          Object.keys(f).length === 2 && /^[a-zA-Z0-9_./-]{1,240}$/.test(f.path))) {
+      return { refuse: 'Choose preview or production and include 1–50 files with paths and text content.' };
+    }
+    const json = JSON.stringify(input);
+    const snapshot = JSON.parse(json);
+    const utf8 = new TextEncoder();
+    const size = snapshot.files.reduce((total, f) => total + utf8.encode(f.content).length, 0);
+    if (size > 512 * 1024) return { refuse: 'The complete site must fit in 512 KiB.' };
+    const hash = await crypto.subtle.digest('SHA-256', utf8.encode(json));
+    const digest = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
+    if (!active() || signal.aborted) return false;
+    const { data, error } = await SB.functions.invoke('mcp-gateway', {
+      body: { action: 'prepare-deployment', connectionId, expectedUserId: uid, digest },
+    });
+    if (!active() || signal.aborted) return false;
+    if (error) throw await _refusal(error, connectionId, 'Could not check the Pages project.');
+    if (!data?.ticket || !data.project || !data.accountId) return { refuse: 'Could not confirm the destination. Reconnect Cloudflare Pages.' };
+    const production = environment === 'production';
+    const ok = await Confirm.ask({
+      title: production ? 'Replace the production site?' : 'Publish a Pages preview?',
+      message: 'Cloudflare Pages · ' + data.project + '\nAccount ' + data.accountId + '\n' +
+        (production ? 'This replaces the entire live site. Files omitted here will disappear.' :
+          'This updates the laforge-preview branch. Anyone with the preview link may be able to see it.') +
+        '\n\nReview all ' + files.length + (files.length === 1 ? ' file' : ' files') + ' (' + size.toLocaleString() +
+        ' bytes). Remove secrets before publishing. A later Git build can replace this deployment.',
+      files: snapshot.files, confirm: production ? 'Replace live site' : 'Publish preview',
+      cancel: 'Deny', danger: production, unasked: true, signal,
+    });
+    if (!ok || signal.aborted || !active() || _uid() !== uid || JSON.stringify(input) !== json) return false;
+    _deployments.set(input, { connectionId, json, uid, ticket: data.ticket, signal });
+    return true;
+  }
+
   function _createExecutor(connectionId, toolName, ownInput = false) {
-    return async (input) => {
+    return async (input, ctx) => {
+      // A chat's selected account can change while the model or approval
+      // dialog is open. Check the actual row used by the gateway, even
+      // when another account supplies a tool with the same name.
+      const allow = ctx?.toolContext?.allowConnection;
+      if (allow && !allow(connectionId, toolName)) throw new Error('This chat no longer has access to that connector tool.');
       if (typeof SB === 'undefined' || !SB.functions) {
         throw new Error('Supabase functions not available');
       }
 
+      let review;
+      if (toolName === 'cf_pages_deploy') {
+        const grant = _deployments.get(input);
+        _deployments.delete(input);
+        if (!allow || !grant || grant.signal.aborted || grant.uid !== _uid() || grant.connectionId !== connectionId ||
+            JSON.stringify(input) !== grant.json) throw new Error('Review this deployment in NICE Chat first.');
+        input = JSON.parse(grant.json);
+        review = { expectedUserId: grant.uid, ticket: grant.ticket };
+      }
       const { data, error } = await SB.functions.invoke('mcp-gateway', {
         body: {
           action: 'invoke',
+          ...review,
           connectionId,
           tool: toolName,
           input: (ownInput ? input : (input?.input || input)) || {},
@@ -391,5 +450,5 @@ const McpBridge = (() => {
     State.on('mcp_connections', _restoreDefs);
   }
 
-  return { loadTools, unloadTools, getToolIds, discoverTools, watchAccount, failed, tryAgain, FAILED, toolsOn, setEnabledTools, ENABLED_MAX };
+  return { loadTools, unloadTools, getToolIds, discoverTools, reviewDeployment, watchAccount, failed, tryAgain, FAILED, toolsOn, setEnabledTools, ENABLED_MAX };
 })();

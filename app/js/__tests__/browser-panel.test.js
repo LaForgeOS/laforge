@@ -58,6 +58,24 @@ describe('BrowserPanel', () => {
     globalThis.requestAnimationFrame = raf;
   });
 
+  it('restores the visible page after an approval and refuses a covered, edited or replaced panel', async () => {
+    const panel = mount();
+    await flush();
+    br.emit({ url: 'https://example.test/' });
+    body.querySelector('.web-pane-view').getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 100 });
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay open';
+    document.body.appendChild(overlay);
+    expect(panel.isVisible()).toBe(false);
+    overlay.remove();
+    expect(panel.isVisible()).toBe(true);
+    expect(br.place).toHaveBeenCalledWith({ x: 0, y: 0, width: 200, height: 100 });
+    input().dispatchEvent(new Event('input'));
+    expect(panel.isVisible()).toBe(false);
+    mount();
+    expect(panel.isVisible()).toBe(false);
+  });
+
   it('says why a page did not load above the page, which would cover it in the viewport', async () => {
     mount();
     await flush();
