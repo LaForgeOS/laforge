@@ -223,7 +223,7 @@ const ToolRegistry = (() => {
     try {
       return await tool.execute(input, ctx);
     } catch (err) {
-      if (err && err.declined) throw err;
+      if (err && (err.declined || err.billingStepConflict)) throw err;
       throw new Error('Tool "' + label + '" failed: ' + (err.message || err));
     }
   }
@@ -245,7 +245,19 @@ const ToolRegistry = (() => {
   /* ═══ Built-in Tools ═══ */
 
   /** The words of a nice-ai answer: all the model that asked needs of it. */
-  function _replyText(data) {
+  async function _replyText(data, error, fallback) {
+    if (error) {
+      const res = error.context;
+      if (res?.status === 409 && typeof res.json === 'function') {
+        const body = await res.json().catch(() => null);
+        if (body?.reason === 'billing_step_pending' || body?.reason === 'billing_step_charged') {
+          // Stop the outer agent too. An ordinary tool error could invite a
+          // new call for the same work, with a different billing ID.
+          throw Object.assign(new Error(body.error || 'This request was already received.'), { billingStepConflict: true });
+        }
+      }
+      throw new Error(typeof error === 'string' ? error : error.message || fallback);
+    }
     const text = ((data && data.content) || []).map(p => (p && p.text) || '').join('').trim();
     if (!text) throw new Error('The model sent back nothing.');
     return data.stop_reason === 'max_tokens' ? `${text}\n\n[Cut off here: it reached the length limit.]` : text;
@@ -271,14 +283,14 @@ const ToolRegistry = (() => {
       const lang = input.language || 'javascript';
       const { data, error } = await SB.functions.invoke('nice-ai', {
         body: {
+          billing_step_id: Utils.billingStepId(),
           messages: [{ role: 'user', content: `Generate ${lang} code for: ${input.prompt}\n\nReturn only the code, no explanation.` }],
           system: `You are a ${lang} code generator. Output clean, production-ready code.`,
           model: 'gemini-2-5-flash',
           max_tokens: 2048,
         },
       });
-      if (error) throw new Error(typeof error === 'string' ? error : error.message || 'Code generation failed');
-      return _replyText(data);
+      return _replyText(data, error, 'Code generation failed');
     },
   });
 
@@ -380,14 +392,14 @@ const ToolRegistry = (() => {
       const len = input.length || 'short';
       const { data, error } = await SB.functions.invoke('nice-ai', {
         body: {
+          billing_step_id: Utils.billingStepId(),
           messages: [{ role: 'user', content: `Summarize the following text as a ${len} ${style}:\n\n${input.text}` }],
           system: 'You are a summarization assistant. Be concise and accurate.',
           model: 'gemini-2-5-flash',
           max_tokens: 1024,
         },
       });
-      if (error) throw new Error(typeof error === 'string' ? error : error.message || 'Summarization failed');
-      return _replyText(data);
+      return _replyText(data, error, 'Summarization failed');
     },
   });
 

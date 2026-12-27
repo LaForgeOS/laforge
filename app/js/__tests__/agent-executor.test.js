@@ -1,6 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
+const stepId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 describe('AgentExecutor', () => {
+  it('makes a v4 billing ID even where Web Crypto lacks randomUUID', () => {
+    vi.stubGlobal('crypto', { getRandomValues: bytes => bytes.fill(255) });
+    try {
+      expect(Utils.billingStepId()).toBe('ffffffff-ffff-4fff-bfff-ffffffffffff');
+    } finally { vi.unstubAllGlobals(); }
+  });
   describe('core API', () => {
     it('exposes execute and converse', () => {
       expect(typeof AgentExecutor.execute).toBe('function');
@@ -753,6 +761,7 @@ describe('AgentExecutor', () => {
         const body = chat.mock.calls[0][0];
         expect(body.model).toBe('byo:anthropic:claude-x');
         expect(body.auto_downgrade).toBeUndefined();
+        expect(body).not.toHaveProperty('billing_step_id');
         expect(body.tools[0].name).toBe('outlook_search_messages');
         // The thought signature rides back on the next request.
         const echoed = chat.mock.calls[1][0].messages.find(m => m.role === 'assistant').content.find(p => p.type === 'tool_use');
@@ -1101,6 +1110,8 @@ describe('AgentExecutor', () => {
 
       // Two LLM calls: initial + after tool_result
       expect(_capturedRequests.length).toBe(2);
+      for (const request of _capturedRequests) expect(request.billing_step_id).toMatch(stepId);
+      expect(_capturedRequests[1].billing_step_id).not.toBe(_capturedRequests[0].billing_step_id);
       const second = _capturedRequests[1];
       // Second call's last user message should be the tool_result echo
       const lastUser = second.messages[second.messages.length - 1];
@@ -1256,6 +1267,9 @@ describe('AgentExecutor', () => {
       expect(await ask()).toMatchObject({ text: 'Here.', done: true });
       expect(refreshSession).toHaveBeenCalledTimes(1);
       expect(invoke).toHaveBeenCalledTimes(2);
+      const ids = invoke.mock.calls.map(([, opts]) => opts.body.billing_step_id);
+      expect(ids[0]).toMatch(stepId);
+      expect(ids[1]).toBe(ids[0]);
       // The line is down, so nobody can say: signed in still.
       refreshSession.mockResolvedValue({ data: {}, error: { name: 'AuthRetryableFetchError', status: 0, message: 'Failed to fetch' } });
       expect((await ask()).error).toBe(true);
@@ -1869,6 +1883,79 @@ describe('AgentExecutor — _callLLM fallback', () => {
     globalThis.SB = _origSB;
     globalThis.LLMConfig = _origLLMConfig;
     globalThis.ShipLog = _origShipLog;
+  });
+
+  it('preserves one billing ID across overload retries and model fallback, then starts fresh on another send', async () => {
+    const invoke = vi.fn(async () => ({ data: _stubFinalAnswer(), error: null }));
+    for (let i = 0; i < 3; i++) invoke.mockResolvedValueOnce({ error: { context: { status: 503 }, message: 'overloaded' } });
+    globalThis.SB = { functions: { invoke } };
+    const chat = AgentExecutor.converse({ id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus' } }, { tools: [] });
+    await chat.send('hello');
+    await chat.send('hello');
+    const asked = invoke.mock.calls.map(([, opts]) => opts.body);
+    expect(asked.map(b => b.model)).toEqual(['claude-4-7-opus', 'claude-4-7-opus', 'claude-4-7-opus', 'claude-4-6-sonnet', 'claude-4-7-opus']);
+    for (const body of asked) expect(body.billing_step_id).toMatch(stepId);
+    expect(new Set(asked.slice(0, 4).map(b => b.billing_step_id)).size).toBe(1);
+    expect(asked[4].billing_step_id).not.toBe(asked[0].billing_step_id);
+  });
+
+  it.each(['billing_step_pending', 'billing_step_charged'])('stops backoff and fallback on %s and gives an explicit retry a new ID', async reason => {
+    const message = 'The original reply is unavailable. Check your credit history.';
+    const invoke = vi.fn(async () => ({ error: { message, context: new Response(JSON.stringify({ reason, error: message }), { status: 409 }) } }));
+    globalThis.SB = { functions: { invoke } };
+    const ask = () => AgentExecutor.converse({ id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus' } }, { tools: [] }).send('hi');
+    expect(await ask()).toMatchObject({ error: true, text: 'Error: ' + message });
+    expect(invoke).toHaveBeenCalledTimes(1);
+    await ask();
+    expect(invoke).toHaveBeenCalledTimes(2);
+    const ids = invoke.mock.calls.map(([, opts]) => opts.body.billing_step_id);
+    expect(ids[0]).toMatch(stepId);
+    expect(ids[1]).toMatch(stepId);
+    expect(ids[0]).not.toBe(ids[1]);
+  });
+
+  it.each(['billing_step_pending', 'billing_step_charged'])('never restarts an agent as single-shot on %s', async reason => {
+    const error = 'Already received this step.';
+    const invoke = vi.fn(async () => ({ error: { context: new Response(JSON.stringify({ reason, error }), { status: 409 }) } }));
+    globalThis.SB = { functions: { invoke } };
+    ShipLog.execute = vi.fn();
+    const agent = { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus' } };
+    await expect(AgentExecutor.execute(agent, 'hello', { tools: ['calculator'] })).rejects.toThrow(error);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(ShipLog.execute).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['billing_step_pending', 'Code_Generator', 'code-gen', { prompt: 'hello' }],
+    ['billing_step_charged', 'Summarizer', 'summarize', { text: 'hello' }],
+  ])('a nested %s stops the tool loop and reports the server message', async (reason, name, id, input) => {
+    const error = 'This tool request was already received.';
+    const invoke = vi.fn()
+      .mockResolvedValueOnce({ data: { content: [{ type: 'tool_use', id: 'tool1', name, input }], stop_reason: 'tool_use' } })
+      .mockResolvedValueOnce({ error: { context: new Response(JSON.stringify({ reason, error }), { status: 409 }) } });
+    globalThis.SB = { functions: { invoke } };
+    const result = await AgentExecutor.converse({ id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus' } }, { tools: [id] }).send('hi');
+    expect(result).toMatchObject({ error: true, text: 'Error: ' + error });
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(result.calls).toHaveLength(1);
+    const ids = invoke.mock.calls.map(([, opts]) => opts.body.billing_step_id);
+    expect(ids[0]).not.toBe(ids[1]);
+  });
+
+  it.each([401, 503])('does not retry a %i after the active account changes', async status => {
+    const previous = State.get('user');
+    const switchAccount = () => State.set('user', { id: 'other' });
+    State.set('user', { id: 'first' });
+    try {
+      const invoke = vi.fn(async () => {
+        if (status === 503) switchAccount();
+        return { error: { context: { status } } };
+      });
+      globalThis.SB = { functions: { invoke }, client: { auth: { refreshSession: async () => { switchAccount(); return {}; } } } };
+      const result = await AgentExecutor.converse({ id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus' } }, { tools: [] }).send('hello');
+      expect(invoke).toHaveBeenCalledTimes(1);
+      expect(result.stopped).toBe(true);
+    } finally { State.set('user', previous); }
   });
 
   it('walks the chain on 404 (model not found)', async () => {

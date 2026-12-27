@@ -69,6 +69,7 @@ describe('AgentExecutor streaming', () => {
     const turn = await chat().send('Hi');
     expect(requests[0].url).toBe('https://x.supabase.co/functions/v1/nice-ai');
     expect(requests[0].body).toMatchObject({ stream: true, effort: 'max', model: 'claude-4-7-opus' });
+    expect(requests[0].body.billing_step_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
     expect(requests[0].body.max_charge).toBeUndefined();
     expect(requests[0].auth).toBe('Bearer jwt');
     expect(SB.functions.invoke).not.toHaveBeenCalled();
@@ -118,6 +119,21 @@ describe('AgentExecutor streaming', () => {
     expect(globalThis.fetch).not.toHaveBeenCalled();
     expect(SB.functions.invoke).toHaveBeenCalled();
     expect(SB.functions.invoke.mock.calls[0][1].body.stream).toBeUndefined();
+  });
+
+  it.each(['billing_step_pending', 'billing_step_charged'])('ends a stream retry on %s without trying another model', async reason => {
+    seen = [];
+    const error = 'This step has already been received.';
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce(sse([], { status: 503 }))
+      .mockResolvedValueOnce(sse([], { status: 409, json: { reason, error } }));
+    expect(await chat().send('Hi')).toMatchObject({ error: true, text: 'Error: ' + error });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const ids = fetch.mock.calls.map(([, init]) => JSON.parse(init.body).billing_step_id);
+    expect(ids[0]).toBeTruthy();
+    expect(ids[1]).toBe(ids[0]);
+    expect(SB.functions.invoke).not.toHaveBeenCalled();
+    expect(seen).toEqual([]);
   });
 
   it('never retries an error inside a stream (each attempt would be charged)', async () => {
@@ -255,6 +271,9 @@ describe('AgentExecutor streaming, refused for want of the two-step code', () =>
   it('goes on with the reply once the code is given', async () => {
     expect((await run(true)).text).toBe('Hello');
     expect(fetch).toHaveBeenCalledTimes(2);
+    const ids = fetch.mock.calls.map(([, init]) => JSON.parse(init.body).billing_step_id);
+    expect(ids[0]).toBeTruthy();
+    expect(ids[1]).toBe(ids[0]);
   });
   it('says what is wanted, asked once, when it is not', async () => {
     expect(await run(false)).toMatchObject({ error: true, text: 'Error: Enter your two-step sign-in code first.' });

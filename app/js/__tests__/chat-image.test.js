@@ -38,8 +38,19 @@ describe('ChatImage', () => {
     const out = await ChatImage.make([{ role: 'user', content: 'a fox' }], { aspect: '16:9' });
     expect(sent.url).toBe('https://x.supabase.co/functions/v1/nice-ai');
     expect(sent.init.headers.Authorization).toBe('Bearer tok');
-    expect(sent.body).toEqual({ image: true, messages: [{ role: 'user', content: 'a fox' }], aspect_ratio: '16:9', max_cost_micros: 300000 });
+    expect(sent.body).toEqual({ billing_step_id: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i), image: true, messages: [{ role: 'user', content: 'a fox' }], aspect_ratio: '16:9', max_cost_micros: 300000 });
     expect(out).toEqual({ images: [{ url: PNG, mime: 'image/png' }], text: 'Here it is.', noImage: false, model: 'gemini-2-5-flash-image', costMicros: 77408, tokensIn: 12, tokensOut: 1290 });
+  });
+
+  it.each(['billing_step_pending', 'billing_step_charged'])('shows the original %s error and gives a fresh request another ID', async reason => {
+    answer(409, { reason, error: 'This image request was already received.' });
+    const ask = () => ChatImage.make([{ role: 'user', content: 'a fox' }]);
+    await expect(ask()).rejects.toThrow('This image request was already received.');
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const first = sent.body.billing_step_id;
+    await expect(ask()).rejects.toThrow('This image request was already received.');
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(sent.body.billing_step_id).not.toBe(first);
   });
 
   it('sends no shape it does not support, and reads a picture that was not made', async () => {
