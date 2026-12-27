@@ -8174,8 +8174,13 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
   .nc-access-label { display:none; }
   .nc-access::after { position:absolute; top:2px; right:2px; }
 }
+/* Leave room for the context meter to expand without moving the model.
+   Pixel lettering needs the compact controls even on a wide desktop. */
+:is([data-font="pixel"], [data-theme="16bit"]:where(:not([data-font="picked"]))) .nc-access,
 .nc-toolbar:has(.nc-on:not(:empty)) .nc-access { width:32px; padding:0; }
+:is([data-font="pixel"], [data-theme="16bit"]:where(:not([data-font="picked"]))) .nc-access-label,
 .nc-toolbar:has(.nc-on:not(:empty)) .nc-access-label { display:none; }
+:is([data-font="pixel"], [data-theme="16bit"]:where(:not([data-font="picked"]))) .nc-access::after,
 .nc-toolbar:has(.nc-on:not(:empty)) .nc-access::after { position:absolute; top:2px; right:2px; }
 .nc-on { order:2; display:flex; align-items:center; gap:6px; min-width:0; }
 .nc-on:empty { display:none; }
