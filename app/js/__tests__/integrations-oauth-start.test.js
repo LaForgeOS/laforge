@@ -85,6 +85,29 @@ describe('IntegrationsView._initiateOAuthGeneric', () => {
     return () => { vi.runAllTimers(); vi.useRealTimers(); };
   };
 
+  it('starts each active catalog card at its own sign-in endpoint and follows consent', async () => {
+    const active = IntegrationsView.MCP_CATALOG.filter(c => !c.comingSoon);
+    expect(active).toHaveLength(22);
+    State.set('mcp_connections', []);
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      for (const { id } of active) {
+        const consent = 'https://provider.example.invalid/consent/' + id;
+        fetch.mockResolvedValueOnce(reply(200, { url: consent }));
+        await IntegrationsView._connectMcp(id, document.body);
+        expect(fetch).toHaveBeenLastCalledWith('https://api.nicespaceship.ai/functions/v1/' + id + '-oauth/start',
+          expect.objectContaining({
+            method: 'POST', credentials: 'include',
+            headers: expect.objectContaining({ Authorization: 'Bearer jwt-abc' }),
+            body: JSON.stringify({ redirect_url: START_PAGE }),
+          }));
+        expect(loc.href).toBe(consent);
+        vi.runAllTimers();
+      }
+      expect(fetch).toHaveBeenCalledTimes(22);
+    } finally { vi.useRealTimers(); }
+  });
+
   it('asks /start with the JWT and the app redirect, then goes to the consent URL', async () => {
     fetch.mockResolvedValue(reply(200, { url: CONSENT }));
     (await leave())();

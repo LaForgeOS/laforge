@@ -13,7 +13,7 @@ const fixtures = [
 const gateway = vi.fn();
 const list = vi.fn();
 const field = part => document.getElementById('project-connector-' + part);
-const click = (catalogId, kind = 'connect') => document.querySelector(`.mcp-${kind}-btn[data-catalog-id="${catalogId}"]`).click();
+const click = (catalogId, kind = 'manual') => document.querySelector(`.mcp-${kind}-btn[data-catalog-id="${catalogId}"]`).click();
 const flush = () => new Promise(resolve => setTimeout(resolve));
 const submit = () => field('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 function fill({ project, token }) {
@@ -100,7 +100,7 @@ describe.each(fixtures)('$name project connection', f => {
     const current = { ...saved(f), enabled_tools: saved(f).available_tools.slice(0,1) };
     State.set('mcp_connections', [current]);
     list.mockResolvedValueOnce([current]);
-    click(f.catalogId, 'reconnect');
+    click(f.catalogId);
     expect(field('project').readOnly).toBe(true);
     expect(field('token').value).toBe('');
     fill(f);
@@ -114,7 +114,7 @@ describe.each(fixtures)('$name project connection', f => {
   it('reconnects the same project, then disconnects through the gateway', async () => {
     State.set('mcp_connections', [{ ...saved(f, 'error'), last_error: f.token }]);
     expect(host.innerHTML).not.toContain(f.token);
-    click(f.catalogId, 'reconnect');
+    click(f.catalogId);
     expect(field('project').readOnly).toBe(true);
     expect(field('project').value).toBe(f.project);
     expect(field('token').value).toBe('');

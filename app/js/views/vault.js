@@ -82,10 +82,14 @@ const VaultView = (() => {
             </div>
             <!-- Paid: one token balance, cheapest first -->
             <div class="vault-subsection">
-              <h4 class="vault-subsection-title" aria-level="2">Uses credit</h4>
-              <p class="vault-subsection-note">Each reply costs the text tokens it really uses, at the rate on its card, from your credit.${signedIn
-                ? (canBuy ? ' <a href="#/billing">Add credit on the Credit page</a>.' : '')
-                : ` Sign in to ${canBuy ? 'add credit and ' : ''}switch these on.`} A long conversation or large files send more tokens, and thinking counts like the reply. The arrow over a reply, or Details on a phone, shows the tokens it used.</p>
+              <div class="vault-paid-heading">
+                <h4 class="vault-subsection-title" aria-level="2">Paid</h4>
+                <button type="button" class="vault-credit-info" aria-label="How credit works" title="How credit works" aria-expanded="false" aria-controls="vault-credit-details">
+                  <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-info"/></svg>
+                </button>
+                ${signedIn && canBuy ? '<a href="#/billing">Add credit</a>' : ''}
+              </div>
+              <p class="vault-subsection-note" id="vault-credit-details" hidden>${signedIn ? '' : 'Sign in to switch on paid models. '}When you use LaForge credit, you pay for tokens at the rates on each card. Chat history and files count as input. Thinking counts as output. To see token usage, select the arrow above a reply or Details on a phone.</p>
               <div class="${_view === 'list' ? 'intg-list-container' : 'mcp-catalog-grid'} vault-model-grid">
                 ${_paidModels().map(m => _renderModelCard(m, enabled, signedIn, _view)).join('')}
               </div>
@@ -335,20 +339,19 @@ const VaultView = (() => {
 
   /* ── Which models the menus show (LLMConfig.kind) ────────────── */
   const KIND_CHOICES = [
-    { value: 'all', label: 'All' },
-    { value: 'open', label: 'Open-weight' },
-    { value: 'closed', label: 'Closed' },
+    { value: 'all', label: 'All', help: 'Show both open-weight and closed models here and in Chat and Code. Existing chats keep their selected model.' },
+    { value: 'open', label: 'Open-weight', help: 'You can download the model’s learned settings (weights) and run a copy under its license. Hosted use may still cost credit.' },
+    { value: 'closed', label: 'Closed', help: 'The provider keeps the model’s weights private. You use the model online and can’t download a copy to run yourself.' },
   ];
-  const KIND_HELP = 'Open-weight models have published weights, so anyone can run them; closed ones run only on their maker\'s servers. This picks which kind this page and the chat and Code menus show. A chat keeps the model it already has.';
 
   function _renderKindGroup() {
     if (typeof LLMConfig === 'undefined' || !LLMConfig.kind) return '';
     const k = LLMConfig.kind();
     const keys = _keysView();
     return `
-            <div class="vault-kind" role="group" aria-label="Which models to show" title="${Utils.escAttr(KIND_HELP)}">
-              ${KIND_CHOICES.map(c => `<button type="button" data-kind="${c.value}" aria-pressed="${!keys && c.value === k}">${_esc(c.label)}</button>`).join('')}
-              ${_hasOwnKeys() ? `<button type="button" data-show="keys" aria-pressed="${keys}">Keys</button>` : ''}
+            <div class="vault-kind" role="group" aria-label="Which models to show">
+              ${KIND_CHOICES.map(c => `<button type="button" data-kind="${c.value}" aria-description="${Utils.escAttr(c.help)}" aria-pressed="${!keys && c.value === k}">${_esc(c.label)}</button>`).join('')}
+              ${_hasOwnKeys() ? `<button type="button" data-show="keys" aria-description="Connect your own API keys or model servers. When you use a key, the model provider bills your account directly." aria-pressed="${keys}">Keys</button>` : ''}
             </div>`;
   }
 
@@ -361,7 +364,6 @@ const VaultView = (() => {
             <h3 class="vault-section-title" aria-level="2">Show in model menus</h3>
             ${group}
           </div>
-          <p class="vault-stacks-intro">${_esc(KIND_HELP)}</p>
         </div>`;
   }
 
@@ -405,6 +407,12 @@ const VaultView = (() => {
     // The Connectors card (mcp-catalog-*), so the two pages match in every
     // theme: the maker's logo, the name over a short line, a footer.
     const icon = ModelCatalog.providerIcon ? ModelCatalog.providerIcon(model.provider) : null;
+    // Single-color marks inherit the provider palette. Multicolor marks
+    // (Google, for example) keep the fills defined in the sprite.
+    const color = ModelCatalog.providerColor?.(model.id) || 'currentColor';
+    const logo = icon
+      ? `<svg class="${view === 'list' ? 'intg-list-icon-svg' : 'mcp-catalog-icon-svg'}" color="${Utils.escAttr(color)}" role="img" aria-label="${Utils.escAttr(model.provider)}"><use href="#icon-${icon}"/></svg>`
+      : `<span class="vault-model-mark${view === 'list' ? ' vault-model-mark--sm' : ''}" role="img" aria-label="${Utils.escAttr(model.provider)}">${_esc(model.provider)}</span>`;
     const docs = ModelCatalog.docsUrl ? ModelCatalog.docsUrl(model.id) : null;
     const open = ModelCatalog.isOpen && ModelCatalog.isOpen(model.id);
     const toggle = `<label class="vault-toggle">
@@ -413,12 +421,9 @@ const VaultView = (() => {
           </label>`;
     if (view === 'list') {
       // A Connectors list row: logo, name, maker, description, cost, docs, switch.
-      const mark = icon
-        ? `<svg class="intg-list-icon-svg" role="img" aria-label="${Utils.escAttr(model.provider)}"><use href="#icon-${icon}"/></svg>`
-        : `<span class="vault-model-mark vault-model-mark--sm" role="img" aria-label="${Utils.escAttr(model.provider)}">${_esc(model.provider)}</span>`;
       return `
       <div class="intg-list-row vault-model-card vault-model-row ${isOn && available ? 'active' : ''} ${tierClass} ${lockedCls}" data-model="${model.id}">
-        <div class="intg-list-icon">${mark}</div>
+        <div class="intg-list-icon">${logo}</div>
         <span class="intg-list-name vault-model-row-name">${_esc(model.name)}${open ? ' <span class="vault-model-open">Open</span>' : ''}</span>
         <span class="vault-model-row-maker">${_esc(model.provider)}</span>
         <span class="intg-list-desc">${_esc(model.desc)}</span>
@@ -428,9 +433,6 @@ const VaultView = (() => {
         ${pay ? `<div class="vault-model-row-pay">${pay}</div>` : ''}
       </div>`;
     }
-    const logo = icon
-      ? `<svg class="mcp-catalog-icon-svg" role="img" aria-label="${Utils.escAttr(model.provider)}"><use href="#icon-${icon}"/></svg>`
-      : `<span class="vault-model-mark" role="img" aria-label="${Utils.escAttr(model.provider)}">${_esc(model.provider)}</span>`;
     return `
       <div class="mcp-catalog-card vault-model-card ${isOn && available ? 'active' : ''} ${tierClass} ${lockedCls}" data-model="${model.id}">
         <div class="mcp-catalog-top">
@@ -481,6 +483,12 @@ const VaultView = (() => {
 
   /* ── Events ─────────────────────────────────────────────────── */
   function _bindEvents(el) {
+    const info = el.querySelector('.vault-credit-info');
+    info?.addEventListener('click', () => {
+      const details = el.querySelector('#vault-credit-details');
+      details.hidden = !details.hidden;
+      info.setAttribute('aria-expanded', String(!details.hidden));
+    });
     const head = typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null;
     const kindBox = el.querySelector('.vault-kind') || head?.querySelector('.vault-kind');
     if (kindBox) {

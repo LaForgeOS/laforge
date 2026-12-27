@@ -994,7 +994,7 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 .side-history-btn { width:30px; }
 .side-history-btn .icon { width:18px; height:18px; }
 .app-mode-btn .icon { width:18px; height:18px; }
-/* Hover labels for the sidebar's icon buttons, as in Claude. One label
+/* Hover labels for sidebar buttons and model filters. One label
    lives on <body> (nice.js places it), so no clipping container or theme
    overflow can cut it off: under the button, or beside it on the rail. */
 .side-tip {
@@ -1004,9 +1004,15 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
   font-family:var(--font-b); font-size:var(--text-xs); font-weight:var(--fw-medium); line-height:var(--lh-snug);
 }
 .side-tip[hidden] { display:none; }
+.side-tip--definition {
+  box-sizing:border-box; width:max-content; max-width:min(280px, calc(100vw - 16px));
+  white-space:normal; overflow-wrap:anywhere; text-wrap:pretty;
+  padding:10px 12px; border-color:var(--border-hi, var(--border)); border-radius:10px;
+  line-height:var(--lh-base); font-weight:var(--fw-normal, 400);
+}
 /* No pointer to hover with (a phone): the tip only showed when opening the
    drawer put focus on its close button. The buttons keep their labels. */
-@media (hover:none) { .side-tip { display:none; } }
+@media (hover:none) { .side-tip:not(.side-tip--definition) { display:none; } }
 .side-history-btn:disabled { opacity:.35; cursor:default; }
 .side-history-btn:disabled:hover { color:var(--nav-text-muted, var(--text-muted)); }
 /* Search sits under the header in NICE, as in Claude. */
@@ -1508,8 +1514,6 @@ html:not([data-theme]) .app-main,
 /* Working shows as a busy (orange) dot (crew, schematic, the prompt panel's
    elapsed chip), just finished as go (green). */
 :is([data-theme="nice"],[data-theme="nice-dark"]) .nice-llm-status-dot { background:var(--dot-busy); border-color:var(--dot-busy); }
-/* Third-party integration logos render in grayscale. */
-:is([data-theme="nice"],[data-theme="nice-dark"]) .mcp-catalog-icon-svg { filter:grayscale(1); }
 :is([data-theme="nice"],[data-theme="nice-dark"]) :is(.rarity-mythic, .computing-inv-card[data-rarity], .computing-inv-card[data-rarity]:hover) { animation:none; }
 /* Links in running text can't lean on color alone, so the blue
    ones are underlined too (WCAG 1.4.1). This also outranks component rules that drop the
@@ -2458,6 +2462,7 @@ html:not([data-theme]) .app-main,
   font-family:var(--font-b); font-size:var(--text-sm); font-weight:var(--fw-medium);
 }
 .vault-kind button:hover, .vault-pay button:hover { color:var(--text); }
+.vault-kind button { -webkit-touch-callout:none; user-select:none; }
 .vault-kind button:focus-visible, .vault-pay button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .vault-kind button[aria-pressed="true"], .vault-pay button[aria-pressed="true"] { background:var(--accent); color:var(--on-accent, var(--bg)); }
 /* A model card's "Pay with": LaForge tokens or the user's own key. */
@@ -3370,7 +3375,6 @@ button.themes-change { min-height:0; border:0; background:none; font-family:var(
    these add what a model has that a connection doesn't. A model that is
    switched off stays at full strength: only a locked one (.vault-model-locked,
    a plan or add-on it needs) dims, so the two read apart. */
-.vault-model-card.active { border-color:var(--accent); }
 .vault-model-card[hidden], .vault-subsection[hidden] { display:none; }
 /* List view: a Connectors row (.intg-list-row) with a model's columns. */
 .vault-model-row-name { flex:0 0 200px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -5543,7 +5547,6 @@ h2 + .te-part { margin-top:0; }
 .intg-list-container { display:flex; flex-direction:column; gap:4px; }
 .intg-list-row { display:flex; align-items:center; gap:12px; padding:8px 12px; border:1px solid var(--border); border-radius:var(--radius); background:var(--panel-bg); transition:background .15s; }
 .intg-list-row:hover { background:var(--bg-alt); }
-.intg-list-row--connected { border-color:var(--accent); }
 .intg-list-row--error { border-color:var(--color-error); background:color-mix(in srgb, var(--color-error) 6%, var(--panel-bg)); }
 .intg-list-icon { flex-shrink:0; width:24px; display:flex; align-items:center; justify-content:center; color:var(--accent); }
 .intg-list-icon-svg { width:24px; height:24px; }
@@ -5562,8 +5565,17 @@ h2 + .te-part { margin-top:0; }
   padding:14px; display:flex; flex-direction:column; gap:10px; transition:border-color .2s;
 }
 .mcp-catalog-card:hover { border-color:var(--accent); }
-.mcp-catalog-card--connected { border-color:var(--accent); }
 .mcp-catalog-card--error { border-color:var(--color-error); background:color-mix(in srgb, var(--color-error) 6%, var(--panel-bg)); }
+/* Status lives in the connector controls and model switches. Keep the
+   surrounding cards flat in both views, including themes with hover glows. */
+:is(#intg-mcp-grid, .vault-model-grid) :is(.mcp-catalog-card, .intg-list-row) {
+  border:0;
+  box-shadow:none;
+}
+:is(#intg-mcp-grid, .vault-model-grid) .mcp-catalog-card::before { content:none; }
+#intg-mcp-grid :is(.mcp-catalog-icon, .intg-list-icon) { color:var(--text); }
+#intg-mcp-grid [data-custom] :is(.mcp-catalog-icon, .intg-list-icon) { color:var(--dot-info, #3b82f6); }
+#intg-mcp-grid svg:has(use[href="#icon-brand-sentry"]) { filter:brightness(2) saturate(1.5); }
 .mcp-error-badge {
   display:inline-block; margin-left:6px; padding:1px 7px;
   font-family:var(--font-b); font-size:var(--card-text-meta, .625rem);
@@ -5580,6 +5592,10 @@ h2 + .te-part { margin-top:0; }
 .mcp-catalog-name { font-family:var(--font-b); font-size:.85rem; font-weight:var(--fw-bold); }
 .mcp-catalog-desc { font-family:var(--font-b); font-size:var(--text-2xs); color:var(--text-muted); letter-spacing:var(--tracking-normal); text-wrap:balance; }
 .intg-project-name { overflow-wrap:anywhere; color:var(--text); }
+#modal-project-picker select { width:100%; min-width:0; min-height:40px; font-size:var(--text-sm); }
+#modal-project-picker select:disabled { opacity:.55; }
+#modal-project-picker [role="status"]:empty { display:none; }
+#modal-project-picker .auth-sub { text-align:start; line-height:1.5; text-wrap:pretty; }
 #project-connector-form { gap:14px; }
 #project-connector-form .auth-sub { text-align:start; text-wrap:pretty; line-height:1.5; }
 #project-connector-form input { min-width:0; width:100%; }
@@ -5959,16 +5975,32 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 }
 
 /* Advanced (individual model toggles) subsection */
-.vault-subsection { margin-bottom: 16px; }
+.vault-advanced-body { display:flex; flex-direction:column; gap:var(--space-2xl); }
+.vault-subsection-title, .vault-paid-heading {
+  display:flex;
+  align-items:center;
+  min-height:28px;
+  margin:0 0 var(--space-sm);
+}
 .vault-subsection-title {
   font-family: var(--font-b, Inter, sans-serif);
   font-size: var(--text-sm);
   font-weight:var(--fw-medium);
   color: var(--text-muted);
-  margin: 0 0 8px 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
+}
+.vault-paid-heading .vault-subsection-title { margin:0; }
+.vault-paid-heading { gap:var(--space-xs); flex-wrap:wrap; }
+.vault-paid-heading a { margin-left:auto; font-size:var(--text-sm); color:var(--link, var(--text)); text-decoration:underline; text-underline-offset:2px; }
+.vault-credit-info {
+  display:grid; place-items:center; width:28px; height:28px; padding:0;
+  background:transparent; border:0; border-radius:50%; color:var(--text-muted); cursor:pointer;
+}
+.vault-credit-info .icon { width:16px; height:16px; }
+.vault-credit-info:is(:hover, [aria-expanded="true"]) { background:var(--panel-bg); color:var(--text); }
+.vault-credit-info:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+@media (pointer:coarse) {
+  .vault-credit-info { width:40px; height:40px; }
+  .vault-subsection-title { min-height:40px; }
 }
 .vault-subsection-note { font-size: var(--text-sm); color: var(--text-muted); line-height: var(--lh-base); margin: 0 0 12px; text-wrap: pretty; }
 /* Its link reads as part of the sentence, underlined: never the browser's own blue. */
@@ -6113,15 +6145,13 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 
 /* ── Vault pool gating ─────────────────────────────────────── */
 
-/* A locked card reads apart by its dimmed logo and switch and a dashed edge;
+/* A locked card reads apart by its dimmed logo and switch;
    its words stay at full strength so they can still be read. */
 .vault-model-locked {
   pointer-events: none;
-  border-style: dashed;
 }
 .vault-model-locked :is(.mcp-catalog-icon, .intg-list-icon, .vault-toggle) {
   opacity: .45;
-  filter: grayscale(.5);
 }
 
 /* LCARS peach (#ff9966) is the signature LCARS color but tints weakly on

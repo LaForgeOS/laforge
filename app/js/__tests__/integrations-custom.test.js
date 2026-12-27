@@ -276,7 +276,7 @@ describe('Connectors: Zapier, by the address the user pastes', () => {
     State.set('user', { id: 'u1' });
     State.set('mcp_connections', []);
     IntegrationsView.render(el);
-    cardFor('Zapier').querySelector('.mcp-connect-btn').click();
+    cardFor('Zapier').querySelector('.mcp-manual-btn').click();
   });
   const isOpen = () => el.querySelector('#modal-zapier').classList.contains('open');
   const submit = (url) => {

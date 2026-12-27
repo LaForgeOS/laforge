@@ -321,21 +321,32 @@ describe('VaultView header row', () => {
   it('groups the paid models as one, with no plan or add-on badges', async () => {
     const { el } = await mount();
     const titles = [...el.querySelectorAll('.vault-subsection-title')].map(t => t.textContent.trim());
-    expect(titles).toEqual(['Free', 'Uses credit']);
+    expect(titles).toEqual(['Free', 'Paid']);
     expect(el.textContent).not.toMatch(/Included in Pro|add-on/i);
-    expect(el.textContent).toContain('Add credit on the Credit page');
+    expect(el.querySelector('.vault-paid-heading a[href="#/billing"]').textContent).toBe('Add credit');
   });
 
-  it('says where a reply has its tokens, which are not under it', async () => {
+  it('keeps credit details collapsed until requested and explains how to check usage', async () => {
     const { el } = await mount();
-    expect(el.querySelector('.vault-subsection-note').textContent).toMatch(/thinking counts like the reply\. The arrow over a reply, or Details on a phone, shows the tokens it used\.$/);
+    const info = el.querySelector('.vault-credit-info');
+    const details = el.querySelector('#' + info.getAttribute('aria-controls'));
+    expect(details.hidden).toBe(true);
+    expect(info.getAttribute('aria-expanded')).toBe('false');
+    info.click();
+    expect(info.getAttribute('aria-expanded')).toBe('true');
+    expect(details.hidden).toBe(false);
+    expect(details.textContent).toContain('Thinking counts as output');
+    expect(details.textContent).toContain('arrow above a reply or Details on a phone');
+    info.click();
+    expect(details.hidden).toBe(true);
+    expect(info.getAttribute('aria-expanded')).toBe('false');
   });
 
   it('says nothing of adding credit in the phone apps, which sell none', async () => {
     vi.stubGlobal('Subscription', { ...globalThis.Subscription, canBuy: () => false });
     try {
       const { el } = await mount();
-      expect(el.querySelector('.vault-subsection:last-child .vault-subsection-note').textContent).toContain('from your credit. A long conversation');
+      expect(el.querySelector('#vault-credit-details').textContent).toContain('rates on each card');
       expect(el.textContent).not.toMatch(/add credit/i);
       expect(el.querySelector('a[href="#/billing"]')).toBeNull();
     } finally { vi.unstubAllGlobals(); }

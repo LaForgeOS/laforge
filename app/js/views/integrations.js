@@ -22,15 +22,15 @@ const IntegrationsView = (() => {
     { id:'notion',    name:'Notion',            desc:'Pages, databases, comments, teams, users',             icon:'brand-notion', tools:['notion-search','notion-fetch','notion-get-comments','notion-get-teams','notion-get-users'], transport:'streamable-http', auth:'oauth', cat:'docs' },
     { id:'stripe',    name:'Stripe',            desc:'Customers, payments, subscriptions, invoices, products', icon:'brand-stripe', tools:['list_customers','list_payment_intents','list_subscriptions','list_invoices','list_products','list_prices','list_coupons','list_disputes','retrieve_balance','get_stripe_account_info','fetch_stripe_resources','search_stripe_resources','search_stripe_documentation','stripe_api_details','stripe_api_search','stripe_integration_recommender'], transport:'streamable-http', auth:'oauth', cat:'payments' },
     { id:'atlassian', name:'Atlassian',         desc:'Jira issues, Confluence pages, Compass components — read-only',     icon:'brand-atlassian', tools:['searchJiraIssuesUsingJql','getJiraIssue','getVisibleJiraProjects','getTransitionsForJiraIssue','getIssueLinkTypes','getJiraIssueRemoteIssueLinks','getJiraIssueTypeMetaWithFields','getJiraProjectIssueTypesMetadata','lookupJiraAccountId','searchConfluenceUsingCql','getConfluencePage','getConfluenceSpaces','getPagesInConfluenceSpace','getConfluencePageDescendants','getConfluencePageFooterComments','getConfluencePageInlineComments','getConfluenceCommentChildren','searchAtlassian','fetchAtlassian','getTeamworkGraphContext','getTeamworkGraphObject','getCompassComponent','getCompassComponents','getCompassComponentActivityEvents','getCompassComponentLabels','getCompassComponentTypes','getCompassCustomFieldDefinitions','getCompassComponentsOwnedByMyTeams','atlassianUserInfo','getAccessibleAtlassianResources'], transport:'streamable-http', auth:'oauth', cat:'pm' },
-    { id:'supabase', name:'Supabase', desc:'Read project details, table names, Edge Functions and migration history.', icon:'brand-supabase', tools:['supabase_project','supabase_tables','supabase_functions','supabase_migrations'], transport:'streamable-http', auth:'project', cat:'dev' },
+    { id:'supabase', name:'Supabase', desc:'Read project details, table names, Edge Functions and migration history.', icon:'brand-supabase', tools:['supabase_project','supabase_tables','supabase_functions','supabase_migrations'], transport:'streamable-http', auth:'oauth', project:true, cat:'dev' },
     { id:'cloudflare',name:'Cloudflare',        desc:'Workers, KV, R2, D1, Hyperdrive — read, and run any SQL on D1', icon:'brand-cloudflare', tools:['accounts_list','set_active_account','search_cloudflare_documentation','workers_list','workers_get_worker','workers_get_worker_code','kv_namespaces_list','kv_namespace_get','r2_buckets_list','r2_bucket_get','d1_databases_list','d1_database_get','d1_database_query','hyperdrive_configs_list','hyperdrive_config_get','migrate_pages_to_workers_guide'], transport:'streamable-http', auth:'oauth', cat:'dev' },
-    { id:'cf-pages', name:'Cloudflare Pages', desc:'Deploy a static site to an existing Pages project and check its status.', find:'hosting preview production publish', icon:'brand-cloudflare', tools:['cf_pages_project','cf_pages_status','cf_pages_deploy'], transport:'streamable-http', auth:'project', cat:'dev' },
+    { id:'cf-pages', name:'Cloudflare Pages', desc:'Deploy a static site to an existing Pages project and check its status.', find:'hosting preview production publish', icon:'brand-cloudflare', tools:['cf_pages_project','cf_pages_status','cf_pages_deploy'], transport:'streamable-http', auth:'oauth', project:true, cat:'dev' },
     { id:'cf-browser', name:'Cloudflare Browser',       desc:'Read web pages — HTML, Markdown, screenshots — billed to your Cloudflare account', icon:'brand-cloudflare', tools:['accounts_list','set_active_account','get_url_html_content','get_url_markdown','get_url_screenshot'], transport:'streamable-http', auth:'oauth', cat:'dev' },
     { id:'cf-observability', name:'Cloudflare Observability', desc:'Workers logs, metrics, field discovery — read-only debugging for production Workers', icon:'brand-cloudflare', tools:['accounts_list','set_active_account','query_worker_observability','observability_keys','observability_values'], transport:'streamable-http', auth:'oauth', cat:'dev' },
     { id:'cf-builds',  name:'Cloudflare Builds',        desc:'Workers Builds CI/CD — list builds, fetch details, pull logs — read-only',          icon:'brand-cloudflare', tools:['accounts_list','set_active_account','workers_builds_set_active_worker','workers_builds_list_builds','workers_builds_get_build','workers_builds_get_build_logs'], transport:'streamable-http', auth:'oauth', cat:'dev' },
     { id:'sentry',    name:'Sentry',            desc:'Issues, events, projects, releases, Seer analysis — read-only',     icon:'brand-sentry', tools:['find_organizations','find_projects','find_teams','find_releases','find_dsns','get_issue_details','get_event_details','get_trace_details','get_doc_url','search_issues','search_events','analyze_issue_with_seer','get_seer_run_state','whoami'], transport:'streamable-http', auth:'oauth', cat:'dev' },
     { id:'calendly',  name:'Calendly',          desc:'Scheduling: event types, availability, booked meetings', icon:'brand-calendly', tools:['availability-list_user_availability_schedules','availability-get_user_availability_schedule','availability-list_user_busy_times','event_types-create_event_type','event_types-update_event_type','event_types-list_event_types','event_types-get_event_type','event_types-list_event_type_available_times','event_types-list_event_type_availability_schedule','event_types-update_event_type_availability_schedule','locations-list_user_meeting_locations','meetings-list_events','meetings-get_event','meetings-cancel_event','meetings-create_invitee','meetings-list_event_invitees','meetings-get_event_invitee','meetings-create_invitee_no_show','meetings-get_invitee_no_show','meetings-delete_invitee_no_show','notetaker-list_recaps','notetaker-get_recap','notetaker-get_recap_transcript','organizations-get_organization','organizations-list_organization_memberships','organizations-get_organization_membership','organizations-list_organization_invitations','organizations-create_organization_invitation','organizations-revoke_organization_invitation','routing_forms-list_routing_forms','routing_forms-get_routing_form','routing_forms-list_routing_form_submissions','routing_forms-get_routing_form_submission','scheduling_links-create_single_use_scheduling_link','shares-create_share','users-get_current_user','users-get_user','list_calendly_skills','load_calendly_skill'], transport:'streamable-http', auth:'oauth', cat:'workspace' },
-    { id:'zapier',    name:'Zapier',            desc:'Runs actions in the apps you use with Zapier. The ones you turn on there show up as tools.', icon:'brand-zapier', tools:['discover_zapier_actions','enable_zapier_action','list_enabled_zapier_actions','execute_zapier_read_action'], transport:'streamable-http', auth:'none', cat:'automation' },
+    { id:'zapier',    name:'Zapier',            desc:'Runs actions in the apps you use with Zapier. The ones you turn on there show up as tools.', icon:'brand-zapier', tools:['discover_zapier_actions','enable_zapier_action','list_enabled_zapier_actions','execute_zapier_read_action'], transport:'streamable-http', auth:'oauth', cat:'automation' },
     { id:'airtable',  name:'Airtable',          desc:'Workspaces, bases, tables, records, comments — read-only',           icon:'brand-airtable', tools:['list_workspaces','list_bases','get_base_schema','list_tables','list_records','search_records','get_record','list_record_comments'], transport:'streamable-http', auth:'oauth', cat:'docs' },
     { id:'monday',    name:'monday.com',        desc:'Boards, items, sub-items, updates, documents',           icon:'brand-monday', tools:['monday-list-boards','monday-get-board-groups','monday-list-items-in-groups','monday-list-subitems-in-items','monday-get-board-by-id','monday-get-item-by-id','monday-get-update','monday-list-documents','monday-get-document-content'], transport:'streamable-http', auth:'oauth', cat:'pm', comingSoon:true },
     { id:'klaviyo',   name:'Klaviyo',           desc:'Profiles, lists, segments, campaigns, flows, events, metrics', icon:'brand-klaviyo', tools:['get_profiles','get_profile','get_lists','get_list','get_segments','get_segment','get_campaigns','get_campaign','get_events','get_metrics','get_metric','get_flows','get_flow'], transport:'streamable-http', auth:'oauth', cat:'marketing' },
@@ -70,6 +70,12 @@ const IntegrationsView = (() => {
   const NOTHING_TICKED = 'No box was ticked on Google\'s page. Connect again and tick the ones LaForge may read.';
   const _unticked = (list) => String(list || '').split(',').map(k => ({ gmail: 'Gmail', calendar: 'Calendar', drive: 'Drive' })[k]).filter(Boolean);
 
+  function _permissionError(service) {
+    if (service === 'supabase') return 'Reconnect and select exactly one Supabase project with read-only access. If project selection is unavailable, use Manual setup.';
+    if (service === 'cf-pages') return 'Reconnect and allow account read access and Cloudflare Pages Edit for the intended account, or use Manual setup.';
+    return 'Check the permissions you granted and reconnect.';
+  }
+
   // Back from a provider whose sign-in could not be saved
   // (?google_oauth_error=…). Any link can say so: only its name is used.
   function _sayNotSaved() {
@@ -80,6 +86,7 @@ const IntegrationsView = (() => {
     if (!service) return;
     history.replaceState(null, '', path);
     const why = {
+      permission: ['Not connected', _permissionError(service.id)],
       declined: ['Not connected', `Signing in to ${service.name} didn't finish. Connect it again when you're ready.`],
       nothing_ticked: ['Not connected', NOTHING_TICKED],
     }[params.get(key)] || ['Connection failed', `Could not finish connecting ${service.name}, please try again.`];
@@ -140,7 +147,20 @@ const IntegrationsView = (() => {
   function _sayConnected(service, without) {
     const conn = _matchConnection(service, _conns());
     const toast = OAUTH_RETURN_TOASTS[service.replace(/-/g, '_') + '_connected'];
-    if (!toast || !conn || conn.status === 'error' || typeof Notify === 'undefined') return;
+    if (!toast || !conn || conn.status !== 'connected' || typeof Notify === 'undefined') return;
+    if (service === 'zapier') {
+      if (conn.auth_type !== 'oauth') return;
+      // Zapier has a different set of actions per account. The first
+      // discovery populates the connected card and NICE Chat's tool list.
+      if (!conn.available_tools?.length && typeof McpBridge !== 'undefined') {
+        McpBridge.discoverTools(conn.id).catch(() => {
+          if (_conns().some(c => c.id === conn.id)) Notify.send({
+            title: 'Could not load Zapier actions',
+            message: 'Check the actions enabled in Zapier and reconnect to try again.', type: 'error',
+          });
+        });
+      }
+    }
     const [boxes, them] = without[1] ? ['their boxes were', 'them'] : ['its box was', 'it'];
     const message = !without.length ? toast.message
       : `Connected without ${without.join(' and ')}: ${boxes} not ticked. To add ${them}, disconnect Google Workspace and connect it again.`;
@@ -149,9 +169,12 @@ const IntegrationsView = (() => {
 
   /* ── Render ───────────────────────────────────────────────────── */
   function render(el) {
-    // Handle OAuth return redirect
-    _handleOAuthReturn(el);
-    _sayNotSaved();
+    // A project return must never be mistaken for a saved connection.
+    const returnedProject = _readProjectReturn();
+    if (!returnedProject) {
+      _handleOAuthReturn(el);
+      _sayNotSaved();
+    }
 
     // A fresh mount starts from the default toolbar, so the search and view
     // state match what the markup below shows.
@@ -253,7 +276,7 @@ const IntegrationsView = (() => {
               <p class="auth-sub">Zapier gives each account its own MCP server URL. Visit <a href="https://mcp.zapier.com" target="_blank" rel="noopener">mcp.zapier.com</a>, create or open your MCP server, then copy its Server URL (it contains a private access token) and paste it below.</p>
               <div class="auth-field">
                 <label for="zapier-url">MCP Server URL</label>
-                <input type="url" id="zapier-url" required placeholder="https://mcp.zapier.com/api/v1/connect?token=..." aria-describedby="zapier-error" />
+                <input type="password" id="zapier-url" autocomplete="off" autocapitalize="none" spellcheck="false" required placeholder="https://mcp.zapier.com/api/v1/connect?token=..." aria-describedby="zapier-error" />
               </div>
               <div class="auth-error" id="zapier-error" role="alert"></div>
               <button type="submit" class="auth-submit">Connect Zapier</button>
@@ -265,6 +288,7 @@ const IntegrationsView = (() => {
 
     _bindEvents(el);
     _watch(el);
+    if (returnedProject) _resumeProject(returnedProject);
 
     // AI Models moved to separate tab in SecurityView
   }
@@ -342,9 +366,11 @@ const IntegrationsView = (() => {
     if (id === _userId) return;
     _userId = id;
     _closeProject();
+    if (_showing()) Utils.shutWindow(_mounted.querySelector('#modal-zapier'));
     if (!_showing()) return;
     if (_pending()) _loadMcps();
     _paint(_mounted);
+    if (_waitingProject && id) _resumeProject(_waitingProject);
   }
   function _watch(el) {
     _mounted = null; // State.on replays the current value; skip that paint
@@ -372,6 +398,13 @@ const IntegrationsView = (() => {
     };
   }
 
+  function _reconnectHint(mcp, conn) {
+    if (mcp.project) return 'Sign in again and choose the same project.';
+    if (mcp.id === 'zapier') return 'Sign in to Zapier again.';
+    const tip = 'The OAuth token for this connection was rejected by the provider. Click to re-authorize.';
+    return conn.last_error ? `${tip}\n\nGateway: ${conn.last_error}` : tip;
+  }
+
   // Each button's name says its app: "Connect" alone is on every card.
   function _renderActionButton(mcp, conn, size) {
     const sizeCls = size === 'xs' ? 'btn-xs' : 'btn-sm';
@@ -385,18 +418,25 @@ const IntegrationsView = (() => {
     if (_starting.has(mcp.id)) {
       return `<button class="btn ${sizeCls} mcp-connect-btn" data-catalog-id="${mcp.id}" aria-label="Connecting ${mcp.name}" aria-disabled="true">Connecting…</button>`;
     }
+    // The primary action always opens the provider. Keep manual setup
+    // available separately without asking everyone for an access token.
+    const byUrl = mcp.id === 'zapier' && conn?.auth_type !== 'oauth';
+    const manual = (mcp.project || byUrl)
+      ? `<button class="btn ${sizeCls} mcp-manual-btn" data-catalog-id="${mcp.id}" aria-label="Manual setup for ${mcp.name}">Manual setup</button>`
+      : '';
     if (conn && conn.status === 'error') {
-      const baseTip = 'The OAuth token for this connection was rejected by the provider. Click to re-authorize.';
-      const tip = mcp.auth === 'project' ? 'Reconnect the same project with a fresh token.' : conn.last_error ? `${baseTip}\n\nGateway: ${conn.last_error}` : baseTip;
-      return `<button class="btn ${sizeCls} btn-danger mcp-reconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}" aria-label="Reconnect ${mcp.name}" title="${Utils.escAttr(tip)}"><span class="status-dot dot-r"></span> Reconnect</button><button class="btn ${sizeCls} mcp-disconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}" aria-label="Disconnect ${mcp.name}">Disconnect</button>`;
+      const tip = _reconnectHint(mcp, conn);
+      return `<button class="btn ${sizeCls} btn-danger mcp-reconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}" aria-label="Reconnect ${mcp.name}" title="${Utils.escAttr(tip)}"><span class="status-dot dot-r"></span> Reconnect</button><button class="btn ${sizeCls} mcp-disconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}" aria-label="Disconnect ${mcp.name}">Disconnect</button>${manual}`;
     }
     if (conn) {
-      const renew = mcp.auth === 'project'
-        ? `<button class="btn ${sizeCls} mcp-reconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}" aria-label="Replace ${mcp.name} token">Replace token</button>`
-        : '';
+      const renew = byUrl
+        ? `<button class="btn ${sizeCls} mcp-reconnect-btn" data-catalog-id="zapier" aria-label="Use login for Zapier" title="Replace the private URL with a Zapier sign-in">Use login</button>`
+        : mcp.project || (mcp.id === 'zapier' && !conn.available_tools?.length)
+          ? `<button class="btn ${sizeCls} mcp-reconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}" aria-label="Reconnect ${mcp.name}">Reconnect</button>${manual}`
+          : '';
       return `<button class="btn ${sizeCls} mcp-disconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}" aria-label="${mcp.name}: connected. Disconnect"><span class="status-dot dot-g"></span> Connected</button>${_renderToolsButton(conn, sizeCls, mcp.id)}${renew}`;
     }
-    return `<button class="btn ${sizeCls} btn-primary mcp-connect-btn" data-catalog-id="${mcp.id}" aria-label="Connect ${mcp.name}">Connect</button>`;
+    return `<button class="btn ${sizeCls} btn-primary mcp-connect-btn" data-catalog-id="${mcp.id}" aria-label="Connect ${mcp.name}">Connect</button>${manual}`;
   }
 
   function _renderMcpCards(catalog, mcps, viewMode) {
@@ -411,9 +451,7 @@ const IntegrationsView = (() => {
                        : connected ? 'mcp-catalog-card--connected' : '';
       const listMod  = errored ? 'intg-list-row--error'
                        : connected ? 'intg-list-row--connected' : '';
-      const errorBadgeTip = mcp.auth === 'project'
-        ? 'Reconnect the same project with a fresh token.'
-        : 'OAuth token rejected — click Reconnect to re-authorize' + (errored && conn.last_error ? '\n\nGateway: ' + conn.last_error : '');
+      const errorBadgeTip = errored && _reconnectHint(mcp, conn);
       if (viewMode === 'list') {
         return `<div class="intg-list-row ${listMod}" data-cat="${mcp.cat}">
           <div class="intg-list-icon"><svg class="intg-list-icon-svg"><use href="#icon-${mcp.icon}"/></svg></div>
@@ -561,7 +599,7 @@ const IntegrationsView = (() => {
     const def = ((conn && conn.tool_definitions) || {})[name];
     // The gateway defines these fixed, project-specific tools. Even
     // before discovery, distinguish the deploy action from metadata reads.
-    const project = MCP_CATALOG.find(m => m.auth === 'project' && m.id === conn?.catalog_id);
+    const project = MCP_CATALOG.find(m => m.project && m.id === conn?.catalog_id);
     const hints = def?.annotations || (project?.tools.includes(name) ? { readOnlyHint: name !== 'cf_pages_deploy' } : undefined);
     return AgentExecutor.classifyTool('mcp::' + name, hints);
   }
@@ -740,7 +778,7 @@ const IntegrationsView = (() => {
       ("read-only" beside R+W, "read & write" beside R), drop the words so the
       card doesn't contradict itself. */
   function _descFor(mcp, conn) {
-    if (mcp.auth === 'project' && conn) {
+    if (mcp.project && conn) {
       const project = _projectName(mcp, conn);
       if (project) return `<strong class="intg-project-name">${_esc(project)}</strong> · ${mcp.desc}`;
     }
@@ -827,7 +865,8 @@ const IntegrationsView = (() => {
         const mcpConn = e.target.closest('.mcp-connect-btn');
         if (mcpConn) return _connectMcp(mcpConn.dataset.catalogId, el);
         const mcpReconn = e.target.closest('.mcp-reconnect-btn');
-        // Reconnect uses the same sign-in or project form as Connect.
+        const manual = e.target.closest('.mcp-manual-btn');
+        if (manual) return _connectMcp(manual.dataset.catalogId, el, { manual: true });
         if (mcpReconn) return _connectMcp(mcpReconn.dataset.catalogId, el, { reconnect: true });
         const mcpTools = e.target.closest('.mcp-tools-btn');
         if (mcpTools) return _openToolPicker(mcpTools.dataset.connId, mcpTools.dataset.catalogId);
@@ -848,7 +887,7 @@ const IntegrationsView = (() => {
     // View toggle (grid/list)
     document.getElementById('mcp-view-grid')?.addEventListener('click', () => { _mcpView = 'grid'; _toggleViewBtns('mcp'); _applyFilters(el); });
     document.getElementById('mcp-view-list')?.addEventListener('click', () => { _mcpView = 'list'; _toggleViewBtns('mcp'); _applyFilters(el); });
-    // Custom MCP modal, and Zapier's (paste-URL flow, not OAuth)
+    // Custom MCP modal and Zapier's optional manual setup
     document.getElementById('btn-add-custom-mcp')?.addEventListener('click', () => _openForm('modal-add-mcp', '#mcp-name'));
     document.getElementById('mcp-custom-form')?.addEventListener('submit', (e) => _addCustomMcp(e, el));
     document.getElementById('zapier-form')?.addEventListener('submit', (e) => _connectZapier(e, el));
@@ -873,26 +912,10 @@ const IntegrationsView = (() => {
   const NICE_API_BASE = /(^|\.)laforgeos\.com$/.test(window.location.hostname)
     ? 'https://api.laforgeos.com'
     : 'https://api.nicespaceship.ai';
-  const GOOGLE_OAUTH_URL    = `${NICE_API_BASE}/functions/v1/google-oauth`;
-  const MICROSOFT_OAUTH_URL = `${NICE_API_BASE}/functions/v1/microsoft-oauth`;
-  const HUBSPOT_OAUTH_URL   = `${NICE_API_BASE}/functions/v1/hubspot-oauth`;
-  const GITHUB_OAUTH_URL    = `${NICE_API_BASE}/functions/v1/github-oauth`;
-  const SLACK_OAUTH_URL     = `${NICE_API_BASE}/functions/v1/slack-oauth`;
-  const LINEAR_OAUTH_URL    = `${NICE_API_BASE}/functions/v1/linear-oauth`;
-  const NOTION_OAUTH_URL    = `${NICE_API_BASE}/functions/v1/notion-oauth`;
-  const STRIPE_OAUTH_URL    = `${NICE_API_BASE}/functions/v1/stripe-oauth`;
-  const ATLASSIAN_OAUTH_URL = `${NICE_API_BASE}/functions/v1/atlassian-oauth`;
-  const CLOUDFLARE_OAUTH_URL = `${NICE_API_BASE}/functions/v1/cloudflare-oauth`;
-  const CF_BROWSER_OAUTH_URL = `${NICE_API_BASE}/functions/v1/cf-browser-oauth`;
-  const CF_OBSERVABILITY_OAUTH_URL = `${NICE_API_BASE}/functions/v1/cf-observability-oauth`;
-  const CF_BUILDS_OAUTH_URL = `${NICE_API_BASE}/functions/v1/cf-builds-oauth`;
-  const SENTRY_OAUTH_URL    = `${NICE_API_BASE}/functions/v1/sentry-oauth`;
-  const CALENDLY_OAUTH_URL  = `${NICE_API_BASE}/functions/v1/calendly-oauth`;
-  const AIRTABLE_OAUTH_URL  = `${NICE_API_BASE}/functions/v1/airtable-oauth`;
-  const MONDAY_OAUTH_URL    = `${NICE_API_BASE}/functions/v1/monday-oauth`;
-  const KLAVIYO_OAUTH_URL   = `${NICE_API_BASE}/functions/v1/klaviyo-oauth`;
-  const MIRO_OAUTH_URL      = `${NICE_API_BASE}/functions/v1/miro-oauth`;
-  const REPLICATE_OAUTH_URL = `${NICE_API_BASE}/functions/v1/replicate-oauth`;
+  function _oauthUrl(catalog) {
+    const origin = window.NiceDesktop ? 'https://api.laforgeos.com' : NICE_API_BASE;
+    return `${origin}/functions/v1/${catalog.id}-oauth`;
+  }
 
   async function _connectMcp(catalogId, el, opts) {
     if (_pending()) return;
@@ -903,76 +926,27 @@ const IntegrationsView = (() => {
       return;
     }
     const conns = State.get('mcp_connections') || [];
-    // A custom server named like a project is a different connection.
-    const existing = _matchConnection(catalogId, conns) || (catalog.auth !== 'project' && conns.find(c => c.name === catalog.name));
-    const isReconnect = !!(opts && opts.reconnect);
-    if (existing && !isReconnect && existing.status !== 'error') return;
-
-    if (catalog.auth === 'project') return _openProject(el, catalog, existing);
-
-    // OAuth-based connections: redirect to OAuth flow
-    if (catalog.auth === 'oauth' && catalogId === 'google') {
-      return _initiateGoogleOAuth();
+    const existing = _matchConnection(catalogId, conns);
+    if (_starting.has(catalogId)) return;
+    if (opts?.manual) {
+      if (catalog.project) return _openProject(el, catalog, existing);
+      if (catalog.id === 'zapier' && existing?.auth_type !== 'oauth') return _openZapierConnect();
+      return;
     }
-    if (catalog.auth === 'oauth' && catalogId === 'microsoft') {
-      return _initiateMicrosoftOAuth();
-    }
-    if (catalog.auth === 'oauth' && catalogId === 'hubspot') {
-      return _initiateHubspotOAuth();
-    }
-    if (catalog.auth === 'oauth' && catalogId === 'github') {
-      return _initiateGithubOAuth();
-    }
-    if (catalog.auth === 'oauth' && catalogId === 'slack') {
-      return _initiateSlackOAuth();
-    }
-    if (catalog.auth === 'oauth' && catalogId === 'linear') {
-      return _initiateLinearOAuth();
-    }
-    if (catalog.auth === 'oauth' && catalogId === 'notion') {
-      return _initiateNotionOAuth();
-    }
-    if (catalog.auth === 'oauth' && catalogId === 'stripe') {
-      return _initiateStripeOAuth();
-    }
-    if (catalog.auth === 'oauth' && catalogId === 'atlassian') {
-      return _initiateAtlassianOAuth();
-    }
-    if (catalog.auth === 'oauth' && catalogId === 'cloudflare') {
-      return _initiateCloudflareOAuth();
-    }
-    if (catalog.auth === 'oauth' && catalogId === 'cf-browser') {
-      return _initiateCfBrowserOAuth();
-    }
-    if (catalog.auth === 'oauth' && catalogId === 'cf-observability') {
-      return _initiateCfObservabilityOAuth();
-    }
-    if (catalog.auth === 'oauth' && catalogId === 'cf-builds') {
-      return _initiateCfBuildsOAuth();
-    }
-    if (catalog.auth === 'oauth' && catalogId === 'sentry') {
-      return _initiateSentryOAuth();
-    }
-    if (catalog.auth === 'oauth' && catalogId === 'calendly') {
-      return _initiateCalendlyOAuth();
-    }
-    if (catalogId === 'zapier') {
-      return _openZapierConnect();
-    }
-    if (catalog.auth === 'oauth' && catalogId === 'airtable') {
-      return _initiateAirtableOAuth();
-    }
-    if (catalog.auth === 'oauth' && catalogId === 'monday') {
-      return _initiateMondayOAuth();
-    }
-    if (catalog.auth === 'oauth' && catalogId === 'klaviyo') {
-      return _initiateKlaviyoOAuth();
-    }
-    if (catalog.auth === 'oauth' && catalogId === 'miro') {
-      return _initiateMiroOAuth();
-    }
-    if (catalog.auth === 'oauth' && catalogId === 'replicate') {
-      return _initiateReplicateOAuth();
+    if (existing && !opts?.reconnect && existing.status !== 'error') return;
+    if (catalog.auth === 'oauth') {
+      const attempt = ++_projectAttempt;
+      const route = window.location.hash;
+      const manual = catalog.project ? () => {
+        // Never ask for a token after the user left, switched accounts,
+        // started another connection or opened a different dialog.
+        if (attempt !== _projectAttempt || route !== window.location.hash || el !== _mounted ||
+            !_showing() || _pending() || document.querySelector('.modal-overlay.open')) return;
+        const current = _matchConnection(catalogId, _conns());
+        if (current?.id !== existing?.id) return;
+        _openProject(el, catalog, current, { loginUnavailable: true });
+      } : null;
+      return _initiateOAuthGeneric(catalog.name, _oauthUrl(catalog), manual);
     }
 
     // Standard connections (API key / bearer / none)
@@ -1034,9 +1008,28 @@ const IntegrationsView = (() => {
     if (held && _showing()) _mounted.querySelector(`button[data-catalog-id="${service}"]`)?.focus();
   }
 
+  function _startError(service, name, status) {
+    if (navigator.onLine === false) return 'You’re offline. Reconnect to the internet and try again.';
+    if (status === 429) return 'Too many attempts. Wait a moment and try again.';
+    if (service === 'zapier' || service === 'cf-pages' || service === 'supabase') {
+      const row = _matchConnection(service, _conns());
+      const manual = service !== 'zapier' || row?.auth_type !== 'oauth';
+      if (status === 401) return 'Sign in to LaForge again, then reconnect.';
+      if (status === 503) return `${name} sign-in is temporarily unavailable. Try again in a moment.`;
+      if (status === 'not_configured' || status === 404) return `${name} sign-in is unavailable on this server. ${manual ? 'You can still use Manual setup.' : 'Try again later.'}`;
+      return `Could not start ${name} sign-in. ${manual ? 'Try again or choose Manual setup.' : 'Try again later.'}`;
+    }
+    return `Could not start connecting ${name}, please try again.`;
+  }
+
+  function _matchesSession(session, userId) {
+    return !!session?.access_token && !!userId && State.get('user')?.id === userId &&
+      (!session.user || session.user.id === userId);
+  }
+
   /** Start an OAuth connection. POST /start binds the flow to this signed-in
    *  user and this browser, then returns the provider's consent URL. */
-  async function _initiateOAuthGeneric(name, baseUrl) {
+  async function _initiateOAuthGeneric(name, baseUrl, onUnavailable) {
     const user = State.get('user');
     if (!user) {
       if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign in required', message: `Please sign in to connect ${name}.`, type: 'error' });
@@ -1055,40 +1048,53 @@ const IntegrationsView = (() => {
     const service = (String(baseUrl).match(/\/functions\/v1\/([a-z0-9-]+)-oauth$/) || [])[1];
     if (_starting.has(service)) return;
     _markStarting(service, true);
+    const failed = status => {
+      // Only /start can report a missing route or missing registration.
+      // Outages, sign-in failures and cancellations keep the normal error.
+      if (onUnavailable && navigator.onLine !== false && (status === 'not_configured' || status === 404)) return onUnavailable();
+      if (typeof Notify !== 'undefined') Notify.send({ title: 'Connection failed', message: _startError(service, name, status), type: 'error' });
+    };
+    let session;
+    try { session = await SB.auth.getSession(); } catch (_) { /* treated as signed out */ }
+    if (!_matchesSession(session, user.id)) {
+      _markStarting(service, false);
+      if (State.get('user')?.id === user.id) failed(401);
+      return;
+    }
     if (desk && service) {
-      let started = false;
+      let started = false, status;
       try {
-        const session = await SB.auth.getSession();
-        if (session?.access_token) started = await desk.connectorStart(service, session.access_token) === true;
-      } catch (_) { /* reported below */ } finally { _markStarting(service, false); }
-      if (typeof Notify !== 'undefined') {
-        Notify.send(started
-          ? { title: 'Finish in your browser', message: `Sign in to ${name} in your browser, then come back to LaForge.`, type: 'system' }
-          : { title: 'Connection failed', message: `Could not start connecting ${name}, please try again.`, type: 'error' });
-      }
+        started = await desk.connectorStart(service, session.access_token) === true;
+      } catch (err) {
+        if (err?.code === 'ENOTCONFIGURED') status = 'not_configured';
+        else if (err?.code === 'ESTART') status = err.status;
+      } finally { _markStarting(service, false); }
+      if (State.get('user')?.id !== user.id) return;
+      if (!started) return failed(status);
+      if (typeof Notify !== 'undefined') Notify.send({ title: 'Finish in your browser', message: `Sign in to ${name} in your browser, then come back to LaForge.`, type: 'system' });
       return;
     }
     let consentUrl = null;
+    let status;
     try {
-      const session = await SB.auth.getSession();
-      if (session?.access_token) {
-        const res = await fetch(`${baseUrl}/start`, {
-          method: 'POST',
-          // The response sets the cookie the callback checks to prove this
-          // browser started the flow, so it must be stored.
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
-          body: JSON.stringify({ redirect_url: window.location.origin + '/app/#/connections' }),
-          signal: AbortSignal.timeout(20000),
-        });
-        const body = res.ok ? await res.json() : null;
-        if (typeof body?.url === 'string' && body.url.startsWith('https://')) consentUrl = body.url;
-      }
+      const res = await fetch(`${baseUrl}/start`, {
+        method: 'POST', redirect: 'error',
+        // The response sets the cookie the callback checks to prove this
+        // browser started the flow, so it must be stored.
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
+        body: JSON.stringify({ redirect_url: window.location.origin + '/app/#/connections' }),
+        signal: AbortSignal.timeout(20000),
+      });
+      status = res.status;
+      const body = res.ok || status === 503 ? await res.json() : null;
+      if (status === 503 && body?.code === 'not_configured') status = 'not_configured';
+      if (res.ok && typeof body?.url === 'string' && body.url.startsWith('https://')) consentUrl = body.url;
     } catch (_) { /* reported below */ }
+    if (State.get('user')?.id !== user.id) return _markStarting(service, false);
     if (!consentUrl) {
       _markStarting(service, false);
-      if (typeof Notify !== 'undefined') Notify.send({ title: 'Connection failed', message: `Could not start connecting ${name}, please try again.`, type: 'error' });
-      return;
+      return failed(status);
     }
     window.location.href = consentUrl;
     // Should this page stay (another app took the link) or be shown again on Back.
@@ -1103,7 +1109,9 @@ const IntegrationsView = (() => {
    *  says the connector is connected when the server has it so. */
   async function desktopConnected(service, claim, declined) {
     const desk = typeof window !== 'undefined' && window.NiceDesktop && typeof window.NiceDesktop.connectorClaim === 'function' ? window.NiceDesktop : null;
-    const name = (MCP_CATALOG.find(m => m.id === service) || {}).name || 'this connector';
+    const catalog = MCP_CATALOG.find(m => m.id === service);
+    const name = catalog?.name || 'this connector';
+    const userId = State.get('user')?.id;
     const say = (title, message, type) => { if (typeof Notify !== 'undefined') Notify.send({ title, message, type }); };
     // The user said no on the provider's page: nothing was saved or held.
     if (declined === true) return say('Not connected', `Signing in to ${name} didn't finish. Connect it again when you're ready.`, 'error');
@@ -1111,41 +1119,27 @@ const IntegrationsView = (() => {
     if (claim && desk) {
       let session = null;
       try { session = await SB.auth.getSession(); } catch (_) { /* treated as signed out */ }
-      if (!session?.access_token) return say('Sign in required', `Sign in to LaForge to finish connecting ${name}.`, 'error');
+      if (!_matchesSession(session, userId)) return say('Sign in required', `Sign in to LaForge to finish connecting ${name}.`, 'error');
       try {
         done = await desk.connectorClaim(service, claim, session.access_token);
       } catch (e) {
         const code = e && e.code;
+        if (code === 'EACCESS') return say('Not connected', _permissionError(service), 'error');
         if (code === 'EOTHERACCOUNT') return say('Not connected', 'This sign-in was started for a different LaForge account.', 'error');
         if (code === 'EEXPIRED') return say('Not connected', `This sign-in expired. Connect ${name} again.`, 'error');
         if (code === 'ENOTHING') return say('Not connected', NOTHING_TICKED, 'error');
         return say('Connection failed', `Could not finish connecting ${name}, please try again.`, 'error');
       }
     }
+    if (State.get('user')?.id !== userId) return;
+    if (catalog?.project) {
+      if (claim && _validSetup(done?.setup)) return _chooseProject(catalog, done.setup, userId);
+      return say('Not connected', `Start ${name} sign-in again to choose a project.`, 'error');
+    }
     try { await _loadMcps(); } catch (_) { return; }
+    if (State.get('user')?.id !== userId) return;
     _sayConnected(String(service), _unticked(done && done.missing));
   }
-
-  function _initiateGoogleOAuth()     { _initiateOAuthGeneric('Google services', GOOGLE_OAUTH_URL); }
-  function _initiateMicrosoftOAuth()  { _initiateOAuthGeneric('Microsoft 365', MICROSOFT_OAUTH_URL); }
-  function _initiateHubspotOAuth()    { _initiateOAuthGeneric('HubSpot', HUBSPOT_OAUTH_URL); }
-  function _initiateGithubOAuth()     { _initiateOAuthGeneric('GitHub', GITHUB_OAUTH_URL); }
-  function _initiateSlackOAuth()      { _initiateOAuthGeneric('Slack', SLACK_OAUTH_URL); }
-  function _initiateLinearOAuth()     { _initiateOAuthGeneric('Linear', LINEAR_OAUTH_URL); }
-  function _initiateNotionOAuth()     { _initiateOAuthGeneric('Notion', NOTION_OAUTH_URL); }
-  function _initiateStripeOAuth()     { _initiateOAuthGeneric('Stripe', STRIPE_OAUTH_URL); }
-  function _initiateAtlassianOAuth()  { _initiateOAuthGeneric('Atlassian', ATLASSIAN_OAUTH_URL); }
-  function _initiateCloudflareOAuth() { _initiateOAuthGeneric('Cloudflare', CLOUDFLARE_OAUTH_URL); }
-  function _initiateSentryOAuth()   { _initiateOAuthGeneric('Sentry',     SENTRY_OAUTH_URL); }
-  function _initiateCalendlyOAuth() { _initiateOAuthGeneric('Calendly',   CALENDLY_OAUTH_URL); }
-  function _initiateAirtableOAuth() { _initiateOAuthGeneric('Airtable',   AIRTABLE_OAUTH_URL); }
-  function _initiateMondayOAuth()   { _initiateOAuthGeneric('monday.com', MONDAY_OAUTH_URL); }
-  function _initiateKlaviyoOAuth()  { _initiateOAuthGeneric('Klaviyo',    KLAVIYO_OAUTH_URL); }
-  function _initiateMiroOAuth()     { _initiateOAuthGeneric('Miro',       MIRO_OAUTH_URL); }
-  function _initiateReplicateOAuth(){ _initiateOAuthGeneric('Replicate',  REPLICATE_OAUTH_URL); }
-  function _initiateCfBrowserOAuth()       { _initiateOAuthGeneric('Cloudflare Browser',       CF_BROWSER_OAUTH_URL); }
-  function _initiateCfObservabilityOAuth() { _initiateOAuthGeneric('Cloudflare Observability', CF_OBSERVABILITY_OAUTH_URL); }
-  function _initiateCfBuildsOAuth()        { _initiateOAuthGeneric('Cloudflare Builds',        CF_BUILDS_OAUTH_URL); }
 
   /* Every row one card stands for. Google's card covers its Gmail, Calendar
      and Drive rows, so disconnecting it has to remove all three. */
@@ -1280,8 +1274,8 @@ const IntegrationsView = (() => {
     if (gone.size < rows.length) {
       Notify.send({ title: 'Disconnect failed', message: `Could not disconnect ${name}. It is still active, please try again.`, type: 'error' });
     } else {
-      const project = MCP_CATALOG.some(m => m.id === catalogId && m.auth === 'project');
-      Notify.send({ title: `${name} disconnected`, message: project ? 'LaForge removed the connection. Revoke the token in your provider settings if you no longer need it.' : 'LaForge no longer has access to it.', type: 'system' });
+      const project = MCP_CATALOG.some(m => m.id === catalogId && m.project);
+      Notify.send({ title: `${name} disconnected`, message: project ? 'LaForge removed the connection. Revoke any unused access in your provider settings.' : 'LaForge no longer has access to it.', type: 'system' });
     }
   }
 
@@ -1289,7 +1283,9 @@ const IntegrationsView = (() => {
   // project and keeps the credential. Reload the normal public columns after
   // success, never use the submitted form as a connection row.
   let _projectWindow = null;
+  let _projectAttempt = 0;
   function _closeProject() {
+    _projectAttempt++;
     if (_projectWindow) Utils.shutWindow(_projectWindow);
   }
 
@@ -1298,6 +1294,205 @@ const IntegrationsView = (() => {
     if (!conn?.name?.startsWith(prefix)) return '';
     const name = conn.name.slice(prefix.length);
     return /^[a-z0-9-]{1,58}$/.test(name) ? name : '';
+  }
+
+  // The setup reference is a short-lived handle, usable only by the
+  // account that started sign-in. Strip it immediately, even on bad links.
+  const _validSetup = value => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
+  let _waitingProject = null;
+  function _readProjectReturn() {
+    const [path, query] = window.location.hash.split('?');
+    const params = new URLSearchParams(query);
+    if (!params.has('setup')) return null;
+    history.replaceState(null, '', path);
+    const service = params.get('service');
+    const catalog = MCP_CATALOG.find(c => c.project && c.id === service);
+    const setup = params.get('setup');
+    if (!catalog || !_validSetup(setup) || params.getAll('setup').length !== 1 ||
+        params.getAll('service').length !== 1 || [...params.keys()].some(k => k.endsWith('_error'))) {
+      Notify.send({ title: 'Not connected', message: 'This project link is invalid. Start the connection again.', type: 'error' });
+      return null;
+    }
+    return { catalog, setup };
+  }
+
+  function _resumeProject(pending) {
+    _waitingProject = null;
+    const userId = State.get('user')?.id;
+    if (userId) return _chooseProject(pending.catalog, pending.setup, userId);
+    // On a fresh page the router can render before auth has restored the
+    // signed-in user. Keep only the handle in memory until then.
+    if (Utils.hasAuthSession()) _waitingProject = pending;
+    else Notify.send({ title: 'Sign in required', message: `Sign in to LaForge and reconnect ${pending.catalog.name}.`, type: 'error' });
+  }
+
+  function _setupError(status) {
+    if (navigator.onLine === false) return _projectError();
+    switch (status) {
+      case 400: return 'Check your project selection and try again.';
+      case 401: return 'Sign in to LaForge again, then reconnect.';
+      case 403: return 'Access denied. Check the account and permissions you chose, then reconnect.';
+      case 422: return 'Too many results. Choose fewer accounts when signing in or use Manual setup.';
+      case 404:
+      case 410: return 'This sign-in has expired. Close this window and reconnect.';
+      default: return _projectError(status);
+    }
+  }
+
+  // Only public account and project labels come back. The provider's
+  // credential stays on the server, including during project selection.
+  function _chooseProject(catalog, setup, userId) {
+    _closeProject();
+    const pages = catalog.id === 'cf-pages';
+    const win = document.createElement('div');
+    win.id = 'modal-project-picker';
+    win.className = 'modal-overlay';
+    win.innerHTML = `
+      <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="picker-title">
+        <div class="modal-hdr">
+          <h3 id="picker-title" class="modal-title">Connect ${catalog.name}</h3>
+          <button type="button" class="modal-close" aria-label="Close">${Utils.icon('x', 'icon-sm')}</button>
+        </div>
+        <form class="modal-body auth-form">
+          <p class="auth-sub">${pages
+            ? 'Cloudflare grants Pages access at the account level. LaForge limits this connection to one project and asks before each deployment. Publishing replaces the entire site.'
+            : 'Choose one project. NICE Chat can read project details, table names, functions and migration history.'}</p>
+          ${pages ? `<div class="auth-field">
+            <label for="picker-account">Cloudflare account</label>
+            <select id="picker-account" class="filter-select" required disabled></select>
+          </div>` : ''}
+          <div class="auth-field">
+            <label for="picker-project">${pages ? 'Pages project' : 'Supabase project'}</label>
+            <select id="picker-project" class="filter-select" required disabled></select>
+          </div>
+          <p class="auth-sub" role="status"></p>
+          <div class="auth-error" role="alert"></div>
+          <button type="submit" class="auth-submit" disabled>Connect project</button>
+        </form>
+      </div>`;
+    document.body.appendChild(win);
+    _projectWindow = win;
+    const form = win.querySelector('form');
+    const account = form.querySelector('#picker-account');
+    const project = form.querySelector('#picker-project');
+    const status = form.querySelector('[role="status"]');
+    const error = form.querySelector('[role="alert"]');
+    const submit = form.querySelector('button');
+    const active = () => win === _projectWindow && State.get('user')?.id === userId;
+    let saving = false, submitted = false;
+    async function post(action, fields = {}) {
+      const session = await SB.auth.getSession();
+      if (!_matchesSession(session, userId)) throw { status: 401 };
+      if (action !== 'cancel' && !active()) throw { status: 410 };
+      // Selection can be consumed even if its answer never reaches us.
+      if (action === 'select') submitted = true;
+      const res = await fetch(`${_oauthUrl(catalog)}/${action}`, {
+        method: 'POST', redirect: 'error', cache: 'no-store',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify({ setup, expectedUserId: userId, ...fields }),
+        signal: AbortSignal.timeout(20000),
+      });
+      if (!res.ok) throw { status: res.status };
+      if (action !== 'cancel') return res.json();
+    }
+
+    // A desktop link can arrive while another view is open.
+    const accountChanged = () => { if (!active()) Utils.shutWindow(win); };
+    window.addEventListener('pagehide', _closeProject);
+    Utils.openWindow(win, {
+      busy: () => saving,
+      onShut: () => {
+        window.removeEventListener('pagehide', _closeProject);
+        State.off('user', accountChanged);
+        _projectWindow = null;
+        win.remove();
+        if (!submitted && State.get('user')?.id === userId) post('cancel').catch(() => {});
+      },
+    });
+    State.on('user', accountChanged);
+
+    function reset(select, label) {
+      select.replaceChildren(new Option(label, ''));
+      select.disabled = true;
+    }
+    function enable() {
+      submit.disabled = saving || project.disabled || !project.value;
+    }
+    async function load() {
+      const accounts = pages && !account.value;
+      const target = accounts ? account : project;
+      const label = accounts ? 'account' : 'project';
+      error.textContent = '';
+      reset(target, `Choose ${accounts ? 'an' : 'a'} ${label}`);
+      enable();
+      if (account) account.disabled = true;
+      status.textContent = `Loading ${label}s…`;
+      try {
+        const data = await post('projects', account?.value ? { accountId: account.value } : {});
+        if (!active()) return;
+        const choices = accounts ? data.accounts : data.projects;
+        const idPattern = accounts ? /^[0-9a-f]{32}$/i : pages ? /^[a-z0-9](?:[a-z0-9-]{0,56}[a-z0-9])?$/ : /^[a-z0-9]{20}$/;
+        if (!Array.isArray(choices) || !choices.every(c => typeof c?.id === 'string' && idPattern.test(c.id) && typeof c.name === 'string')) throw { status: 502 };
+        const existing = !accounts && _projectName(catalog, _matchConnection(catalog.id, _conns()));
+        for (const choice of choices) {
+          if (existing && choice.id !== existing) continue;
+          const labelId = accounts ? '…' + choice.id.slice(-6) : choice.id;
+          const text = choice.name && choice.name !== choice.id ? `${choice.name} · ${labelId}` : labelId;
+          target.add(new Option(text, choice.id));
+        }
+        target.disabled = target.options.length === 1;
+        status.textContent = existing ? 'Reconnect the same project. To change projects, disconnect first.' : '';
+        if (target.disabled) {
+          error.textContent = existing
+            ? `No access to ${existing}. Check your account or reconnect to grant access.`
+            : `No ${label}s available. Check your permissions or create ${accounts ? 'an' : 'a'} ${label} in ${accounts ? 'Cloudflare' : catalog.name} first.`;
+        } else target.focus();
+      } catch (err) {
+        if (!active()) return;
+        status.textContent = '';
+        error.textContent = _setupError(err?.name === 'TimeoutError' ? 504 : err?.status);
+      } finally {
+        if (account && !accounts) account.disabled = false;
+      }
+    }
+    reset(project, 'Choose a project');
+    if (account) account.addEventListener('change', () => {
+      reset(project, 'Choose a project');
+      enable();
+      status.textContent = error.textContent = '';
+      if (account.value) load();
+    });
+    project.addEventListener('change', enable);
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      if (!active() || saving || submitted || project.disabled || !project.value || (account && !account.value)) return;
+      saving = true;
+      if (account) account.disabled = true;
+      submit.disabled = project.disabled = true;
+      status.textContent = 'Connecting…';
+      error.textContent = '';
+      try {
+        const result = await post('select', { project: project.value, ...(account ? { accountId: account.value } : {}) });
+        if (!result?.ok || !_isPersistedId(result.connectionId)) throw { status: 502 };
+        if (active()) _closeProject();
+        await _projectSaved(catalog, result.connectionId, userId);
+      } catch (err) {
+        if (!active()) return;
+        status.textContent = '';
+        error.textContent = _setupError(err?.name === 'TimeoutError' ? 504 : err?.status);
+        if (submitted) {
+          if (!err?.status || err.status >= 500) error.textContent = 'Could not confirm the project connection.';
+          error.textContent += ' Check Connectors and reconnect if needed.';
+          win.querySelector('.modal-close').focus();
+        } else {
+          if (account) account.disabled = false;
+          submit.disabled = project.disabled = false;
+        }
+      } finally {
+        saving = false;
+      }
+    });
+    return load();
   }
 
   // Neither a provider response nor a thrown transport error is safe to
@@ -1318,7 +1513,17 @@ const IntegrationsView = (() => {
     }
   }
 
-  function _openProject(el, catalog, existing) {
+  async function _projectSaved(catalog, connectionId, userId) {
+    if (State.get('user')?.id !== userId) return;
+    await _loadMcps();
+    if (State.get('user')?.id !== userId) return;
+    const loaded = _conns().some(c => c.id === connectionId && c.catalog_id === catalog.id && c.status === 'connected');
+    if (typeof Notify !== 'undefined') Notify.send(loaded
+      ? { title: catalog.name + ' connected', message: 'Choose this connector in the chat where you want to use it.', type: 'system' }
+      : { title: 'Project saved', message: 'Reload Connectors to see the updated connection.', type: 'error' });
+  }
+
+  function _openProject(el, catalog, existing, { loginUnavailable = false } = {}) {
     const userId = State.get('user')?.id;
     if (!userId) {
       if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign in required', message: `Sign in to LaForge to connect ${catalog.name}.`, type: 'error' });
@@ -1334,13 +1539,14 @@ const IntegrationsView = (() => {
     win.className = 'modal-overlay';
     win.id = 'modal-project-connector';
     win.innerHTML = `
-      <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="project-connector-title">
+      <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="project-connector-title"${loginUnavailable ? ' aria-describedby="project-login-note"' : ''}>
         <div class="modal-hdr">
           <h3 class="modal-title" id="project-connector-title">${launch}</h3>
           <button type="button" class="modal-close" aria-label="Close">${Utils.icon('x', 'icon-sm')}</button>
         </div>
         <div class="modal-body">
           <form id="project-connector-form" class="auth-form" method="post" autocomplete="off" novalidate>
+            ${loginUnavailable ? `<p class="auth-sub" id="project-login-note">${catalog.name} sign-in isn’t available here yet. Use a token to connect this project.</p>` : ''}
             <p class="auth-sub">${pages
               ? 'Connect one existing Pages project. Use a <a href="https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/" target="_blank" rel="noopener noreferrer">Cloudflare token</a> with only Account → Cloudflare Pages → Edit for this account. Deployments replace the whole site in the selected environment.'
               : 'Create a <a href="https://supabase.com/dashboard/account/tokens" target="_blank" rel="noopener noreferrer">scoped access token</a> for one project. Give Project settings read-only access. For additional tools, grant read-only access to Database, Edge Functions or Migrations.'}</p>
@@ -1417,12 +1623,7 @@ const IntegrationsView = (() => {
           return;
         }
         if (active()) _closeProject();
-        await _loadMcps();
-        if (State.get('user')?.id !== userId) return;
-        const loaded = _conns().some(c => c.id === data.connectionId && c.catalog_id === catalog.id && c.status === 'connected');
-        if (typeof Notify !== 'undefined') Notify.send(loaded
-          ? { title: catalog.name + ' connected', message: 'Choose this connector in the chat where you want to use it.', type: 'system' }
-          : { title: 'Project saved', message: 'Reload Connectors to see the updated connection.', type: 'error' });
+        await _projectSaved(catalog, data.connectionId, userId);
       } catch {
         if (active()) error.textContent = _projectError();
       } finally {
@@ -1506,12 +1707,8 @@ const IntegrationsView = (() => {
     _openForm('modal-zapier', '#zapier-url');
   }
 
-  // Zapier issues each account a per-user MCP URL with the access token
-  // embedded as a query param, not a standard OAuth grant. So the connection
-  // is built from a pasted URL rather than the OAuth redirect every other
-  // provider uses. auth_type is 'none' because the URL token is the
-  // credential: the gateway sends no Authorization header and Zapier
-  // authenticates the query param.
+  // An existing Zapier MCP URL can still be used instead of login. It
+  // contains its own credential and needs no Authorization header.
   async function _connectZapier(e, el) {
     e.preventDefault();
     const errEl = document.getElementById('zapier-error');
@@ -1525,7 +1722,12 @@ const IntegrationsView = (() => {
     }
 
     const catalog = MCP_CATALOG.find(m => m.id === 'zapier');
-    const existing = _matchConnection('zapier', State.get('mcp_connections') || []);
+    const existing = _matchConnection('zapier', _conns());
+    // Never overwrite a row whose OAuth credential is held on the server.
+    if (existing?.auth_type === 'oauth') {
+      if (errEl) errEl.textContent = 'Disconnect Zapier before switching to a private URL.';
+      return;
+    }
     const user = State.get('user');
     if (!user) { if (errEl) errEl.textContent = 'Sign in to connect Zapier.'; return; }
 
@@ -1549,6 +1751,7 @@ const IntegrationsView = (() => {
       saved = existing && _isPersistedId(existing.id)
         ? await SB.db('mcp_connections').update(existing.id, row)
         : await SB.db('mcp_connections').create({ user_id: user.id, spaceship_id: 'account', name: 'Zapier', transport: catalog.transport, available_tools: [], catalog_id: 'zapier', ...row });
+      if (State.get('user')?.id !== user.id) return;
       if (saved) {
         const cur = _conns();
         _setConns(existing ? cur.map(c => (c.id === existing.id ? saved : c)) : [...cur, saved]);
@@ -1560,6 +1763,7 @@ const IntegrationsView = (() => {
       _connecting.delete('zapier');
       if (button) button.textContent = 'Connect Zapier';
     }
+    if (State.get('user')?.id !== user.id) return;
     if (!saved) {
       if (errEl) errEl.textContent = 'Could not save the connection. Please try again.';
       return;
@@ -1573,13 +1777,14 @@ const IntegrationsView = (() => {
     }
     const failed = `Zapier did not answer at this address${why ? ` (${why.replace(/\.$/, '')})` : ''}.`;
     if (win?.classList.contains('open')) { if (errEl) errEl.textContent = `${failed} Check it and try again.`; }
-    else if (typeof Notify !== 'undefined') Notify.send({ title: 'Zapier is not connected', message: `${failed} Press Reconnect on its card to paste the address again.`, type: 'error' });
+    else if (typeof Notify !== 'undefined') Notify.send({ title: 'Zapier is not connected', message: `${failed} Choose Reconnect to sign in or Manual setup to enter another address.`, type: 'error' });
   }
 
   // Leaving the page closes what it opened over the app. The tool picker
   // sits on <body> with a key listener on the document: both outlived the
   // page, over whatever came next.
   function destroy() {
+    _waitingProject = null;
     _closeDisconnect();
     _closeToolPicker();
     _closeProject();
