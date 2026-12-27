@@ -36,6 +36,7 @@ loadModule('views/nice-chat.js');
 
 // The real OwnKeys (setup.js); a test below swaps in a stub and deletes it.
 const RealOwnKeys = globalThis.OwnKeys;
+const RealAgentExecutor = globalThis.AgentExecutor;
 
 // The models this user can use (LLMConfig, from setup.js), fixed for these tests.
 LLMConfig.available = () => ['gemini-2-5-flash', 'grok-4-3'];
@@ -582,6 +583,36 @@ describe('NiceChatView', () => {
     mount('/chat/' + chat.id, { id: chat.id });
     await flush();
     expect(el.querySelector('.nc-msg-assistant .nc-cost').textContent).toBe('24 tokens');
+  });
+
+  it.each([
+    ['billing_step_pending', 'This step is already in progress.'],
+    ['billing_step_charged', 'This step was already charged.'],
+  ])('shows the %s warning and gives the Retry button a new billing ID', async (reason, start) => {
+    const error = start + ' No second charge was made. Sending it again manually may cost credit.';
+    const saved = { AgentExecutor, SB, fetch };
+    const ids = [];
+    const refusal = body => {
+      ids.push(body.billing_step_id);
+      return new Response(JSON.stringify({ reason, error }), { status: 409 });
+    };
+    onTestFinished(() => Object.assign(globalThis, saved));
+    globalThis.AgentExecutor = RealAgentExecutor;
+    globalThis.SB = { ...saved.SB, functions: { invoke: async (_, opts) => ({ error: { context: refusal(opts.body) } }) } };
+    globalThis.fetch = vi.fn(async (_, init) => refusal(JSON.parse(init.body)));
+    const c = ChatStore.createChat({ model: 'grok-4-3' });
+    mount('/chat/' + c.id, { id: c.id });
+    type('Hi');
+    send();
+    await flush();
+    expect(el.querySelector('.nc-msg-assistant .nc-note')?.textContent).toBe(error);
+    expect(ids).toHaveLength(1);
+    el.querySelector('.nc-msg-assistant [data-act="retry"]').click();
+    await flush();
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).toBeTruthy();
+    expect(ids[1]).toBeTruthy();
+    expect(ids[1]).not.toBe(ids[0]);
   });
 
   it('says why a reply failed and retries it in place', async () => {

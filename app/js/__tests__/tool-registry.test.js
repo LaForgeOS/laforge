@@ -383,6 +383,9 @@ describe('ToolRegistry', () => {
       const [fn, { body }] = invoke.mock.calls[0];
       expect(fn).toBe('nice-ai');
       expect(body).toMatchObject({ model: 'gemini-2-5-flash', max_tokens: maxTokens });
+      expect(body.billing_step_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+      await ToolRegistry.execute(id, input);
+      expect(invoke.mock.calls[1][1].body.billing_step_id).not.toBe(body.billing_step_id);
       expect(typeof body.system).toBe('string');
       expect(body.system.length).toBeGreaterThan(0);
       expect(body).not.toHaveProperty('systemPrompt');

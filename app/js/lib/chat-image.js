@@ -41,6 +41,9 @@ const ChatImage = (() => {
       return typeof Subscription !== 'undefined' && Subscription.creditPage ? Subscription.creditPage(said) : said;
     }
     if (b.reason === 'credit_billing_off') return "Images are billed from credit in dollars, and this account isn't billed that way yet.";
+    if (status === 409 && (b.reason === 'billing_step_pending' || b.reason === 'billing_step_charged')) {
+      return Utils.plainError(b.error, 'This image request was already received. Check your credit history before trying again.');
+    }
     if (status === 409 || b.code === 'price_changed') return 'An image costs more than expected right now, so none was made. Try again in a moment.';
     if (status === 503) return "The image model didn't answer, so nothing was charged. Try again in a moment.";
     // Its own words are a chat model's: they say to switch, and there is no other.
@@ -66,7 +69,7 @@ const ChatImage = (() => {
       res = await Utils.fetchWithin(base + '/nice-ai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token, ...(key ? { apikey: key } : {}) },
-        body: JSON.stringify({ image: true, messages, ...(RATIOS.includes(aspect) ? { aspect_ratio: aspect } : {}), max_cost_micros: MAX_COST_MICROS }),
+        body: JSON.stringify({ billing_step_id: Utils.billingStepId(), image: true, messages, ...(RATIOS.includes(aspect) ? { aspect_ratio: aspect } : {}), max_cost_micros: MAX_COST_MICROS }),
       });
     } catch (e) {
       if (e && e.said) throw e;

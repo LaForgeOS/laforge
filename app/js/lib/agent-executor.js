@@ -107,6 +107,10 @@ const AgentExecutor = (() => {
     }
 
     if (loop.error) {
+      if (loop.billingStepConflict) {
+        _logToShipLog(spaceshipId, agentId, 'agent', 'Error: ' + loop.error, _tag({ event: 'turn_error' }));
+        throw new Error(loop.error);
+      }
       // LLM call failed mid-loop — fall back to single-shot like the
       // original execute() did, so callers always get a finalAnswer.
       console.warn('[AgentExecutor] LLM call failed, falling back to single-shot:', loop.error);
@@ -449,7 +453,11 @@ const AgentExecutor = (() => {
     // stops before the next model call and before the next tool, so nothing
     // more runs for an answer nobody will see.
     const shouldStop = (opts && typeof opts.shouldStop === 'function') ? opts.shouldStop : null;
-    const stopped = () => !!(shouldStop && shouldStop());
+    // Billing IDs are scoped to an account. Never continue under another balance.
+    const userId = () => typeof State !== 'undefined' && State.get?.('user')?.id;
+    const startedBy = userId();
+    const stopped = () => !!((shouldStop && shouldStop()) || (startedBy && startedBy !== userId()));
+    const conflict = err => ({ finalAnswer: null, stepsUsed: stepIdx, error: err.message, billingStepConflict: true, calls });
 
     while (stepIdx < maxSteps) {
       if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
@@ -467,6 +475,7 @@ const AgentExecutor = (() => {
         // A reply that broke after it was charged for is one of the calls.
         if (err && err.call) calls.push(err.call);
         if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
+        if (err?.billingStepConflict) return conflict(err);
         // The calls before this one were made (and charged): they go back too.
         return { finalAnswer: null, stepsUsed: stepIdx, error: err.message || String(err), calls };
       }
@@ -559,6 +568,7 @@ const AgentExecutor = (() => {
               toolImages.push(...images.map(url => ({ url, for: block.id })));
               observation = _capObservation(typeof result === 'string' ? result : JSON.stringify(result, null, 2));
             } catch (err) {
+              if (err?.billingStepConflict) return conflict(err);
               if (err && err.declined && stopped()) {
                 // Turned down because the run was called off, not by the user.
                 wasStopped = true;
@@ -700,6 +710,7 @@ const AgentExecutor = (() => {
             observation = _capObservation(typeof result === 'string' ? result : JSON.stringify(result, null, 2));
             if (images.length || (raw && typeof raw === 'object' && Array.isArray(raw.__images))) observation += '\n' + _IMAGE_TEXT_PATH;
           } catch (err) {
+            if (err?.billingStepConflict) return conflict(err);
             if (err && err.declined && stopped()) {
               // Turned down because the run was called off, not by the user.
               wasStopped = true;
@@ -785,7 +796,10 @@ const AgentExecutor = (() => {
         // ("Looking."), not an account of the turn.
         const parts = _normalizeContentParts(res.content);
         closing = parts.some(p => p.type === 'tool_use') ? null : (parts.filter(p => p.type === 'text').map(p => p.text || '').join('\n').trim() || null);
-      } catch { /* no words came: the caller says the limit was reached */ }
+      } catch (err) {
+        if (err?.billingStepConflict) return conflict(err);
+        // Otherwise the caller says the limit was reached.
+      }
     }
     if (stopped()) return { finalAnswer: null, stepsUsed: maxSteps, stopped: true, calls };
     return { finalAnswer: null, closing, stepsUsed: maxSteps, maxStepsReached: true, calls };
@@ -1189,7 +1203,9 @@ const AgentExecutor = (() => {
       // Blueprint-assigned model: if the user can't pay for it, fall back to
       // Gemini Flash inside nice-ai and surface a toast. Without this, the
       // catalog's llm_engine would 402 every dispatch for non-subscribers.
-      ...(ownKey ? {} : { auto_downgrade: true }),
+      // Renewals, backoff and fallback reuse this body. A new send or the
+      // next step after a tool calls _callLLM again and gets a fresh ID.
+      ...(ownKey ? {} : { auto_downgrade: true, billing_step_id: Utils.billingStepId() }),
       // The model searches the web with its own provider's tool (nice-ai, or
       // the desktop host for a model on the user's own key).
       ...(callOpts && callOpts.webSearch ? { web_search: true } : {}),
@@ -1231,7 +1247,7 @@ const AgentExecutor = (() => {
       const shouldStop = callOpts && typeof callOpts.shouldStop === 'function' ? callOpts.shouldStop : null;
       let { data, error } = await _invokeWithBackoff(requestBody, streamOpts, shouldStop);
       if (!ownKey && error && error.context && error.context.status === 401) {
-        if (!await _renewSession()) throw new Error('Your sign-in has ended. Sign in again, then press Retry.');
+        if (shouldStop?.() || !await _renewSession() || shouldStop?.()) throw new Error('Your sign-in has ended. Sign in again, then press Retry.');
         ({ data, error } = await _invokeWithBackoff(requestBody, streamOpts, shouldStop));
       }
 
@@ -1319,6 +1335,9 @@ const AgentExecutor = (() => {
           || 'Edge function error');
         // One that broke part way was charged for what it wrote.
         if (error.cost) failed.call = { model: prevModel, downgraded: false, cost: error.cost };
+        if (error.context?.status === 409 && (body?.reason === 'billing_step_pending' || body?.reason === 'billing_step_charged')) {
+          failed.billingStepConflict = true;
+        }
         throw failed;
       }
       if (!data || data.error) throw new Error(data?.error || 'Empty response');
@@ -1416,6 +1435,7 @@ const AgentExecutor = (() => {
   function _isTransientOverload(error, data) {
     if (error && error.final) return false;
     const httpStatus = error?.context?.status;
+    if (httpStatus === 409) return false; // A pending or charged step must not be sent again.
     if (httpStatus === 503 || httpStatus === 429) return true;
     if (httpStatus === 404) return false;
     const msg = String(_coerceErrorMessage(data?.error) || _coerceErrorMessage(error?.message) || '');
@@ -1535,7 +1555,7 @@ const AgentExecutor = (() => {
     }
     if (!res.ok) {
       const error = { name: 'FunctionsHttpError', message: 'Edge Function returned a non-2xx status code', context: res };
-      if (!again && typeof TwoStep !== 'undefined' && await TwoStep.asked(error)) return _invokeStream(body, { onDelta, shouldStop, onMeta }, true);
+      if (res.status !== 409 && !again && typeof TwoStep !== 'undefined' && await TwoStep.asked(error) && !shouldStop?.()) return _invokeStream(body, { onDelta, shouldStop, onMeta }, true);
       return { data: null, error };
     }
     if (!res.body || !String(res.headers.get('Content-Type') || '').includes('text/event-stream')) {

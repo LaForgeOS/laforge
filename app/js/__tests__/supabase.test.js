@@ -489,6 +489,25 @@ describe('SB.auth', () => {
 });
 
 describe('SB.functions', () => {
+  it('never repeats a hosted model request after a conflict or a change of account during two-step sign-in', async () => {
+    const previous = State.get('user');
+    globalThis.TwoStep = { asked: vi.fn(async () => { State.set('user', { id: 'other' }); return true; }) };
+    try {
+      for (const status of [409, 403]) {
+        State.set('user', { id: 'first' });
+        const refusal = { context: { status } };
+        _mockFunctions.invoke.mockReset().mockResolvedValueOnce({ data: null, error: refusal });
+        expect((await SB.functions.invoke('nice-ai', { body: { billing_step_id: Utils.billingStepId() } })).error).toBe(refusal);
+        expect(_mockFunctions.invoke).toHaveBeenCalledTimes(1);
+      }
+      expect(TwoStep.asked).toHaveBeenCalledTimes(1);
+    } finally {
+      _mockFunctions.invoke.mockReset();
+      delete globalThis.TwoStep;
+      State.set('user', previous);
+    }
+  });
+
   it('invoke returns data on success', async () => {
     _mockFunctions.invoke.mockResolvedValue({ data: { result: 'ok' }, error: null });
     const { data, error } = await SB.functions.invoke('test-fn', { body: { q: 'hello' } });

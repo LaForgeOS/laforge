@@ -463,8 +463,11 @@ const SB = (() => {
       if (!c) return { data: null, error: 'Supabase client not available' };
       try {
         const call = () => c.functions.invoke(name, { timeout: Utils.CALL_WAIT, ...opts });
+        const userId = () => typeof State !== 'undefined' && State.get?.('user')?.id;
+        const startedBy = name === 'nice-ai' && userId();
         let { data, error } = await call();
-        if (error && typeof TwoStep !== 'undefined' && await TwoStep.asked(error)) ({ data, error } = await call());
+        if (error && error.context?.status !== 409 && typeof TwoStep !== 'undefined' &&
+          await TwoStep.asked(error) && (!startedBy || startedBy === userId())) ({ data, error } = await call());
         if (error) return { data: null, error };
         return { data, error: null };
       } catch (err) {
