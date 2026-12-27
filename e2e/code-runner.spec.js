@@ -25,10 +25,6 @@ function policy(path) {
   return null;
 }
 
-// Blocking service workers has Playwright touch navigator.serviceWorker in
-// every frame, which throws in a frame with no origin.
-test.use({ serviceWorkers: 'allow' });
-
 test('runs code on a file in a sandbox with no storage or network', async ({ page }) => {
   test.setTimeout(60000);
   const app = policy('/app/*');

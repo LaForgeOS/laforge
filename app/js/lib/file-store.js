@@ -3,8 +3,8 @@
    The files sent with a chat message, kept on this device (IndexedDB) by
    the message's id, so they stay in the conversation after a reload: a
    later question can be about them, and Retry and Edit can send them
-   again. The chats themselves stay in localStorage (ChatStore), which is
-   too small for images and PDFs.
+   again. ChatStore uses this database too when a chat list grows too
+   large for localStorage.
    Each account's files are its own (keyed by user id). prune() lets go of
    the files of messages no longer kept, then, past MAX_BYTES, the oldest
    of those the account has a copy of.
@@ -120,8 +120,9 @@ const FileStore = (() => {
       the guest's copy goes. One the account already has under the same
       message stays the account's. With sync on, each goes up as a new
       file does (put). Resolves to the message ids moved. */
-  async function takeSignedOut() {
-    const user = _user();
+  async function takeSignedOut(user = _user()) {
+    // ChatStore captures the owner at sign-in. Another account could be
+    // active by the time an asynchronous save completes.
     if (user === 'guest') return [];
     const moved = [];
     const done = await _tx('readwrite', async (os) => {
@@ -144,13 +145,53 @@ const FileStore = (() => {
     return moved.map(row => row.msg);
   }
 
+  // One overflow record per chat list. Attachment keys always contain a
+  // colon, and their user index holds an account id or 'guest'. Use neither
+  // of those namespaces: pruning, file sync and guest file moves must never
+  // see these records. Deleting the database still clears both kinds.
+  const COPIES = ':chat-lists:';
+  const chatCopies = () => _tx('readonly', os => _req(os.index('user').getAll(COPIES)));
+  const chatCopy = key => _tx('readonly', os => _req(os.get(key)));
+  function putChatCopy(row) {
+    return _tx('readwrite', os => {
+      const written = _req(os.put({ ...row, user: COPIES }));
+      // Submit the transaction immediately. A reload can tear down this
+      // document before the success callback that normally starts commit.
+      os.transaction?.commit?.();
+      return written;
+    });
+  }
+  const removeChatCopy = key => _tx('readwrite', os => _req(os.delete(key)));
+
   /** Lets go of every file kept on this device, for every account (Delete
       Account). True once they are gone (Utils.bigStore). */
-  const clearAll = () => _db.drop();
+  async function clearAll() {
+    if (typeof ChatStore !== 'undefined') ChatStore.clearCopies?.();
+    // A tab that won't close can block deleteDatabase and queue subsequent
+    // opens behind it. Empty the store first, including chat overflow rows.
+    let empty = await _tx('readwrite', async os => {
+      await _req(os.clear());
+      return (await _req(os.count())) === 0;
+    });
+    if (empty !== true) {
+      // A failed clear can abort its transaction. Try the keys in a fresh
+      // transaction, without loading any attachment data into memory.
+      empty = await _tx('readwrite', async os => {
+        const keys = await _req(os.getAllKeys());
+        for (const key of keys) {
+          try { os.delete(key); } catch { /* verify what remains below */ }
+        }
+        return (await _req(os.count())) === 0;
+      });
+    }
+    // A pending database deletion queues every subsequent open behind
+    // it, including chat restoration at startup. A verified clear is final.
+    return empty === true || await _db.drop();
+  }
 
   function _reset() { _db.reset(); _told = false; }
 
-  return { put, getMany, remove, prune, takeSignedOut, clearAll, MAX_BYTES, _reset };
+  return { put, getMany, remove, prune, takeSignedOut, clearAll, chatCopies, chatCopy, putChatCopy, removeChatCopy, MAX_BYTES, _reset };
 })();
 
 if (typeof window !== 'undefined') window.FileStore = FileStore;

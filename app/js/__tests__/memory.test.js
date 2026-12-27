@@ -63,6 +63,52 @@ describe('MemoryStore', () => {
     expect(MemoryStore.list()).toEqual([]);
   });
 
+  it('keeps excess guest notes for this account only, out of sync and prompts until chosen', () => {
+    ChatStore.init();
+    for (let i = 1; i < MemoryStore.MAX_ITEMS; i++) MemoryStore.add('Existing ' + i);
+    State.set('user', null);
+    Conductor.remember({ text: 'Fits' });
+    const extra = Conductor.remember({ text: 'Wait for space' });
+    State.set('user', { id: 'u1' });
+    expect(MemoryStore.list()).toHaveLength(MemoryStore.MAX_ITEMS);
+    expect(MemoryStore.list().at(-1).text).toBe('Fits');
+    expect(localStorage.getItem('nice-memory-guest')).toBeNull();
+    expect(Notify.send).toHaveBeenCalledWith(expect.objectContaining({ title: 'Memory is full', message: expect.stringContaining('Settings') }));
+    expect(MemoryStore.waiting().map(x => x.id)).toEqual([extra.id]);
+    expect(MemoryStore.promptBlock()).not.toContain('Wait for space');
+    const active = MemoryStore.syncData();
+    expect(JSON.stringify(active)).not.toContain('Wait for space');
+    MemoryStore.applySync({ ...active, on: false, waiting: [{ id: 'foreign', text: 'Other device' }] });
+    expect(MemoryStore.waiting().map(x => x.id)).toEqual([extra.id]);
+
+    const copy = localStorage.getItem('nice-memory-u1');
+    State.set('user', null);
+    expect(MemoryStore.waiting()).toEqual([]);
+    State.set('user', { id: 'u2' });
+    expect(MemoryStore.waiting()).toEqual([]);
+    expect(MemoryStore.list()).toEqual([]);
+    State.set('user', { id: 'u1' });
+    expect(MemoryStore.waiting().map(x => x.id)).toEqual([extra.id]);
+    expect(MemoryStore.enabled()).toBe(false);
+    localStorage.removeItem('nice-memory-u1');
+    const restored = JSON.parse(MemoryStore.withBackup(copy).text);
+    expect(restored.waiting.map(x => x.id)).toEqual([extra.id]);
+    expect(restored.items).toHaveLength(MemoryStore.MAX_ITEMS);
+  });
+
+  it('retains the guest note if the account first fills up during a sync merge', () => {
+    ChatStore.init();
+    State.set('user', null);
+    const extra = MemoryStore.add('Wait for space').item;
+    State.set('user', { id: 'u1' });
+    const items = Array.from({ length: MemoryStore.MAX_ITEMS }, (_, i) => ({ id: 'a' + i, text: 'Account ' + i }));
+    MemoryStore.applySync({ on: true, items: [...items, extra] });
+    expect(MemoryStore.list()).toHaveLength(MemoryStore.MAX_ITEMS);
+    expect(MemoryStore.waiting()).toEqual([extra]);
+    MemoryStore.applySync({ on: true, items: [...items.slice(1), extra] });
+    expect(MemoryStore.waiting()).toEqual([]);
+  });
+
   it('keeps the account\'s memory switch, and takes the guest\'s only for an account with no notes here', () => {
     ChatStore.init();
     MemoryStore.add('Shop is in Leeds');
@@ -79,6 +125,36 @@ describe('MemoryStore', () => {
     expect(localStorage.getItem('nice-memory-guest')).toBeNull();
   });
 
+  it.each(['store', 'remove'])('resumes a guest handoff for its original account after a failed %s', failure => {
+    State.set('user', null);
+    MemoryStore.add('Spare note');
+    const put = localStorage.setItem, remove = localStorage.removeItem;
+    State.set('user', { id: 'first' });
+    try {
+      localStorage.setItem = (key, value) => {
+        if (failure === 'store' && key === 'nice-memory-first') throw new Error('Full');
+        put(key, value);
+      };
+      localStorage.removeItem = key => {
+        if (failure === 'remove' && key === 'nice-memory-guest') throw new Error('Busy');
+        remove(key);
+      };
+      MemoryStore.takeSignedOut();
+    } finally { localStorage.setItem = put; localStorage.removeItem = remove; }
+    loadModule('lib/memory-store.js');
+    State.set('user', null);
+    expect(MemoryStore.list()).toEqual([]);
+    expect(MemoryStore.promptBlock()).toBe('');
+    State.set('user', { id: 'second' });
+    expect(MemoryStore.takeSignedOut()).toBe(false);
+    expect(MemoryStore.list()).toEqual([]);
+    expect(MemoryStore.waiting()).toEqual([]);
+    State.set('user', { id: 'first' });
+    MemoryStore.takeSignedOut();
+    expect(MemoryStore.list().map(x => x.text)).toEqual(['Spare note']);
+    expect(localStorage.getItem('nice-memory-guest')).toBeNull();
+  });
+
   it('keeps the guest copy when the account\'s notes cannot be saved (storage full)', () => {
     ChatStore.init();
     State.set('user', null);
@@ -90,6 +166,9 @@ describe('MemoryStore', () => {
       State.set('user', { id: 'u1' });
       expect(localStorage.getItem('nice-memory-guest')).not.toBeNull();
       expect(Notify.send).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'Memory not saved' }));
+      expect(Notify.send).toHaveBeenCalledWith(expect.objectContaining({
+        title: 'Guest notes could not move', message: expect.stringContaining('this account'), persistent: true,
+      }));
     } finally { localStorage.setItem = real; }
     // The next sign-in, with room again, moves it.
     State.set('user', null);
@@ -190,6 +269,29 @@ describe('Settings → Memory', () => {
     sw.checked = false;
     sw.dispatchEvent(new Event('change'));
     expect(MemoryStore.enabled()).toBe(false);
+  });
+
+  it('can forget or activate a waiting note once there is room', async () => {
+    ChatStore.init();
+    for (let i = 0; i < MemoryStore.MAX_ITEMS; i++) MemoryStore.add('Existing ' + i);
+    State.set('user', null);
+    const first = MemoryStore.add('First <b>note</b>', 'nice').item;
+    const second = MemoryStore.add('Second note').item;
+    State.set('user', { id: 'u1' });
+    const { el } = await mountView(SettingsView, { state: { user: { id: 'u1', email: 'u@e.test' } } });
+    const keep = () => el.querySelector('[data-memory-keep]');
+    expect(el.querySelector('#memory-list').textContent).toContain('First <b>note</b>');
+    expect(keep().disabled).toBe(true);
+    el.querySelector(`[data-memory-remove="${second.id}"]`).click();
+    expect(MemoryStore.waiting()).toEqual([first]);
+    expect(JSON.stringify(MemoryStore.syncData())).not.toContain(second.id);
+    el.querySelector(`[data-memory-remove="${MemoryStore.list()[0].id}"]`).click();
+    expect(keep().disabled).toBe(false);
+    keep().click();
+    expect(keep()).toBeNull();
+    expect(MemoryStore.waiting()).toEqual([]);
+    expect(MemoryStore.syncData().items.at(-1)).toEqual(first);
+    expect(MemoryStore.promptBlock()).toContain(first.text);
   });
 
   it('forgets one note by a double press, not the next, which moves into its place', async () => {

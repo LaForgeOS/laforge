@@ -12,7 +12,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
 
 installViewMocks();
+loadModule('lib/chat-recovery.js');
 loadModule('lib/chat-store.js');
+loadModule('lib/data-io.js');
 
 const KEY = () => Utils.KEYS.chats('u1');
 const saved = () => JSON.parse(localStorage.getItem(KEY()));
@@ -38,7 +40,7 @@ beforeEach(() => {
   State.set('user', { id: 'u1' });
   again();
 });
-afterEach(() => { localStorage.setItem = real; delete globalThis.ChatSync; });
+afterEach(() => { ChatStore._reset(); localStorage.setItem = real; delete globalThis.ChatSync; });
 
 describe('ChatStore and a record it can\'t read', () => {
   const DAMAGED = '{"v":1,"projects":[],"chats":[{"id":"a","title":"Taxes';
@@ -123,42 +125,54 @@ describe('ChatStore with the storage full', () => {
     expect(said()).toEqual([]);
   });
 
-  it('says it once, with the way out, and again only for a new stretch', () => {
-    const close = vi.fn();
-    Notify.send = vi.fn(() => close);
+  const warning = () => document.querySelector('#chat-save-warning');
+  it('keeps one local warning until saved, and shows a fresh one on the next failure', () => {
     limit(3000);
     const c = ChatStore.createChat({ title: 'Long' });
     for (let i = 0; i < 4; i++) ChatStore.addMessage(c.id, { role: 'user', text: 'y'.repeat(1500) });
     expect(ChatStore.unsaved()).toBeTruthy();
     expect(ChatStore.messages(c.id)).toHaveLength(4);
-    expect(said()).toHaveLength(1);
-    expect(said()[0]).toMatchObject({ title: 'Chats not saved', persistent: true, actionLabel: 'Open Settings' });
-    expect(said()[0].message).toBe('This browser is out of storage, so new chats will be gone after a reload. Delete some old ones, or turn on Sync chats to keep them in your account.');
-    globalThis.Router = { navigate: vi.fn() };
-    said()[0].undo();
-    expect(Router.navigate).toHaveBeenCalledWith('#/settings');
-    // Room made: all of it is saved, the notice goes, and running out again
-    // is said again.
-    expect(close).not.toHaveBeenCalled();
+    const first = warning();
+    expect(first.querySelector('[data-export]').textContent).toBe('Export chats');
+    expect(document.querySelectorAll('#chat-save-warning')).toHaveLength(1);
+    expect(said()).toEqual([]); // no chat title or message in notification history
     ChatStore.deleteChat(c.id);
     expect(ChatStore.unsaved()).toBe(0);
-    expect(close).toHaveBeenCalledTimes(1);
+    expect(warning()).toBeNull();
     const d = ChatStore.createChat({ title: 'Long again' });
     for (let i = 0; i < 3; i++) ChatStore.addMessage(d.id, { role: 'user', text: 'y'.repeat(1500) });
-    expect(said()).toHaveLength(2);
+    expect(warning()).not.toBe(first);
+    expect(warning().textContent).toContain('Long again');
   });
 
-  it('says what is true for each: signed out, or with sync on', () => {
+  it.each(['signed out', 'sync on', 'sync off'])('offers export and retry while %s', mode => {
+    if (mode === 'signed out') State.set('user', null);
+    globalThis.ChatSync = { enabled: () => mode === 'sync on' };
     limit(1200);
-    globalThis.ChatSync = { enabled: () => true };
     ChatStore.addMessage(ChatStore.createChat({ title: 'a' }).id, { role: 'user', text: 'y'.repeat(1500) });
-    expect(said()[0]).toMatchObject({ title: 'No room for all your chats', message: 'This browser is out of storage, so your newest chats are kept in your account only. Delete some old ones to make room.' });
-    delete globalThis.ChatSync;
-    Notify.send.mockClear();
-    State.set('user', null); again();
-    ChatStore.addMessage(ChatStore.createChat({ title: 'a' }).id, { role: 'user', text: 'y'.repeat(1500) });
-    expect(said()[0].message).toBe('This browser is out of storage, so new chats will be gone after a reload. Delete some old ones to make room.');
-    expect(said()[0].actionLabel).toBeUndefined();
+    expect(warning().querySelector('[role=alert]').textContent).toMatch(/Closing or reloading/);
+    expect(warning().querySelector('[data-export]').textContent).toBe('Export chats');
+    expect(warning().querySelector('[data-retry]').textContent).toBe('Retry now');
+  });
+
+  it('lets this account export even the messages added after the warning', async () => {
+    const save = vi.spyOn(Utils, 'saveFile').mockResolvedValue(true);
+    try {
+      globalThis.ChatSync = { enabled: () => true };
+      limit(1200);
+      const c = ChatStore.createChat({ title: 'Offline' });
+      ChatStore.addMessage(c.id, { role: 'user', text: 'y'.repeat(1500) });
+      const exportButton = warning().querySelector('[data-export]');
+      ChatStore.addMessage(c.id, { role: 'assistant', text: 'Latest answer' });
+      exportButton.click();
+      const blob = save.mock.calls[0][1];
+      const text = await new Promise(resolve => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsText(blob); });
+      const out = JSON.parse(JSON.parse(text).localStorage[KEY()]);
+      expect(out.messages[c.id].map(m => m.text)).toEqual(['y'.repeat(1500), 'Latest answer']);
+      State.set('user', { id: 'u2' });
+      exportButton.click();
+      expect(save).toHaveBeenCalledTimes(1);
+    } finally { save.mockRestore(); }
   });
 
   it('gives an export the chats that did not fit', () => {

@@ -125,6 +125,37 @@ describe('saved keys, when their file can\'t be read', () => {
     expect(await store.get('openai')).toBe('sk-one-abcdefgh');
   });
 
+  it.each(['{"openai":"a2V5",}', '[]', 'null', '{"openai":{}}'])('preserves an unreadable key file (%s)', async (raw) => {
+    fs.writeFileSync(file, raw);
+    const store = new KeyStore(file, safe());
+    await expect(store.set('anthropic', 'fake-key')).rejects.toMatchObject({
+      code: 'ENOSTORE', message: expect.stringMatching(/saved keys.*format/i),
+    });
+    expect(() => store.clear('openai')).toThrow(/saved keys.*format/i);
+    expect(fs.readFileSync(file, 'utf8')).toBe(raw);
+  });
+
+  it.each(['[{"id":"c12345678"},]', '{}', 'null', '[{"label":"Missing address"}]'])('preserves an unreadable server list (%s)', async (raw) => {
+    fs.writeFileSync(epFile, raw);
+    const host = createLlmHost({ file, endpointsFile: epFile, safeStorage: safe(), fetch: async () => json(200, models) });
+    await expect(host.addEndpoint({ label: 'New', base: 'http://localhost:2222' })).rejects.toMatchObject({
+      code: 'ENOSTORE', message: expect.stringMatching(/saved servers.*format/i),
+    });
+    expect(fs.readFileSync(epFile, 'utf8')).toBe(raw);
+  });
+
+  it('keeps a working server and its key when another entry is malformed', async () => {
+    const host = createLlmHost({ file, endpointsFile: epFile, safeStorage: safe(), fetch: async () => json(200, models) });
+    const { id } = await host.addEndpoint({ label: 'One', base: 'http://localhost:1111', key: 'synthetic-key' });
+    const keys = fs.readFileSync(file, 'utf8');
+    const raw = JSON.stringify([...JSON.parse(fs.readFileSync(epFile, 'utf8')), null]);
+    fs.writeFileSync(epFile, raw);
+    expect(host.providers().find(p => p.id === id)).toMatchObject({ keyed: true });
+    expect(() => host.clearKey(id)).toThrow(/saved servers.*format/i);
+    expect(fs.readFileSync(epFile, 'utf8')).toBe(raw);
+    expect(fs.readFileSync(file, 'utf8')).toBe(keys);
+  });
+
   it('does not write a new server over the others either', async () => {
     const fetch = vi.fn(async () => json(200, models));
     const host = createLlmHost({ file, endpointsFile: epFile, safeStorage: safe(), fetch });

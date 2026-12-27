@@ -176,7 +176,7 @@ describe('SettingsView — account-deletion submit', () => {
     const said = els().modal.textContent;
     expect(said).not.toMatch(/stay in it/);
     expect(document.getElementById('delete-account-device').textContent)
-      .toBe('It also clears everything LaForge keeps in this browser, for every account used in it: chats, their files and pictures, and settings.');
+      .toBe('LaForge will also try to clear chats, files, pictures and settings for every account used in this browser.');
   });
 
   it('says in the desktop app that the user\'s own API keys stay', async () => {
@@ -184,7 +184,7 @@ describe('SettingsView — account-deletion submit', () => {
     try {
       await mount();
       const said = document.getElementById('delete-account-device').textContent;
-      expect(said).toMatch(/keeps in this app, for every account/);
+      expect(said).toMatch(/every account used in this app/);
       expect(said).toMatch(/Your own API keys stay in the app; remove them on Models > Keys\./);
     } finally { delete window.NiceDesktop; }
   });
@@ -198,8 +198,64 @@ describe('SettingsView — account-deletion submit', () => {
     type(input, 'DELETE');
     await submit(form);
     expect(FileStore.clearAll).toHaveBeenCalledTimes(1);
+    expect(told().textContent).toContain('Chats, files, pictures and settings were cleared from this browser.');
     await leave();
     expect(location.href).toBe('/');
+  });
+
+  it.each(['throws', 'ignored', 'one key blocked'])('tries each remaining key when bulk removal is refused (%s)', async reason => {
+    mocks.SB.isReady = () => true;
+    vi.stubGlobal('location', { href: '' });
+    vi.stubGlobal('FileStore', { clearAll: vi.fn(async () => true) });
+    await mount();
+    localStorage.setItem('nice-chats-u1', 'fixture');
+    localStorage.setItem('nice-chats-guest', 'fixture');
+    const remove = localStorage.removeItem.bind(localStorage);
+    const clear = vi.spyOn(localStorage, 'clear').mockImplementation(() => {
+      if (reason === 'throws') throw new Error('denied');
+    });
+    const individual = vi.spyOn(localStorage, 'removeItem').mockImplementation(key => {
+      if (key === 'nice-chats-u1' && reason === 'one key blocked') throw new Error('denied');
+      remove(key);
+    });
+    try {
+      const { input, form } = els();
+      type(input, 'DELETE');
+      await submit(form);
+      expect(localStorage.getItem('nice-chats-guest')).toBeNull();
+      expect(localStorage.getItem('nice-chats-u1')).toBe(reason === 'one key blocked' ? 'fixture' : null);
+      expect(told().textContent).toContain(reason === 'one key blocked' ? 'Some data may still' : 'were cleared');
+      await leave();
+      expect(mocks.SB.functions.invoke).toHaveBeenCalledTimes(1);
+    } finally { individual.mockRestore(); clear.mockRestore(); }
+  });
+
+  it.each(['database blocked', 'storage denied', 'chat still present', 'missing file store', 'desktop'])('warns when local cleanup is uncertain (%s)', async (reason) => {
+    mocks.SB.isReady = () => true;
+    vi.stubGlobal('location', { href: '' });
+    vi.stubGlobal('FileStore', reason === 'missing file store' ? undefined : {
+      clearAll: vi.fn(async () => reason !== 'database blocked' && reason !== 'desktop'),
+    });
+    if (reason === 'desktop') vi.stubGlobal('NiceDesktop', { isDesktop: true });
+    await mount();
+    localStorage.setItem('nice-chats-u1', 'fixture');
+    const clear = vi.spyOn(localStorage, 'clear');
+    const remove = vi.spyOn(localStorage, 'removeItem').mockImplementation(() => {});
+    try {
+      if (reason === 'storage denied') clear.mockImplementationOnce(() => { throw new Error('blocked'); });
+      if (reason === 'chat still present') clear.mockImplementationOnce(() => {});
+      const { input, form } = els();
+      type(input, 'DELETE');
+      await submit(form);
+      const said = told().textContent;
+      expect(said).toContain('Your account is deleted');
+      expect(said).toContain('Some data may still be on this device.');
+      expect(said).toContain(reason === 'desktop' ? 'Quit LaForge' : 'Close all LaForge tabs');
+      expect(said).not.toContain('were cleared');
+      await leave();
+      expect(location.href).toBe('/');
+      expect(mocks.SB.functions.invoke).toHaveBeenCalledTimes(1);
+    } finally { remove.mockRestore(); clear.mockRestore(); }
   });
 
   it('still leaves the page when the files cannot be cleared, or take too long', async () => {
@@ -210,6 +266,7 @@ describe('SettingsView — account-deletion submit', () => {
     let f = els();
     type(f.input, 'DELETE');
     await submit(f.form);
+    expect(told().textContent).toContain('Some data may still be on this device.');
     await leave();
     expect(location.href).toBe('/');
 
@@ -225,6 +282,7 @@ describe('SettingsView — account-deletion submit', () => {
       expect(told()).toBeNull();
       await vi.advanceTimersByTimeAsync(2000);
       expect(told()).toBeTruthy();
+      expect(told().textContent).toContain('Some data may still be on this device.');
     } finally { vi.useRealTimers(); }
   });
 

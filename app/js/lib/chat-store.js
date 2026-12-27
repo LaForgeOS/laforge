@@ -47,20 +47,138 @@ const ChatStore = (() => {
 
   function _key() { return Utils.KEYS.chats(_userId()); }
 
+  // Readers (including the first sync) are synchronous. Restore only the
+  // overflow records before boot. Keep the bytes private and resolve them
+  // by the exact account key, never by a pointer supplied by another list.
+  const _copies = new Map();
+  const _writing = new Map();
+  const _tasks = new Set();
+  let _adopting = null;
+  function _track(promise) {
+    _tasks.add(promise);
+    promise.finally(() => _tasks.delete(promise));
+  }
+  async function pending() {
+    while (_tasks.size) await Promise.all([..._tasks]);
+  }
+  async function restore() {
+    if (typeof FileStore === 'undefined' || !FileStore.chatCopies) return;
+    for (const row of await FileStore.chatCopies() || []) _copies.set(row.key, row);
+  }
+  function clearCopies() {
+    _hideRecovery();
+    _recovery.clear();
+    _copies.clear();
+    _writing.clear();
+    _adopting = null;
+    _cache = _cacheKey = _held = _heldKey = _unread = null;
+    _unsaved = 0;
+  }
+  // A browser crash can roll localStorage back several writes while the
+  // IndexedDB transaction survives. Give each run of overflow saves one
+  // id. A revision change notifies other tabs. An older revision still
+  // refers to the latest committed copy under the same account key.
+  function _pointer(raw) {
+    if (!raw || raw.length > 160) return null;
+    try {
+      const p = JSON.parse(raw);
+      return p?.v === VERSION + 1 && typeof p.overflow === 'string' ? p : null;
+    } catch { return null; }
+  }
+  // Even the first pointer may not fit. Recognize the previous list using
+  // the same change detector as sync, without keeping its deleted messages.
+  const _base = raw => raw && typeof ChatSync !== 'undefined' && ChatSync.hash ? ChatSync.hash(raw) : raw;
+  function _matching(key, raw) {
+    const copy = _writing.get(key) || _copies.get(key);
+    if (!copy) return null;
+    const p = _pointer(raw);
+    const matches = p ? p.overflow === _pointer(copy.marker)?.overflow : copy.base === _base(raw);
+    return matches ? copy : null;
+  }
+  function _raw(key) {
+    if (_recovery.has(key)) return (_writing.get(key) || _recovery.get(key)).text;
+    const raw = localStorage.getItem(key);
+    return _matching(key, raw)?.text ?? raw;
+  }
+  function overflow() {
+    return _copies.has(_key()) || _writing.has(_key());
+  }
+  function _forgetCopy(key) {
+    _retire(key);
+    const writing = _writing.delete(key);
+    if (_copies.delete(key) || writing) _track(FileStore.removeChatCopy(key));
+  }
+  // The import already replaced the local record. A delayed commit must
+  // not publish its pointer over the import, even if the bytes are equal.
+  function imported() {
+    _forgetCopy(_key());
+    _cache = null;
+  }
+  function _saved(key) {
+    _retire(key, true);
+    _finishAdoption(key);
+    if (key !== _key() || key !== _cacheKey) return;
+    if (_unsaved && typeof ChatSync !== 'undefined') ChatSync.localSaved?.(_unsaved);
+    _unsaved = 0;
+    Utils.toDisk();
+  }
+  function _spill(key, text) {
+    if (typeof FileStore === 'undefined' || !FileStore.putChatCopy || typeof indexedDB === 'undefined') return false;
+    let raw;
+    try { raw = localStorage.getItem(key); } catch { return false; }
+    const previous = _matching(key, raw);
+    const pointer = _pointer(previous?.marker);
+    const marker = JSON.stringify({ v: VERSION + 1, overflow: pointer?.overflow || _id(), revision: (pointer?.revision || 0) + 1 });
+    const row = { key, text, base: previous ? previous.base : _base(raw), marker };
+    _writing.set(key, row);
+    // IndexedDB serializes writes to one object store. Only the most
+    // recent request may publish, and only against its original record.
+    // Several changes in one event (such as adding a message and naming
+    // its chat) need only the final snapshot, especially during pagehide.
+    const write = () => _writing.get(key) === row ? FileStore.putChatCopy(row) : null;
+    _track(Promise.resolve().then(write).catch(() => null).then(done => {
+      if (_writing.get(key) !== row) return;
+      _writing.delete(key);
+      if (done === null) {
+        _failed(key, text);
+        return;
+      }
+      try {
+        if (localStorage.getItem(key) !== raw) return;
+        localStorage.setItem(key, row.marker);
+      } catch { /* the copy also matches the original value */ }
+      _copies.set(key, row);
+      _saved(key);
+      if (key === _key() && key === _cacheKey) _emit({ type: 'stored' });
+    }));
+    return true;
+  }
+
   // `born` names this list. ChatSync tells by it a list that began again
   // from one whose chats the user deleted.
   function _empty() { return { v: VERSION, born: _id(), projects: [], chats: [], messages: {} }; }
 
   function _read() {
     const key = _key();
-    if (_cache && _cacheKey === key) return _cache;
+    if (!_userId() && Utils.guestOwner(key)) {
+      if (_cacheKey === key && _unread?.pending) return _cache;
+      _hideRecovery();
+      _unread = { key, newer: true, pending: true };
+      _unsaved = 0;
+      _cacheKey = key;
+      _cache = _empty();
+      _tell({ title: 'Guest chats paused', message: 'Sign in to finish a pending transfer. New guest messages will not be saved.' });
+      return _cache;
+    }
+    if (_cache && _cacheKey === key && !_unread?.pending) return _cache;
+    if (_active && _active.key !== key) _hideRecovery();
     let raw = null, data = null, say = null;
-    try { raw = localStorage.getItem(key); data = JSON.parse(raw || 'null'); } catch { data = null; }
-    // Read from storage: whatever was held unsaved is gone from this tab.
-    _unsaved = 0;
+    try { raw = _raw(key); data = JSON.parse(raw || 'null'); } catch { data = null; }
+    // An account switch can come back before its transaction commits.
+    _unsaved = _writing.has(key) || _recovery.has(key) ? ++_stretches : 0;
     if (!data || data.v !== VERSION || !Array.isArray(data.projects) || !Array.isArray(data.chats) || typeof data.messages !== 'object' || !data.messages) {
       const known = _unread && _unread.key === key;
-      _unread = raw && raw !== 'null' ? { key, ...(data && data.v > VERSION ? { newer: true } : { raw }) } : null;
+      _unread = raw && raw !== 'null' ? { key, ...(data && data.v > VERSION ? { newer: true, overflow: !!data.overflow } : { raw }) } : null;
       say = _unread && !known ? _unread : null;
       data = _empty();
     } else _unread = null;
@@ -75,6 +193,7 @@ const ChatStore = (() => {
     }
     _cache = _held = data;
     _cacheKey = _heldKey = key;
+    if (_recovery.has(key)) _showRecovery(_recovery.get(key));
     if (say) _sayUnread(say);
     return data;
   }
@@ -93,13 +212,16 @@ const ChatStore = (() => {
 
   const _syncing = () => typeof ChatSync !== 'undefined' && typeof ChatSync.enabled === 'function' && ChatSync.enabled();
   const _tell = (n) => (typeof Notify !== 'undefined' ? Notify.send({ persistent: true, type: 'error', ...n }) : null);
-  let _closeFull = null; // closes the notice that the chats are not saved
 
   function _sayUnread(u) {
-    if (u.newer) _tell({ title: 'LaForge was updated', message: 'Reload this window to see your chats.', actionLabel: 'Reload', undo: () => window.location.reload() });
+    if (u.overflow) _tell({ title: 'Chats could not be opened', message: 'Local storage is unavailable. Sync is paused and new messages won’t be saved. Check your storage and reload.', actionLabel: 'Reload', undo: () => window.location.reload() });
+    else if (u.newer) _tell({ title: 'LaForge was updated', message: 'Reload this window to see your chats.', actionLabel: 'Reload', undo: () => window.location.reload() });
     else if (_syncing()) _tell({ title: 'Chats could not be read', message: `The copy in this ${Utils.here()} is damaged. Getting them back from your account.` });
     else _tell({ title: 'Chats could not be read', message: `The copy in this ${Utils.here()} is damaged. It is kept, and new chats start a new list.` });
   }
+
+  // An empty substitute for an unreadable pointer must never be synced.
+  function unavailable() { _read(); return !!(_unread?.newer || _active?.conflict); }
 
   // The list was damaged, and its copy is all there is of it: what its
   // chats use (FileStore) must not be tidied away as no longer needed.
@@ -124,8 +246,9 @@ const ChatStore = (() => {
 
   // False when storage has no room, even without what LaForge can do
   // without (Utils.makeRoom).
-  function _save(key, text) {
+  function _save(key, text, retry) {
     try { localStorage.setItem(key, text); return true; } catch { /* full */ }
+    if (retry) return false; // background checks never evict more data
     try { if (Utils.makeRoom()) { localStorage.setItem(key, text); return true; } } catch { /* still full */ }
     return false;
   }
@@ -135,31 +258,135 @@ const ChatStore = (() => {
     // A newer LaForge's chats are never written over by an older one.
     const newer = !!_unread && _unread.key === key && !!_unread.newer;
     if (!newer) _putAside(key);
-    if (!newer && _save(key, JSON.stringify(_persisted(data)))) {
-      _unsaved = 0;
-      if (_closeFull) { _closeFull(); _closeFull = null; }
-      Utils.toDisk();
-    }
-    // The change stays in memory for this visit, and the user hears that it
-    // will not survive a reload: once, in a notice that stays.
-    else if (!_unsaved) {
-      _unsaved = ++_stretches;
-      if (!newer) _sayFull();
-    }
+    const saved = !newer && _attempt(key, JSON.stringify(_persisted(data)));
+    if (!saved && !_unsaved) _unsaved = ++_stretches;
     _cache = _held = data;
     _cacheKey = _heldKey = key;
     _emit(change);
   }
 
-  // What to do about a full storage. Sync chats is for an account.
+  // A retry is a storage operation, not another edit. Failed attempts
+  // must not trigger sync or any view's change handlers.
+  function _attempt(key, text, retry = false) {
+    const state = _recovery.get(key);
+    if (state) {
+      state.text = text;
+      if (_changedElsewhere(state)) { _showRecovery(state); return false; }
+    }
+    if (_save(key, text, retry)) {
+      _saved(key);
+      _forgetCopy(key);
+      return true;
+    }
+    if (_spill(key, text)) return false; // waiting for the database commit
+    return _failed(key, text);
+  }
+
+  // Failed snapshots live in memory only. A timer must never write one
+  // into a different account, a newly imported list or another tab's edit.
+  const _recovery = new Map();
+  let _active = null, _warning = null, _retryTimer = 0, _banners = null;
+  function _changedElsewhere(state) {
+    try {
+      const raw = localStorage.getItem(state.key);
+      // Access was blocked altogether. Once restored, an empty slot is
+      // safe to use, but an unfamiliar list must be left alone.
+      if (state.raw === undefined && raw === null) state.raw = null;
+      state.conflict = state.raw !== raw;
+    } catch { /* still blocked */ }
+    return state.conflict;
+  }
+  function _failed(key, text) {
+    let state = _recovery.get(key);
+    if (!state) {
+      let raw, stored, previous;
+      try {
+        raw = localStorage.getItem(key);
+        stored = _matching(key, raw)?.text ?? raw;
+        previous = JSON.parse(stored);
+      } catch { /* no readable baseline */ }
+      // A temporary chat can cause a write of the unchanged list. No
+      // persistent content is at risk, even on a brand new device.
+      if (stored === text || (stored === null && _emptyRecord(text))) {
+        _saved(key);
+        return true;
+      }
+      state = { key, raw, previous, delay: 5000, conflict: false };
+      _recovery.set(key, state);
+    }
+    state.text = text;
+    if (key === _key() && key === _cacheKey) _showRecovery(state);
+    return false;
+  }
+  function _emptyRecord(text) {
+    const { v, born, projects, chats, messages, ...other } = JSON.parse(text);
+    return !projects.length && !chats.length && !Object.keys(other).length;
+  }
+
+  function _leave(e) {
+    if (!_active || _active.key !== _key()) return;
+    e.preventDefault();
+    e.returnValue = true;
+  }
+  function _hideRecovery() {
+    clearTimeout(_retryTimer);
+    _retryTimer = 0;
+    if (!_active) return;
+    window.removeEventListener('beforeunload', _leave);
+    window.removeEventListener('focus', _retry);
+    window.removeEventListener('online', _retry);
+    document.removeEventListener('visibilitychange', _visible);
+    _warning?.close();
+    _warning = _active = null;
+  }
+  function _retire(key, saved = false) {
+    _recovery.delete(key);
+    if (_active?.key !== key) return;
+    _hideRecovery();
+    if (saved && key === _key() && typeof Notify !== 'undefined') Notify.toast?.('Chats saved', 'Changes are saved on this device.', 'success');
+  }
+  function _visible() { if (!document.hidden) _retry(); }
+  function _retry() {
+    const state = _active;
+    if (!state || state.key !== _key() || state.key !== _cacheKey || _writing.has(state.key)) return;
+    clearTimeout(_retryTimer);
+    _retryTimer = 0;
+    state.delay = Math.min(30000, state.delay * 2);
+    if (_attempt(state.key, state.text, true)) _emit({ type: 'stored' });
+  }
+  function _showRecovery(state) {
+    if (state.key !== _key() || state.key !== _cacheKey) return;
+    if (state !== _active) {
+      _hideRecovery();
+      _active = state;
+      const current = () => _active === state && state.key === _key();
+      if (typeof ChatRecovery !== 'undefined') {
+        const retry = () => {
+          if (!current()) return;
+          state.retried = true;
+          _retry();
+        };
+        const backup = () => { if (current()) return DataIO.exportChats(); };
+        _warning = ChatRecovery.show(_banners, retry, backup);
+      }
+      window.addEventListener('beforeunload', _leave);
+      window.addEventListener('focus', _retry);
+      window.addEventListener('online', _retry);
+      document.addEventListener('visibilitychange', _visible);
+    }
+    _warning?.update(state.previous, state.text, state.conflict, state.retried);
+    if (!_retryTimer && !state.conflict) {
+      _retryTimer = setTimeout(() => {
+        _retryTimer = 0; // a concurrent write will rearm this if it fails
+        if (_active === state) _retry();
+      }, state.delay);
+    }
+  }
+
+  // What to do about a nearly full storage. Sync chats is for an account.
   const _way = () => (_userId()
     ? { text: 'Delete some old ones, or turn on Sync chats to keep them in your account.', actionLabel: 'Open Settings', undo: () => { if (typeof Router !== 'undefined') Router.navigate('#/settings'); } }
     : { text: 'Delete some old ones to make room.' });
-  function _sayFull() {
-    if (_syncing()) { _closeFull = _tell({ title: 'No room for all your chats', message: `This ${Utils.here()} is out of storage, so your newest chats are kept in your account only. Delete some old ones to make room.` }); return; }
-    const { text, ...way } = _way();
-    _closeFull = _tell({ title: 'Chats not saved', message: `This ${Utils.here()} is out of storage, so new chats will be gone after a reload. ${text}`, ...way });
-  }
 
   // Before that happens: once a week while there is little room left.
   const LITTLE_ROOM = 500000; // characters, about a tenth of the storage (a fifth on an iPhone)
@@ -887,7 +1114,7 @@ const ChatStore = (() => {
     if (v.chats === _key()) data = _read();
     else if (seen && seen.has(v.chats)) data = seen.get(v.chats);
     else {
-      try { data = JSON.parse(localStorage.getItem(v.chats) || 'null'); } catch { data = null; }
+      try { data = JSON.parse(_raw(v.chats) || 'null'); } catch { data = null; }
       if (seen) seen.set(v.chats, data);
     }
     const list = data && data.messages && data.messages[v.chatId];
@@ -1111,7 +1338,7 @@ const ChatStore = (() => {
      and pictures of their messages follow (FileStore). */
   function _readGuest(key) {
     let g = null;
-    try { g = JSON.parse(localStorage.getItem(key) || 'null'); } catch { g = null; }
+    try { g = JSON.parse(_raw(key) || 'null'); } catch { g = null; }
     if (!g || g.v !== VERSION || !Array.isArray(g.projects) || !Array.isArray(g.chats) || typeof g.messages !== 'object' || !g.messages) return null;
     return g;
   }
@@ -1122,7 +1349,7 @@ const ChatStore = (() => {
     if (!_userId()) return false;
     const key = Utils.KEYS.chats(null);
     const guest = _readGuest(key);
-    if (!guest) return false;
+    if (!guest || !Utils.claimGuest(key, _userId())) return false;
     const projects = new Set(data.projects.map(p => p.id));
     const chats = new Set(data.chats.map(c => c.id));
     let conductor = data.chats.find(c => c.conductor) || null;
@@ -1175,15 +1402,29 @@ const ChatStore = (() => {
   // the record just read), writes it, and lets the guest's go once the
   // account's is saved. True when it wrote the account's record.
   function _adoptSignedOut(data, change) {
+    if (_adopting && _adopting.owner !== _key() && (_writing.has(_adopting.owner) || _recovery.has(_adopting.owner))) return false;
     const t = _takeSignedOut(data);
     if (!t) return false;
+    _adopting = { owner: _key(), uid: _userId(), guest: t.key, raw: _raw(t.key) };
     if (t.took) _write(data, change);
-    // Storage full: the account's copy is in memory only, so the guest's
-    // stays until a later sign-in saves it (the ids already here are passed over).
-    if (_unsaved) return t.took;
-    try { localStorage.removeItem(t.key); } catch { /* left for the next sign-in */ }
-    if (typeof FileStore !== 'undefined' && typeof FileStore.takeSignedOut === 'function') FileStore.takeSignedOut().catch(() => {});
+    else if (!_unsaved) _finishAdoption(_key());
     return t.took;
+  }
+
+  function _finishAdoption(key) {
+    if (!_adopting || _adopting.owner !== key) return;
+    const { uid, guest, raw } = _adopting;
+    _adopting = null;
+    try {
+      if (_raw(guest) !== raw) return;
+      if (!Utils.finishGuest(guest, uid)) return;
+      _forgetCopy(guest);
+    } catch { return; } // left for the next sign-in
+    if (typeof FileStore !== 'undefined' && FileStore.takeSignedOut) _track(FileStore.takeSignedOut(uid).catch(() => {}));
+    if (_cacheKey === guest) {
+      _cache = null;
+      _emit({ type: 'external' });
+    }
   }
 
   /* The rest kept signed out goes with the chats: the memory notes
@@ -1201,7 +1442,7 @@ const ChatStore = (() => {
     };
     let had;
     try { had = localStorage.getItem(guestKey); } catch { return; }
-    if (had === null) return;
+    if (had === null || !Utils.claimGuest(guestKey, uid)) return;
     const guest = read(guestKey) || {};
     const all = read(key) || {};
     let took = false;
@@ -1212,8 +1453,8 @@ const ChatStore = (() => {
     }
     try {
       if (took) localStorage.setItem(key, JSON.stringify(all));
-      localStorage.removeItem(guestKey);
-    } catch { /* storage full: left for the next sign-in */ }
+      Utils.finishGuest(guestKey, uid);
+    } catch { /* retry with the same account */ }
   }
   function _adoptOthers() {
     const uid = _userId();
@@ -1222,17 +1463,44 @@ const ChatStore = (() => {
     _takeUnsent(uid);
   }
 
-  function init() {
+  // Another tab publishes the pointer only after its write commits. Wait
+  // for that copy before redrawing, and ignore an already superseded read.
+  function _storage(e) {
+    const key = e.key;
+    if (key === null) { clearCopies(); return; }
+    if (_recovery.has(key)) {
+      const state = _recovery.get(key);
+      _changedElsewhere(state);
+      _showRecovery(state);
+      return;
+    }
+    if (!key.startsWith('nice-chats-')) return;
+    const refresh = () => {
+      if (key !== _key()) return;
+      _cache = null;
+      _emit({ type: 'external' });
+    };
+    const raw = localStorage.getItem(key);
+    if (_pointer(raw) && typeof FileStore !== 'undefined' && FileStore.chatCopy) {
+      _track(FileStore.chatCopy(key).then(row => {
+        if (localStorage.getItem(key) !== raw || _writing.has(key)) return;
+        if (row) _copies.set(key, row);
+        refresh();
+      }));
+    } else {
+      _copies.delete(key);
+      refresh();
+    }
+  }
+
+  function init({ banners } = {}) {
+    _banners = banners;
     if (typeof window !== 'undefined') {
       // Closing, reloading or put away (a phone may end a hidden page
       // without pagehide): the latest streamed text is written now.
       window.addEventListener('pagehide', _flushDrafts);
       if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') _flushDrafts(); });
-      window.addEventListener('storage', (e) => {
-        if (e.key !== _key()) return;
-        _cache = null;
-        _emit({ type: 'external' });
-      });
+      window.addEventListener('storage', _storage);
     }
     if (typeof State !== 'undefined') {
       State.on('user', () => {
@@ -1256,7 +1524,9 @@ const ChatStore = (() => {
   }
 
   function _reset() {
-    _cache = null; _cacheKey = null; _held = null; _heldKey = null; _unsaved = 0; _open.clear(); _tab = null;
+    clearCopies();
+    _banners = null;
+    _open.clear(); _tab = null;
     if (_draftTimer) { clearTimeout(_draftTimer); _draftTimer = 0; }
     if (_recheck) { clearTimeout(_recheck); _recheck = 0; }
     _stopBeat();
@@ -1270,7 +1540,8 @@ const ChatStore = (() => {
     archiveProject, archiveChat, archived,
     chats, chat, createChat, addScheduledRun, scheduleChatId, setChatTemporary, temporaryChats, renameChat, setChatModel, setChatEffort, setChatBrowse, setChatResearch, setChatImage, setChatConnectors, CONNECTORS_MAX, moveChat, forkChat, deleteChat,
     messages, addMessage, updateMessage, rewriteMessage, removeMessage, fileMessageIds, saveDraft,
-    syncItems, applySync, unsaved, born, exportRecord, damaged,
+    syncItems, applySync, unsaved, born, exportRecord, damaged, unavailable,
+    restore, pending, overflow, imported, clearCopies,
     _reset, _flushDrafts, _sayNearlyFull,
   };
 })();

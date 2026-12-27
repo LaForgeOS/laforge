@@ -323,6 +323,7 @@ const NiceChatView = (() => {
   const _tempAt = (place) => (place === 'home:' ? _tempDraft
     : !!ChatStore.chat(place.startsWith('chat:') ? place.slice(5) : _route && _route.id)?.temporary);
   function _readUnsent(key) {
+    if (Utils.guestOwner(key)) return {};
     let data = null;
     try { data = JSON.parse(localStorage.getItem(key) || 'null'); } catch { data = null; }
     const out = {};
@@ -336,6 +337,7 @@ const NiceChatView = (() => {
       earlier one. Nothing here is looked for again: text typed signed out
       may have come to the account since (ChatStore). */
   function _draftText(place) {
+    if (Utils.guestOwner(_unsentKey())) return '';
     const k = _dk(place);
     if (!_draft[k]) { const d = _readUnsent(_unsentKey())[place]; _draft[k] = d ? d.text : ''; }
     return _draft[k] || '';
@@ -344,6 +346,7 @@ const NiceChatView = (() => {
     const t = String(text == null ? '' : text);
     _draft[_dk(place)] = t;
     const key = _unsentKey();
+    if (Utils.guestOwner(key)) return;
     const all = _readUnsent(key);
     const keep = !!t.trim() && t.length <= UNSENT_MAX && !_tempAt(place);
     if (keep ? (all[place] && all[place].text === t) : !all[place]) return;

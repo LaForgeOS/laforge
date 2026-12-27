@@ -12,7 +12,7 @@ test('a chat shared by link opens for someone else and continues as theirs', asy
   // Only Chromium takes clipboard permissions; Safari lets a page write to
   // the clipboard from a click without one. What the app copies is kept as
   // it goes to the clipboard, so every engine reads it the same way.
-  const owner = await browser.newContext(browserName === 'chromium' ? { permissions: ['clipboard-write'] } : {});
+  const owner = await browser.newContext({ serviceWorkers: 'block', ...(browserName === 'chromium' ? { permissions: ['clipboard-write'] } : {}) });
   await owner.addInitScript(() => {
     const write = navigator.clipboard.writeText.bind(navigator.clipboard);
     navigator.clipboard.writeText = (text) => write(text).then(() => { window.__copied = text; });
@@ -41,7 +41,7 @@ test('a chat shared by link opens for someone else and continues as theirs', asy
   expect(url.length).toBeLessThan(1200);
 
   for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
-    const reader = await browser.newContext({ viewport: size });
+    const reader = await browser.newContext({ viewport: size, serviceWorkers: 'block' });
     const r = await reader.newPage();
     const errors = [];
     r.on('pageerror', (e) => errors.push(e.message));

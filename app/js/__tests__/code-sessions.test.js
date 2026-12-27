@@ -187,6 +187,27 @@ describe('CodeSessions', () => {
     expect(titles[0]).toBe('ask ' + L.MAX_SESSIONS);
   });
 
+  it.each([['distinct', [1, 2, 3, 4, 5, 6]], ['tied', [1, 2, 2, 3, 4, 5]]])(
+    'evicts in save order across folders with %s clock readings', (_, times) => {
+      vi.useFakeTimers();
+      const put = localStorage.setItem;
+      // Make room for four small sessions across both folders.
+      localStorage.setItem = (key, value) => {
+        if (Object.values(JSON.parse(value).folders).flat().length > 4) throw new DOMException('Full', 'QuotaExceededError');
+        put(key, value);
+      };
+      try {
+        const dropped = times.flatMap((time, i) => {
+          vi.setSystemTime(1000 + time);
+          return CodeSessions.save('/f' + (i % 2), { thread: turn('Ask ' + i, 'ok') }).dropped;
+        });
+        expect(dropped).toEqual(['Ask 0', 'Ask 1']);
+        expect(CodeSessions.list('/f0').map(s => s.title)).toEqual(['Ask 4', 'Ask 2']);
+        expect(CodeSessions.list('/f1').map(s => s.title)).toEqual(['Ask 5', 'Ask 3']);
+      } finally { localStorage.setItem = put; }
+    },
+  );
+
   it('says which older conversations went to make room, and that a long one lost its beginning', () => {
     for (let i = 0; i < L.MAX_SESSIONS; i++) expect(CodeSessions.save(ROOT, { thread: turn('ask ' + i, 'ok') }).dropped).toEqual([]);
     expect(CodeSessions.save(ROOT, { thread: turn('one more', 'ok') }).dropped).toEqual(['ask 0']);
