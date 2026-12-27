@@ -2468,9 +2468,14 @@ const NICE = (() => {
   function _sayRefused(href = _cameBack) {
     if (!/[#&?]error_description=/.test(href)) return false;
     const code = (href.match(/[#&?]error_code=(\w+)/) || href.match(/[#&?]error=(\w+)/) || [])[1];
-    const why = code === 'otp_expired' ? 'That link has run out or was already used. Sign in, or press Forgot password? for a new one.'
-      : code === 'access_denied' ? 'Sign-in was stopped before it finished. Try again.'
-        : "Sign-in didn't finish. Try again, or use another way.";
+    let why = "Sign-in didn't finish. Try again, or use another way.";
+    if (code === 'otp_expired') why = 'That link has run out or was already used. Sign in, or press Forgot password? for a new one.';
+    else if (code === 'access_denied') why = 'Sign-in was stopped before it finished. Try again.';
+    else if (code === 'bad_oauth_state' || code === 'flow_state_expired') {
+      // A stale request can land on the website instead of returning to
+      // the app. Only the original client can finish its own sign-in.
+      why = 'This sign-in link is invalid or expired. If you started in the app, close this tab and sign in there again. Otherwise, try again here.';
+    }
     history.replaceState(null, '', location.pathname + '#/');
     if (State.get('user')) Notify.toast("The link didn't work", why);
     else AuthModal.open(why, { show: true });

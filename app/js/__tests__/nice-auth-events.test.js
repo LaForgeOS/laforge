@@ -411,6 +411,18 @@ describe('a link or a provider that turned someone away', () => {
     expect(AuthModal.open).toHaveBeenLastCalledWith(expect.stringMatching(/use another way/), { show: true });
   });
 
+  it.each(['#error=invalid_request&error_code=bad_oauth_state', '?error=access_denied&error_code=flow_state_expired'])(
+    'tells app users how to restart sign-in after %s without echoing the description', params => {
+      history.replaceState(null, '', '/app/' + params + '&error_description=untrusted');
+      expect(NICE._sayRefused(location.href)).toBe(true);
+      const [message, options] = AuthModal.open.mock.lastCall;
+      expect(message).toMatch(/expired.*app.*close this tab/i);
+      expect(message).not.toContain('untrusted');
+      expect(options).toEqual({ show: true });
+      expect(location.search + location.hash).toBe('#/');
+    }
+  );
+
   it('says it in a notice to someone signed in, and nothing when nothing came back', () => {
     State.set('user', A);
     NICE._sayRefused(back('otp_expired'));

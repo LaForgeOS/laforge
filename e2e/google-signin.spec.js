@@ -29,6 +29,39 @@ test('Google sign-in uses the web callback from both the dialog and Profile', as
   }
 });
 
+test('an expired browser return explains how to restart in the app', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL).origin;
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.goto('./#error=invalid_request&error_code=bad_oauth_state&error_description=OAuth+state+has+expired');
+  const notice = page.locator('#am-why');
+  await expect(notice).toBeVisible();
+  await expect(notice).toHaveText(/expired.*app.*close this tab/i);
+  await expect(page).not.toHaveURL(/error/);
+});
+
+test('Android explains an interrupted Google sign-in in both the dialog and Profile', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL).origin;
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.addInitScript(() => {
+    window.Capacitor = {
+      isNativePlatform: () => true, getPlatform: () => 'android',
+      nativePromise: async (plugin, method) => {
+        if (plugin === 'WebAuth' && method === 'start') throw { code: 'NO_CALLBACK', message: 'private details' };
+      },
+    };
+  });
+  await page.goto('./');
+  for (const id of ['am-si-error', 'si-error']) {
+    if (id === 'si-error') await page.evaluate(() => { AuthModal.close(); Router.navigate('#/profile'); });
+    const error = page.locator('#' + id);
+    const google = page.getByRole('button', { name: /^(Sign in|Continue) with Google$/ });
+    await google.click();
+    await expect(error).toHaveText('If Google is still open, finish signing in there. Otherwise, tap Google again.');
+    await expect(error).toBeVisible();
+    await expect(google).toBeEnabled();
+  }
+});
+
 // The source server keeps the marketing site under /site. The production
 // build moves its pages and their root-relative assets to the site root.
 async function siteRoot(request) {
