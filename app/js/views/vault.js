@@ -405,6 +405,12 @@ const VaultView = (() => {
     // The Connectors card (mcp-catalog-*), so the two pages match in every
     // theme: the maker's logo, the name over a short line, a footer.
     const icon = ModelCatalog.providerIcon ? ModelCatalog.providerIcon(model.provider) : null;
+    // Single-color marks inherit the provider palette. Multicolor marks
+    // (Google, for example) keep the fills defined in the sprite.
+    const color = ModelCatalog.providerColor?.(model.id) || 'currentColor';
+    const logo = icon
+      ? `<svg class="${view === 'list' ? 'intg-list-icon-svg' : 'mcp-catalog-icon-svg'}" color="${Utils.escAttr(color)}" role="img" aria-label="${Utils.escAttr(model.provider)}"><use href="#icon-${icon}"/></svg>`
+      : `<span class="vault-model-mark${view === 'list' ? ' vault-model-mark--sm' : ''}" role="img" aria-label="${Utils.escAttr(model.provider)}">${_esc(model.provider)}</span>`;
     const docs = ModelCatalog.docsUrl ? ModelCatalog.docsUrl(model.id) : null;
     const open = ModelCatalog.isOpen && ModelCatalog.isOpen(model.id);
     const toggle = `<label class="vault-toggle">
@@ -413,12 +419,9 @@ const VaultView = (() => {
           </label>`;
     if (view === 'list') {
       // A Connectors list row: logo, name, maker, description, cost, docs, switch.
-      const mark = icon
-        ? `<svg class="intg-list-icon-svg" role="img" aria-label="${Utils.escAttr(model.provider)}"><use href="#icon-${icon}"/></svg>`
-        : `<span class="vault-model-mark vault-model-mark--sm" role="img" aria-label="${Utils.escAttr(model.provider)}">${_esc(model.provider)}</span>`;
       return `
       <div class="intg-list-row vault-model-card vault-model-row ${isOn && available ? 'active' : ''} ${tierClass} ${lockedCls}" data-model="${model.id}">
-        <div class="intg-list-icon">${mark}</div>
+        <div class="intg-list-icon">${logo}</div>
         <span class="intg-list-name vault-model-row-name">${_esc(model.name)}${open ? ' <span class="vault-model-open">Open</span>' : ''}</span>
         <span class="vault-model-row-maker">${_esc(model.provider)}</span>
         <span class="intg-list-desc">${_esc(model.desc)}</span>
@@ -428,9 +431,6 @@ const VaultView = (() => {
         ${pay ? `<div class="vault-model-row-pay">${pay}</div>` : ''}
       </div>`;
     }
-    const logo = icon
-      ? `<svg class="mcp-catalog-icon-svg" role="img" aria-label="${Utils.escAttr(model.provider)}"><use href="#icon-${icon}"/></svg>`
-      : `<span class="vault-model-mark" role="img" aria-label="${Utils.escAttr(model.provider)}">${_esc(model.provider)}</span>`;
     return `
       <div class="mcp-catalog-card vault-model-card ${isOn && available ? 'active' : ''} ${tierClass} ${lockedCls}" data-model="${model.id}">
         <div class="mcp-catalog-top">

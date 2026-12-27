@@ -1508,8 +1508,6 @@ html:not([data-theme]) .app-main,
 /* Working shows as a busy (orange) dot (crew, schematic, the prompt panel's
    elapsed chip), just finished as go (green). */
 :is([data-theme="nice"],[data-theme="nice-dark"]) .nice-llm-status-dot { background:var(--dot-busy); border-color:var(--dot-busy); }
-/* Keep model logos monochrome. Connectors use their own brand colors. */
-:is([data-theme="nice"],[data-theme="nice-dark"]) .vault-model-card .mcp-catalog-icon-svg { filter:grayscale(1); }
 :is([data-theme="nice"],[data-theme="nice-dark"]) :is(.rarity-mythic, .computing-inv-card[data-rarity], .computing-inv-card[data-rarity]:hover) { animation:none; }
 /* Links in running text can't lean on color alone, so the blue
    ones are underlined too (WCAG 1.4.1). This also outranks component rules that drop the
@@ -3370,7 +3368,6 @@ button.themes-change { min-height:0; border:0; background:none; font-family:var(
    these add what a model has that a connection doesn't. A model that is
    switched off stays at full strength: only a locked one (.vault-model-locked,
    a plan or add-on it needs) dims, so the two read apart. */
-.vault-model-card.active { border-color:var(--accent); }
 .vault-model-card[hidden], .vault-subsection[hidden] { display:none; }
 /* List view: a Connectors row (.intg-list-row) with a model's columns. */
 .vault-model-row-name { flex:0 0 200px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -5562,22 +5559,16 @@ h2 + .te-part { margin-top:0; }
 }
 .mcp-catalog-card:hover { border-color:var(--accent); }
 .mcp-catalog-card--error { border-color:var(--color-error); background:color-mix(in srgb, var(--color-error) 6%, var(--panel-bg)); }
-/* An inset line stays half a CSS pixel even in browsers that round borders up.
-   Loading and coming-soon cards keep the neutral outline. */
-#intg-mcp-grid :is(.mcp-catalog-card, .intg-list-row) {
-  --outline-color:color-mix(in srgb, var(--text) 22%, transparent);
+/* Status lives in the connector controls and model switches. Keep the
+   surrounding cards flat in both views, including themes with hover glows. */
+:is(#intg-mcp-grid, .vault-model-grid) :is(.mcp-catalog-card, .intg-list-row) {
   border:0;
-  /* Keep the stroke when the theme suppresses decorative shadows. */
-  box-shadow:inset 0 0 0 .5px var(--outline-color) !important;
+  box-shadow:none;
 }
-#intg-mcp-grid :is(.mcp-catalog-card--connected, .intg-list-row--connected) { --outline-color:var(--dot-go, #16a34a); }
-#intg-mcp-grid :is(.mcp-catalog-card--disconnected, .intg-list-row--disconnected, .mcp-catalog-card--error, .intg-list-row--error) { --outline-color:var(--dot-stop, #ef4444); }
+:is(#intg-mcp-grid, .vault-model-grid) .mcp-catalog-card::before { content:none; }
 #intg-mcp-grid :is(.mcp-catalog-icon, .intg-list-icon) { color:var(--text); }
 #intg-mcp-grid [data-custom] :is(.mcp-catalog-icon, .intg-list-icon) { color:var(--dot-info, #3b82f6); }
 #intg-mcp-grid svg:has(use[href="#icon-brand-sentry"]) { filter:brightness(2) saturate(1.5); }
-@media (forced-colors:active) {
-  #intg-mcp-grid :is(.mcp-catalog-card, .intg-list-row) { border:1px solid CanvasText; }
-}
 .mcp-error-badge {
   display:inline-block; margin-left:6px; padding:1px 7px;
   font-family:var(--font-b); font-size:var(--card-text-meta, .625rem);
@@ -6131,15 +6122,13 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 
 /* ── Vault pool gating ─────────────────────────────────────── */
 
-/* A locked card reads apart by its dimmed logo and switch and a dashed edge;
+/* A locked card reads apart by its dimmed logo and switch;
    its words stay at full strength so they can still be read. */
 .vault-model-locked {
   pointer-events: none;
-  border-style: dashed;
 }
 .vault-model-locked :is(.mcp-catalog-icon, .intg-list-icon, .vault-toggle) {
   opacity: .45;
-  filter: grayscale(.5);
 }
 
 /* LCARS peach (#ff9966) is the signature LCARS color but tints weakly on

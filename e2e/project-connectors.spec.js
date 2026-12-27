@@ -15,7 +15,52 @@ test.beforeEach(async ({ context, baseURL }) => {
   });
 });
 
-test('connector logos retain color and thin outlines follow connection status in both views', async ({ page }) => {
+async function expectFrameless(cards) {
+  const framed = await cards.evaluateAll(elements => elements.filter(el => {
+    const style = getComputedStyle(el);
+    return style.borderWidth !== '0px' || style.boxShadow !== 'none' || style.outlineStyle !== 'none';
+  }).map(el => el.querySelector('[role="heading"]')?.textContent || el.dataset.model));
+  expect(framed).toEqual([]);
+}
+
+test('model cards stay frameless with color logos as models are switched on and off', async ({ page }) => {
+  await page.goto('./#/models');
+  await page.locator('.vault-model-card').first().waitFor({ state: 'attached' });
+  await page.waitForFunction(() => State.get('guestMode') === true);
+  const locked = page.locator('.vault-model-card.vault-model-locked:not([hidden])').first();
+  await expect(locked.locator('input')).toBeDisabled();
+  await expectFrameless(locked);
+
+  await page.evaluate(() => {
+    State.set('user', { id: 'qa-account' });
+    State.set('guestMode', false);
+    State.set('enabled_models', {});
+  });
+  for (const theme of ['nice', 'nice-dark']) {
+    await setTheme(page, theme);
+    for (const view of ['grid', 'list']) {
+      await page.locator(`.intg-view-toggle [data-view="${view}"]`).click();
+      const layout = view === 'grid' ? '.mcp-catalog-card' : '.intg-list-row';
+      const cards = page.locator(layout + '.vault-model-card:not([hidden])');
+      const logo = cards.locator('svg[aria-label="Google"]').first();
+      await expect(logo).toHaveCSS('filter', 'none');
+      await expect(cards.locator('svg[aria-label="OpenAI"]').first()).toHaveCSS('color', 'rgb(25, 163, 127)');
+      await expectFrameless(cards);
+
+      const paid = cards.filter({ has: page.locator('input:enabled') }).first();
+      const toggle = paid.locator('.vault-toggle-slider');
+      await expect(paid.locator('input')).not.toBeChecked();
+      await toggle.click();
+      await expect(paid.locator('input')).toBeChecked();
+      await expectFrameless(paid);
+      await toggle.click();
+      await expect(paid.locator('input')).not.toBeChecked();
+      await expectFrameless(paid);
+    }
+  }
+});
+
+test('connector cards stay frameless with color logos across connection states and views', async ({ page }) => {
   await page.goto('./#/connections');
   await page.locator('#intg-mcp-search').waitFor();
   await page.waitForFunction(() => State.get('guestMode') === true);
@@ -32,19 +77,6 @@ test('connector logos retain color and thin outlines follow connection status in
     State.set('mcp_connections', rows);
   });
 
-  // Normalize rgb() and color(srgb ...) without tying the test to exact shades.
-  const outline = card => card.evaluate(el => {
-    const style = getComputedStyle(el);
-    const ctx = document.createElement('canvas').getContext('2d');
-    if (!style.boxShadow.includes('inset') || !style.boxShadow.includes('0.5px') || parseFloat(style.borderTopWidth)) return 'none';
-    ctx.fillStyle = style.getPropertyValue('--outline-color').trim();
-    ctx.fillRect(0, 0, 1, 1);
-    const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
-    if (!a) return 'none';
-    if (g > Math.max(r, b) + 20) return 'green';
-    if (r > Math.max(g, b) + 20) return 'red';
-    return 'neutral';
-  });
   for (const theme of ['nice', 'nice-dark']) {
     await setTheme(page, theme);
     for (const view of ['grid', 'list']) {
@@ -52,20 +84,19 @@ test('connector logos retain color and thin outlines follow connection status in
       const cards = page.locator('#intg-mcp-grid > ' + (view === 'grid' ? '.mcp-catalog-card' : '.intg-list-row'));
       const card = id => cards.filter({ has: page.locator('[data-catalog-id="' + id + '"]') });
       await expect(card('cloudflare').locator('svg').first()).toHaveCSS('filter', 'none');
-      expect(await outline(card('cloudflare'))).toBe('green');
-      expect(await outline(card('supabase'))).toBe('red');
-      expect(await outline(card('cf-pages'))).toBe('red');
-      expect(await outline(cards.filter({ hasText: 'Test server' }))).toBe('red');
-      expect(await outline(cards.filter({ hasText: 'Coming soon' }).first())).toBe('neutral');
+      await expect(card('cloudflare')).toContainText('Connected');
+      await expect(card('cf-pages')).toContainText('Reconnect');
+      await expect(card('supabase')).toContainText('Connect');
+      await expectFrameless(cards);
     }
   }
   const pages = page.locator('#intg-mcp-grid > .intg-list-row').filter({ hasText: 'Cloudflare Pages' });
   await page.evaluate(() => State.set('mcp_connections', null));
   await expect(pages).toContainText('Loading');
-  expect(await outline(pages)).toBe('neutral');
+  await expectFrameless(pages);
   await page.evaluate(() => State.set('mcp_connections', [{ id: 'pages', catalog_id: 'cf-pages', status: 'connected' }]));
   await expect(pages).toContainText('Connected');
-  expect(await outline(pages)).toBe('green');
+  await expectFrameless(pages);
 });
 
 test('Supabase and Pages connect separately and only the chosen chat receives access', async ({ page }) => {
