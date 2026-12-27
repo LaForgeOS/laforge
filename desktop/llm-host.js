@@ -193,10 +193,14 @@ class EndpointStore {
       if (forWrite && e && e.code !== 'ENOENT') fail('ENOSTORE', 'Your saved servers could not be read just now, so nothing was changed. Try again.');
       return [];
     }
-    try {
-      const data = JSON.parse(text);
-      return (Array.isArray(data) ? data : []).filter(e => e && ENDPOINT_ID.test(e.id) && typeof e.base === 'string' && typeof e.label === 'string');
-    } catch { return []; }
+    let data;
+    try { data = JSON.parse(text); } catch { /* An unreadable file is not a new file. */ }
+    const entries = (Array.isArray(data) ? data : []).filter(e => e && typeof e.id === 'string' && ENDPOINT_ID.test(e.id) && typeof e.base === 'string' && typeof e.label === 'string');
+    // Still list usable servers, but don't drop other entries on the next save.
+    if (forWrite && (!Array.isArray(data) || entries.length !== data.length)) {
+      fail('ENOSTORE', 'Your saved servers are in an unreadable format. Restore endpoints.json from a backup before changing servers.');
+    }
+    return entries;
   }
 
   _save(list) {
@@ -206,7 +210,7 @@ class EndpointStore {
     fs.renameSync(tmp, this.file);
   }
 
-  list() { return this._load(); }
+  list(opts) { return this._load(opts); }
 
   /** id → provider, for lookups. */
   map() { return new Map(this._load().map(e => [e.id, _endpointProvider(e)])); }
@@ -286,10 +290,13 @@ class KeyStore {
       if (forWrite && e && e.code !== 'ENOENT') fail('ENOSTORE', 'Your saved keys could not be read just now, so nothing was changed. Try again.');
       return {};
     }
-    try {
-      const data = JSON.parse(text);
-      return data && typeof data === 'object' && !Array.isArray(data) ? data : {};
-    } catch { return {}; }
+    let data;
+    try { data = JSON.parse(text); } catch { /* Preserve the original file on a write. */ }
+    const valid = data && typeof data === 'object' && !Array.isArray(data);
+    if (forWrite && (!valid || Object.values(data).some(value => typeof value !== 'string' || !value))) {
+      fail('ENOSTORE', 'Your saved keys are in an unreadable format. Restore provider-keys.json from a backup before changing keys.');
+    }
+    return valid ? data : {};
   }
 
   _save(data) {
@@ -1386,7 +1393,8 @@ function createLlmHost({ file, endpointsFile, safeStorage, fetch: fetchFn = glob
     /** A built-in provider's key removed, or a custom endpoint removed with its key. */
     clearKey(providerId) {
       if (_isBuiltIn(providerId)) return store.clear(providerId);
-      if (!endpoints.map().has(providerId)) fail('EINVAL', 'Unknown provider: ' + String(providerId));
+      // Check the whole list before removing the corresponding key.
+      if (!endpoints.list({ forWrite: true }).some(e => e.id === providerId)) fail('EINVAL', 'Unknown provider: ' + String(providerId));
       store.clear(providerId);
       return endpoints.remove(providerId);
     },
@@ -1399,7 +1407,7 @@ function createLlmHost({ file, endpointsFile, safeStorage, fetch: fetchFn = glob
       const k = typeof key === 'string' ? key.trim() : '';
       if (k && (k.length > 1024 || /\s/.test(k))) fail('EINVAL', 'That does not look like an API key.');
       if (k && !(await secureStoreAvailable(safeStorage))) fail('ENOSTORE', 'This computer has no secure key store available, so LaForge will not save the key.');
-      const list = endpoints.list();
+      const list = endpoints.list({ forWrite: true });
       if (list.some(e => e.base === url)) fail('EINVAL', 'That server is already added.');
       const id = _newEndpointId(new Set(list.map(e => e.id)), url);
       const p = _endpointProvider({ id, label: name, base: url });

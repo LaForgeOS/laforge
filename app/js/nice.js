@@ -2090,7 +2090,7 @@ const NICE = (() => {
     Router.on('/voice', whole(lazy('VoiceView', 'Voice', () => typeof VoiceView !== 'undefined' ? VoiceView : null))); // A spoken conversation with it
     Router.on('/code', CodeView);
     if (typeof RemoteView !== 'undefined') Router.on('/remote', RemoteView); // Remote: pair a phone, or work a paired computer
-    Router.on('/connections', ConnectionsView);      // Connectors (old ?tab=models links move on to Models)
+    Router.on('/connections', lazy('ConnectionsView', 'Connectors', () => typeof ConnectionsView !== 'undefined' ? ConnectionsView : null)); // Connectors (old ?tab=models links move on to Models)
     Router.on('/scheduled', lazy('ScheduledView', 'Scheduled', () => typeof ScheduledView !== 'undefined' ? ScheduledView : null)); // Scheduled chats (ChatSchedules)
     Router.on('/models', lazy('VaultView', 'Models', () => typeof VaultView !== 'undefined' ? VaultView : null)); // Models
     const themes = lazy('ThemesView', 'Themes', () => typeof ThemesView !== 'undefined' ? ThemesView : null);
@@ -2523,7 +2523,7 @@ const NICE = (() => {
     banner.id = 'offline-banner';
     banner.className = 'app-banner offline-banner';
     banner.setAttribute('role', 'status');
-    banner.textContent = "You're offline. Your chats on this device are still here. New replies need a connection.";
+    banner.innerHTML = "You're offline. <span class=\"offline-kept\">Your chats on this device are still here. </span>New replies need a connection.";
     _bannerStack().append(banner);
     _updateBannerHeight();
   }
@@ -2712,7 +2712,7 @@ const NICE = (() => {
     if (localStorage.getItem(Utils.KEYS.highContrast) === '1') {
       document.documentElement.setAttribute('data-contrast', 'high');
     }
-    if (typeof ChatStore !== 'undefined') ChatStore.init();
+    if (typeof ChatStore !== 'undefined') ChatStore.init({ banners: _banners });
     // A signed-in account's chats on its other devices too.
     if (typeof ChatSync !== 'undefined' && typeof ChatStore !== 'undefined') ChatSync.start({ banners: _banners });
     // Answers to its scheduled chats, into their chats.
@@ -2833,9 +2833,12 @@ const NICE = (() => {
    connection, a server hiccup), starting up throws part-way and the page
    was left blank with nothing said. Say so, with a way to try again. */
 (() => {
-  const start = () => {
+  const start = async () => {
     Utils.useWebFonts();
     try {
+      // Restore full chat lists before any view, file cleanup or sync can
+      // mistake an overflow pointer for a missing conversation.
+      if (typeof ChatStore !== 'undefined' && ChatStore.restore) await ChatStore.restore();
       NICE.init();
     } catch (err) {
       console.error('[NICE] Startup failed:', err);

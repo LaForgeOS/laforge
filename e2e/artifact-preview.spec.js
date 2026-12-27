@@ -25,10 +25,13 @@ function policy(path) {
   return null;
 }
 
-// Blocking service workers (as some configs do) has Playwright touch
-// navigator.serviceWorker in every frame, which throws in a frame with no
-// origin: the app's own code never does.
+// Playwright's built-in worker blocker raises a page error inside an
+// originless iframe. Remove the API before any app code or route mocks
+// instead, keeping the page error assertion below intact.
 test.use({ serviceWorkers: 'allow' });
+test.beforeEach(async ({ context }) => {
+  await context.addInitScript(() => { delete Navigator.prototype.serviceWorker; });
+});
 
 const PAGE = '<!DOCTYPE html><html><body><p id="out">waiting</p><script>let seen; try { seen = localStorage.length } catch (e) { seen = "blocked" } const say = (net) => { document.getElementById("out").textContent = "ran: " + (6 * 7) + ", storage: " + seen + ", http: " + net; }; fetch(document.baseURI, { mode: "no-cors" }).then(() => say("open"), () => say("blocked"));</script></body></html>';
 
@@ -37,6 +40,7 @@ async function preview(page, html) {
   await page.route(/supabase\.co\//, (route) => route.abort());
   await page.goto('./#/');
   await page.waitForFunction(() => typeof NiceChatView !== 'undefined' && !!document.querySelector('#app-view'), null, { timeout: 30000 });
+  expect(await page.evaluate(() => 'serviceWorker' in navigator)).toBe(false);
   await page.evaluate((html) => {
     State.set('user', { id: 'art-e2e', email: 'art@e2e.test' }); State.set('guestMode', false);
     localStorage.setItem('secret-e2e', 'x');

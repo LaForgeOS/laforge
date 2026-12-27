@@ -184,6 +184,31 @@ describe('ChatStore: chats made signed out', () => {
     expect(localStorage.getItem(GUEST)).toBeNull();
   });
 
+  it('keeps a pending guest transfer with the same account across restart', () => {
+    const { a } = signedOutChats();
+    const draft = Utils.KEYS.chatUnsent(null);
+    localStorage.setItem(draft, JSON.stringify({ 'home:': { text: 'Draft', at: 2 } }));
+    const set = localStorage.setItem;
+    try {
+      localStorage.setItem = (k, v) => {
+        if ([Utils.KEYS.chats('first'), Utils.KEYS.chatUnsent('first')].includes(k)) throw new Error('Full');
+        set(k, v);
+      };
+      State.set('user', { id: 'first' });
+    } finally { localStorage.setItem = set; }
+    ChatStore._reset();
+    State.set('user', null);
+    expect(ChatStore.chats()).toEqual([]);
+    State.set('user', { id: 'second' });
+    expect(ChatStore.chat(a.id)).toBeFalsy();
+    expect(localStorage.getItem(Utils.KEYS.chatUnsent('second'))).toBeNull();
+    State.set('user', { id: 'first' });
+    expect(ChatStore.chat(a.id)).toBeTruthy();
+    expect(stored(Utils.KEYS.chatUnsent('first'))['home:'].text).toBe('Draft');
+    expect(localStorage.getItem(GUEST)).toBeNull();
+    expect(localStorage.getItem(draft)).toBeNull();
+  });
+
   it('asks FileStore to move their files, and leaves it be when nothing was signed out', () => {
     globalThis.FileStore = { takeSignedOut: vi.fn(async () => []) };
     State.set('user', { id: 'u1' });

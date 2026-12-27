@@ -54,9 +54,11 @@ const ChatSync = (() => {
   let _again = false;
   let _applying = false;
   let _started = false;
-  // What was synced while the chats could not be saved: { uid, st, run },
-  // run being ChatStore's number for that stretch of unsaved changes.
+  // What sync could not yet record: { uid, st, run }. A nonzero run is
+  // ChatStore's stretch of unsaved changes. Zero means only the sync
+  // record itself did not fit.
   let _held = null;
+  let _active = null; // a round that may still be awaiting a write
   // Rows the table refused, by item, with the hash refused: not sent again
   // until the item changes.
   let _refused = new Map();
@@ -87,6 +89,23 @@ const ChatSync = (() => {
     Utils.freeRoom();
     try { localStorage.setItem(key, text); return true; } catch { return false; /* next time */ }
     finally { Utils.holdRoom(); }
+  }
+
+  // ChatStore has just committed this exact stretch, including any later
+  // edits or deletions. Keep the hashes the account acknowledged, never
+  // hashes of the newer local contents. Otherwise an uploaded chat deleted
+  // as space returns looks like a new chat on the next pull.
+  function localSaved(run) {
+    const record = _active || _held;
+    if (!run || !record || record.run !== run || run !== _unsaved()) return;
+    const { uid, st } = record;
+    if (uid !== _userId() || ChatStore.unavailable?.() || st.of !== ChatStore.born()) return;
+    const current = _readState(uid);
+    if (current.on !== true || current.born !== st.born) return;
+    // In flight, let the round finish and check its owner and epoch as
+    // usual. Its outgoing request may not have been accepted yet.
+    record.run = 0;
+    if (record === _held && _writeState(uid, st)) _held = null;
   }
 
   // FNV-1a over the item's JSON: enough to tell a changed item from the same one.
@@ -559,13 +578,20 @@ const ChatSync = (() => {
     const uid = _userId();
     const c = _client();
     if (!uid || !c || !enabled() || (typeof SB !== 'undefined' && SB.isOnline && !SB.isOnline())) return false;
+    if (ChatStore.unavailable?.()) return false;
     _running = (async () => {
-      // While the chats cannot be saved, the round goes on from what the
-      // last one held in memory, as long as it is the same stretch of
-      // unsaved changes; storage has what matches the saved chats.
-      const run = _unsaved();
       const epoch = _epoch;
-      const st = run && _held && _held.uid === uid && _held.run === run ? _held.st : _readState(uid);
+      // An online event can arrive during an IndexedDB commit. Start from
+      // its result so that the commit cannot invalidate this very round.
+      if (_unsaved() && ChatStore.overflow?.()) {
+        await ChatStore.pending();
+        if (_userId() !== uid || _epoch !== epoch || !enabled() || ChatStore.unavailable()) return false;
+      }
+      // Reuse a held record only for this account and stretch, and only
+      // if another tab has not forgotten it or imported a backup.
+      const run = _unsaved();
+      const disk = _readState(uid);
+      const st = _held && _held.uid === uid && _held.run === run && _held.st.born === disk.born ? _held.st : disk;
       _held = null;
       // The list of chats here began again since (it was gone, or could not
       // be read): what was synced was another list's. Every chat missing now
@@ -574,18 +600,18 @@ const ChatSync = (() => {
       const list = typeof ChatStore.born === 'function' ? ChatStore.born() : '';
       if ((st.of || '') !== list) { st.pulled = null; st.items = {}; _refused = new Map(); }
       st.of = list;
-      const round = { notes: true };
       // The stretch of unsaved changes this round counts on: the one it
       // began with, or the first that begins while it runs (a change made
       // while the read was on its way, or chats read with no room to save).
-      let counted = run;
+      const round = { notes: true, uid, st, run };
+      _active = round;
       // The account changed, what was synced was forgotten, or the unsaved
       // chats this round counts on left memory (another tab's took their
       // place): the round stops, and keeps nothing.
       const gone = () => {
         const now = _unsaved();
-        if (!counted) counted = now;
-        return _userId() !== uid || _epoch !== epoch || (counted !== 0 && now !== counted);
+        if (!round.run) round.run = now;
+        return _userId() !== uid || _epoch !== epoch || (round.run !== 0 && now !== round.run) || ChatStore.unavailable?.();
       };
       // Another tab forgot what was synced (it imported a file, or turned
       // sync off): this round's record is of chats that tab replaced.
@@ -628,13 +654,13 @@ const ChatSync = (() => {
         _failed = true;
         return false;
       } finally {
+        _active = null;
         // Turned off meanwhile: what this round learnt is not kept.
         if (!gone() && enabled() && !reborn()) {
           const now = _unsaved();
           // Written down only while the chats it speaks of are saved: a
           // restart must never find more marked as synced than it has.
-          if (!now) _writeState(uid, st);
-          else _held = { uid, st, run: now };
+          if (now || !_writeState(uid, st)) _held = { uid, st, run: now };
         }
       }
     })();
@@ -676,6 +702,7 @@ const ChatSync = (() => {
 
   function _onChange(e) {
     if (_applying || (e && e.detail && e.detail.type === 'sync')) return;
+    if (e?.type === ChatStore.EVENT && ['external', 'account'].includes(e.detail?.type)) _held = null;
     _keepStorage();
     if (enabled()) _soon(); else _offerCopy();
   }
@@ -711,7 +738,7 @@ const ChatSync = (() => {
   function _reset() {
     clearTimeout(_timer); clearInterval(_poll);
     _timer = 0; _poll = 0; _running = null; _again = false; _failed = false; _applying = false; _uid = null;
-    _held = null; _refused = new Map(); _asking = false; _banners = null; _kept = false;
+    _held = null; _active = null; _refused = new Map(); _asking = false; _banners = null; _kept = false;
     if (_started && typeof document !== 'undefined') {
       document.removeEventListener(ChatStore.EVENT, _onChange);
       if (typeof MemoryStore !== 'undefined') document.removeEventListener(MemoryStore.EVENT, _onChange);
@@ -720,7 +747,7 @@ const ChatSync = (() => {
     _started = false;
   }
 
-  return { start, sync, behind, EVENT, enabled, setEnabled, hasCopy, removeCopy, offerOnce, clears, forget, hash, merge, mergeProject, mergeMemory, TABLE, _reset };
+  return { start, sync, localSaved, behind, EVENT, enabled, setEnabled, hasCopy, removeCopy, offerOnce, clears, forget, hash, merge, mergeProject, mergeMemory, TABLE, _reset };
 })();
 
 if (typeof window !== 'undefined') window.ChatSync = ChatSync;

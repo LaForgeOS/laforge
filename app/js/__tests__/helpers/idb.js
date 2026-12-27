@@ -44,8 +44,11 @@ export function fakeIDB() {
         get: (k) => req(() => copy(rows.get(key(k)))),
         getKey: (k) => req(() => (rows.has(key(k)) ? k : undefined)),
         getAll: () => req(() => [...rows.values()].map(copy)),
+        getAllKeys: () => req(() => [...rows.values()].map(v => Array.isArray(keyPath) ? keyPath.map(f => v[f]) : v[keyPath])),
+        clear: () => req(() => { if (idb.denyClear) throw new Error('denied'); rows.clear(); }),
+        count: () => req(() => rows.size),
         put: (v) => req(() => { if (idb.full) { const e = new Error('no room'); e.name = 'QuotaExceededError'; throw e; } rows.set(keyed(keyPath, v), copy(v)); return keyed(keyPath, v); }),
-        delete: (k) => req(() => { rows.delete(key(k)); }),
+        delete: (k) => req(() => { if (!idb.ignoreDelete) rows.delete(key(k)); }),
         index: (field) => ({
           getAll: (v) => req(() => by(field, v).map(copy)),
           openCursor: (v) => {

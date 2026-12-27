@@ -290,6 +290,33 @@ describe('DataIO', () => {
     expect(out.asked[0]).toBe('This replaces the chats on this device with the ones in the file. The page reloads after.');
   });
 
+  it('rejects unreadable chat records before replacing any chats or settings', async () => {
+    State.set('user', { id: 'here' });
+    const key = Utils.KEYS.chats('here');
+    const before = record('Keep this', 'newer work');
+    localStorage.setItem(key, before);
+    const old = JSON.parse(record('Earlier', 'old message'));
+    for (const change of [
+      { projects: undefined }, { messages: undefined }, { v: 2 }, { chats: [null] },
+      { projects: [null] }, { messages: {} }, { messages: { c: [null] } },
+      { messages: { c: {} } }, { messages: { c: [{ id: 'm' }] } },
+    ]) {
+      const text = JSON.stringify({ ...old, ...change });
+      for (const account of ['here', 'previous']) {
+        const out = await imported({ localStorage: { 'ns-theme': 'matrix', [Utils.KEYS.chats(account)]: text } });
+        expect(out, text).toEqual({
+          asked: [], reloaded: 0, failed: ['That file is not a LaForge export, or it is damaged.'],
+        });
+        expect(localStorage.getItem(key)).toBe(before);
+        expect(localStorage.getItem('ns-theme')).toBeNull();
+      }
+    }
+    // Older version-one records had no list identifier or timestamps.
+    const restored = await imported({ localStorage: { [key]: JSON.stringify(old) } });
+    expect(restored.reloaded).toBe(1);
+    expect(localStorage.getItem(key)).toBe(JSON.stringify(old));
+  });
+
   it('says in plain words when a file is not an export, is damaged, or has nothing for this account', async () => {
     State.set('user', { id: 'me-111' });
     localStorage.setItem(Utils.KEYS.chats('me-111'), record('Mine', 'as it was'));

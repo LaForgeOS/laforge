@@ -289,7 +289,7 @@ const SettingsView = (() => {
             </div>
             <div class="modal-body">
               <p class="settings-row-desc">This permanently deletes your account and what is saved with it, including your chats, connections and billing records. <strong>This cannot be undone.</strong></p>
-              <p class="settings-row-desc" id="delete-account-device">It also clears everything LaForge keeps in this ${Utils.here()}, for every account used in it: chats, their files and pictures, and settings.${window.NiceDesktop && window.NiceDesktop.isDesktop ? ' Your own API keys stay in the app; remove them on Models &gt; Keys.' : ''}</p>
+              <p class="settings-row-desc" id="delete-account-device">LaForge will also try to clear chats, files, pictures and settings for every account used in this ${Utils.here()}.${window.NiceDesktop && window.NiceDesktop.isDesktop ? ' Your own API keys stay in the app; remove them on Models &gt; Keys.' : ''}</p>
               <form id="delete-account-form" class="auth-form">
                 <div class="auth-field">
                   <label for="delete-account-confirm">Type <strong>DELETE</strong> to confirm</label>
@@ -340,9 +340,19 @@ const SettingsView = (() => {
 
   const _escM = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   function _memoryItemsHTML() {
-    const items = MemoryStore.list();
-    if (!items.length) return '<li class="memory-empty">Nothing yet.</li>';
-    return items.map(x => `<li class="memory-item"><span class="memory-text">${_escM(x.text)}</span>${x.source === 'nice' ? '<span class="memory-from">from NICE</span>' : ''}<button type="button" class="memory-x" data-memory-remove="${_escM(x.id)}" aria-label="Forget: ${_escM(x.text)}"><svg class="icon icon-xs" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-x"/></svg></button></li>`).join('');
+    const items = MemoryStore.list(), waiting = MemoryStore.waiting();
+    const full = items.length >= MemoryStore.MAX_ITEMS;
+    const row = (x, held) => {
+      const id = _escM(x.id), text = _escM(x.text);
+      const action = held
+        ? `<button type="button" class="btn btn-sm" data-memory-keep="${id}" aria-label="Add ${text} to memory" ${full ? 'disabled' : ''}>Add</button>`
+        : x.source === 'nice' ? '<span class="memory-from">from NICE</span>' : '';
+      return `<li class="memory-item${held ? ' memory-waiting' : ''}"><span class="memory-text">${text}</span>${action}<button type="button" class="memory-x" data-memory-remove="${id}" aria-label="Forget: ${text}"><svg class="icon icon-xs" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-x"/></svg></button></li>`;
+    };
+    const active = items.map(x => row(x, false)).join('') || '<li class="memory-empty">Nothing yet.</li>';
+    if (!waiting.length) return active;
+    return `<li class="memory-empty">Waiting on this device only. Chats do not use these notes.${full ? ' Forget a note from memory below to make room.' : ''}</li>`
+      + waiting.map(x => row(x, true)).join('') + '<li class="memory-empty">In memory</li>' + active;
   }
 
   let _onMemory = null;
@@ -363,6 +373,12 @@ const SettingsView = (() => {
       input.focus();
     });
     box.addEventListener('click', (e) => {
+      const keep = e.target.closest('[data-memory-keep]');
+      if (keep) {
+        const note = MemoryStore.waiting().find(x => x.id === keep.dataset.memoryKeep);
+        if (note && MemoryStore.add(note.text, note.source).item) box.querySelector('#memory-text')?.focus();
+        return;
+      }
       const x = e.target.closest('[data-memory-remove]');
       if (!x || Utils.secondPress(e) === 2) return; // the next one moves into its place
       const items = [...box.querySelectorAll('[data-memory-remove]')];
@@ -675,17 +691,26 @@ const SettingsView = (() => {
         // not what to tell someone who just deleted it.
         State.set('user', null);
         try { await SB.auth.signOut({ scope: 'global' }); } catch { /* already gone */ }
-        try { localStorage.clear(); } catch { /* ignore */ }
+        const storageCleared = _clearDeviceSettings();
         // The chats' files and pictures too, as the dialog says. A tab
         // holding the store open would keep it until it closes: the page
         // doesn't wait more than two seconds for that.
+        let filesCleared = false;
         if (typeof FileStore !== 'undefined' && FileStore.clearAll) {
-          try { await Promise.race([FileStore.clearAll(), new Promise(r => setTimeout(r, 2000))]); } catch { /* they stay */ }
+          try {
+            filesCleared = await Promise.race([FileStore.clearAll(), new Promise(r => setTimeout(r, 2000, false))]);
+          } catch { /* say so below */ }
         }
         // Said where it was asked for, and the page leaves once it is read.
         Utils.shutWindow(delModal);
-        await Confirm.ask({ title: 'Your account is deleted', message: `So is what LaForge kept in this ${Utils.here()}.`, confirm: 'Close', cancel: '' });
-        try { localStorage.clear(); } catch { /* ignore */ }
+        const here = Utils.here();
+        const message = storageCleared && filesCleared === true
+          ? `Chats, files, pictures and settings were cleared from this ${here}.`
+          : 'Some data may still be on this device. ' + (here === 'browser'
+            ? 'Close all LaForge tabs, then clear this site’s data in your browser settings.'
+            : 'Quit LaForge and contact hello@laforgeos.com for help clearing local data.');
+        await Confirm.ask({ title: 'Your account is deleted', message, confirm: 'Close', cancel: '' });
+        _clearDeviceSettings();
         location.href = '/';
       } catch (err) {
         const why = err.message || 'Could not delete your account. Try again.';
@@ -695,6 +720,20 @@ const SettingsView = (() => {
         setDeleting(false);
       }
     });
+  }
+
+  // Only after confirmed deletion. The dialog covers every account used
+  // here. If bulk removal failed, one protected key mustn't stop the rest.
+  function _clearDeviceSettings() {
+    try { localStorage.clear(); } catch { /* check for remaining keys */ }
+    try {
+      const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
+      for (const key of keys) {
+        if (key !== null && !Utils.isGuestClaim(key)) try { localStorage.removeItem(key); } catch { /* keep going */ }
+      }
+      Utils.clearGuestClaims();
+      return localStorage.length === 0;
+    } catch { return false; }
   }
 
   // Why the account was not deleted: what the server said, when it said

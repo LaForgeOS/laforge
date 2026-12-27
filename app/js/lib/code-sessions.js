@@ -226,9 +226,12 @@ const CodeSessions = (() => {
     }
     const firstAsk = kept.find(m => m.role === 'user');
     s.title = _clean(title, TITLE_MAX) || s.title || titleFor(firstAsk ? firstAsk.text || (firstAsk.files || [])[0] : '') || 'New session';
-    // Never behind the folder's others, whatever the clock says: the
-    // session being saved is the newest, and is never the one dropped.
-    s.updatedAt = Math.max(now, ...sessions.filter(x => x !== s).map(x => (x.updatedAt || 0) + 1));
+    // Every folder shares the budget. Keep saves in order across them
+    // even when the clock repeats a millisecond or moves backwards.
+    s.updatedAt = now;
+    for (const folder of Object.values(data.folders)) {
+      for (const other of folder) if (other !== s) s.updatedAt = Math.max(s.updatedAt, other.updatedAt + 1);
+    }
     s.thread = kept;
     if (kept.length < all.length) s.cut = true;
     // The list as it stands now; none kept once there is none.

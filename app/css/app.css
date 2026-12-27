@@ -6700,6 +6700,24 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
   color:var(--text-muted); font-size:var(--text-base); line-height:var(--lh-tight);
 }
 .update-banner-dismiss:hover { color:var(--text); }
+.chat-save-warning { border-bottom:2px solid var(--color-warning); }
+.chat-save-warning ~ .offline-banner .offline-kept { display:none; }
+.chat-save-warning details { min-width:0; max-width:100%; }
+.chat-save-warning summary { cursor:pointer; text-decoration:underline; text-underline-offset:3px; }
+.chat-save-warning details[open] { flex-basis:100%; order:1; }
+.chat-save-warning ul {
+  margin:4px auto; padding:0 12px; max-height:18dvh; overflow:auto;
+  overflow-wrap:anywhere; list-style:none;
+}
+.chat-save-actions { display:flex; align-items:center; gap:6px; }
+.chat-save-actions .btn { min-height:32px; }
+.chat-save-actions [data-retry] { color:var(--text); }
+.chat-save-actions [hidden] { display:none; }
+.desktop-mac .chat-save-warning details { -webkit-app-region:no-drag; }
+@media (pointer:coarse) {
+  .chat-save-actions .btn { min-height:40px; }
+  .chat-save-warning summary { padding-block:8px; }
+}
 .noscript-legal {
   margin:0; padding:12px 16px; text-align:center;
   font-size:var(--text-sm); font-family:var(--font-b); color:var(--text);

@@ -22,6 +22,30 @@ beforeEach(() => {
 });
 
 describe('ChatStore', () => {
+  it('uses browser randomness for new chat and tab IDs without randomUUID', () => {
+    let n = 0;
+    vi.stubGlobal('crypto', { getRandomValues: bytes => bytes.fill(++n) });
+    sessionStorage.removeItem(Utils.KEYS.chatTab);
+    try {
+      const c = ChatStore.createChat();
+      const m = ChatStore.addMessage(c.id, { role: 'assistant', text: '', status: 'pending' });
+      ChatStore.saveDraft(c.id, m.id, 'Partial');
+      ChatStore._flushDrafts();
+      const tab = sessionStorage.getItem(Utils.KEYS.chatTab);
+      const ids = [c.id, m.id, tab];
+      expect(new Set(ids).size).toBe(3);
+      for (const id of ids) expect(id).toMatch(/^c(0[1-9])\1{15}$/);
+      ChatStore._reset();
+      ChatStore.init();
+      expect(ChatStore.messages(c.id)[0]).toMatchObject({ id: m.id, text: 'Partial' });
+      expect(sessionStorage.getItem(Utils.KEYS.chatTab)).toBe(tab);
+    } finally {
+      ChatStore._reset();
+      sessionStorage.removeItem(Utils.KEYS.chatTab);
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('has the desktop app put each change on disk, so a crash takes no answer', () => {
     const flush = vi.fn(async () => true);
     window.NiceDesktop = { isDesktop: true, code: { flush } };

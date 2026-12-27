@@ -224,12 +224,88 @@ const Utils = (() => {
   // starts (freeRoom): with none free at all the sign-in can't be read, and
   // the app opened signed out, with every chat gone from sight.
   function holdRoom() {
+    // Older installations can already have guest records on first load.
+    try { for (const key of guestKeys) if (localStorage.getItem(key) !== null) reserveGuest(key); } catch { /* unavailable */ }
     for (const n of [2000, 500]) {
       try { localStorage.setItem(KEYS.room, ' '.repeat(n)); return; } catch { /* less, then */ }
     }
   }
   function freeRoom() { try { localStorage.removeItem(KEYS.room); } catch { /* storage blocked */ } }
   freeRoom();
+  // A guest record can outlive its transfer if a local write or removal
+  // fails. Only the account that started the move may resume it. These
+  // device-only markers live outside the backup's nice- and ns- prefixes.
+  const claims = new Map();
+  const claimKey = key => 'laforge-transfer:' + key;
+  const guestKeys = [KEYS.chats(null), KEYS.memory(null), KEYS.chatUnsent(null)];
+  // Set aside one UUID before sign-in can consume the last bytes. Replacing
+  // these blanks with the account id does not grow a full store.
+  function reserveGuest(key) {
+    if (!guestKeys.includes(key)) return;
+    const tag = claimKey(key);
+    try {
+      if (localStorage.getItem(tag) === null && !guestOwner(key)) localStorage.setItem(tag, ' '.repeat(36));
+    } catch { /* claimGuest can still release the general reserve */ }
+  }
+  function forgetClaim(tag) {
+    claims.delete(tag);
+    try { sessionStorage.removeItem(tag); } catch { /* storage blocked */ }
+  }
+  const isGuestClaim = tag => guestKeys.some(key => claimKey(key) === tag);
+  function clearGuestClaims() {
+    for (const key of guestKeys) {
+      try {
+        if (localStorage.getItem(key) !== null) continue;
+        const tag = claimKey(key);
+        localStorage.removeItem(tag);
+        forgetClaim(tag);
+      } catch { /* the final localStorage length check will report any leftovers */ }
+    }
+  }
+  function guestOwner(key) {
+    const tag = claimKey(key);
+    try {
+      const owner = localStorage.getItem(tag)?.trim();
+      if (owner) return owner;
+    } catch { /* check the tab copy */ }
+    let pending = claims.get(tag);
+    try { pending ||= sessionStorage.getItem(tag); } catch { /* memory only */ }
+    // Retry a tab-only claim when space becomes available, e.g. on sign-out.
+    if (pending) {
+      try {
+        localStorage.setItem(tag, pending);
+        if (localStorage.getItem(tag) === pending) forgetClaim(tag);
+      } catch { /* keep the tab copy */ }
+    }
+    return pending;
+  }
+  function claimGuest(key, uid) {
+    const tag = claimKey(key), owner = guestOwner(key);
+    if (owner) return owner === uid;
+    try { localStorage.setItem(tag, uid); }
+    catch {
+      freeRoom();
+      try { localStorage.setItem(tag, uid); }
+      catch {
+        // When all local writes fail, keep the claim through tab reloads.
+        claims.set(tag, uid);
+        try { sessionStorage.setItem(tag, uid); } catch { /* memory only */ }
+      }
+    }
+    return guestOwner(key) === uid;
+  }
+  function finishGuest(key, uid) {
+    const tag = claimKey(key);
+    if (guestOwner(key) !== uid) return false;
+    try {
+      localStorage.removeItem(key);
+      if (localStorage.getItem(key) !== null) return false;
+      localStorage.removeItem(tag);
+    } catch { return false; }
+    forgetClaim(tag);
+    return true;
+  }
+
   // Whether n more characters would still fit.
   function hasRoom(n) {
     const probe = KEYS.room + '-probe';
@@ -648,5 +724,5 @@ const Utils = (() => {
     box.insertAdjacentElement('afterend', note);
   }
 
-  return { esc, escAttr, safeUrl, sayMore, growBox, publicOrigin, here, loggedPath, dropKeys, makeRoom, holdRoom, freeRoom, hasRoom, toDisk, bigStore, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, roomAbove, composing, enterSends, secondPress, byKey, holdFocus, onLeave, openWindow, shutWindow, toFront, plainError, isNetworkError, fetchWithin, CALL_WAIT, useWebFonts, KEYS };
+  return { esc, escAttr, safeUrl, sayMore, growBox, publicOrigin, here, loggedPath, dropKeys, makeRoom, holdRoom, freeRoom, reserveGuest, guestOwner, claimGuest, finishGuest, isGuestClaim, clearGuestClaims, hasRoom, toDisk, bigStore, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, roomAbove, composing, enterSends, secondPress, byKey, holdFocus, onLeave, openWindow, shutWindow, toFront, plainError, isNetworkError, fetchWithin, CALL_WAIT, useWebFonts, KEYS };
 })();

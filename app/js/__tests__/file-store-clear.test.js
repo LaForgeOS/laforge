@@ -1,11 +1,11 @@
 /**
  * FileStore.clearAll (lib/file-store.js): Delete Account lets go of every
- * file kept on this device. Pinned: the whole store is deleted, an open
- * connection is closed first (it would block the delete), and a delete that
- * fails or is blocked by another tab answers false without throwing.
+ * file kept on this device. Check the committed result first.
+ * Only request database deletion when individual records remain.
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
+import { fakeIDB as memoryDB } from './helpers/idb.js';
 
 installViewMocks();
 loadModule('lib/file-store.js');
@@ -34,7 +34,26 @@ describe('FileStore.clearAll', () => {
     expect(idb.db.close.mock.invocationCallOrder[0]).toBeLessThan(idb.deleteDatabase.mock.invocationCallOrder[0]);
   });
 
-  it('answers false, without throwing, when the delete fails or another tab blocks it', async () => {
+  it.each(['normal', 'clear denied', 'all writes denied'])('verifies attachments and chat copies even if another tab blocks deletion (%s)', async mode => {
+    const idb = globalThis.indexedDB = memoryDB();
+    await FileStore.putChatCopy({ key: 'chat-list', text: 'overflow' });
+    idb.seed('nice-files', 'files', { key: 'guest:1', user: 'guest' });
+    idb.seed('nice-files', 'files', { key: 'u1:2', user: 'u1' });
+    const rows = () => idb.rows('nice-files', 'files');
+    expect(rows()).toHaveLength(3);
+    idb.deleteDatabase = vi.fn(() => {
+      const req = {};
+      setTimeout(() => req.onblocked());
+      return req;
+    });
+    idb.denyClear = mode !== 'normal';
+    idb.ignoreDelete = mode === 'all writes denied';
+    expect(await FileStore.clearAll()).toBe(mode !== 'all writes denied');
+    expect(idb.deleteDatabase).toHaveBeenCalledTimes(mode === 'all writes denied' ? 1 : 0);
+    expect(rows()).toHaveLength(mode === 'all writes denied' ? 3 : 0);
+  });
+
+  it('answers false, without throwing, when neither clearing nor deleting works', async () => {
     for (const end of ['error', 'blocked']) {
       globalThis.indexedDB = fakeIDB(end);
       expect(await FileStore.clearAll()).toBe(false);

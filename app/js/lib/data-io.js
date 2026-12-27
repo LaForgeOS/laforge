@@ -49,7 +49,24 @@ const DataIO = (() => {
   }
   const _isSetting = (key) => !THEME_KEYS.includes(key) && !ACCOUNT_KEYS.some(p => key.startsWith(p));
   const STATE_KEYS = ['notifications'];
-  const _portable = (key) => !_session(key) && !_local(key) && !_device(key) && !_others(key) && PREFIX_KEYS.some(p => key.startsWith(p));
+  const _portable = (key) => !_session(key) && !_local(key) && !_device(key) && !_others(key) && PREFIX_KEYS.some(p => key.startsWith(p))
+    && !(key.endsWith('-guest') && Utils.guestOwner(key));
+
+  // A rescue copy uses the regular import format, but needs no storage
+  // reads. It must work even if the browser refuses access to settings.
+  async function exportChats() {
+    try {
+      const exportDate = new Date().toISOString();
+      const envelope = {
+        version: '1.0', app: 'LaForge', exportDate,
+        localStorage: { [Utils.KEYS.chats(_userId())]: ChatStore.exportRecord() },
+      };
+      const file = new Blob([JSON.stringify(envelope)], { type: 'application/json' });
+      await Utils.saveFile('laforge-chats-' + exportDate.slice(0, 10) + '.json', file);
+    } catch {
+      Notify.toast('Could not export chats', 'Try saving the file in another location.', 'error');
+    }
+  }
 
   /**
    * Export all NICE data as a JSON file. Resolves once it is saved, or the
@@ -63,9 +80,14 @@ const DataIO = (() => {
         lsData[key] = localStorage.getItem(key);
       }
     }
-    // The chats as they are on the screen: with storage full, the newest
-    // are in memory only, and those are the ones a backup is for.
-    if (typeof ChatStore !== 'undefined' && ChatStore.unsaved()) lsData[Utils.KEYS.chats(_userId())] = ChatStore.exportRecord();
+    // Back up the actual chats, never a device-specific storage pointer.
+    if (typeof ChatStore !== 'undefined') {
+      if (ChatStore.unavailable?.()) {
+        if (typeof Notify !== 'undefined') Notify.send({ title: 'Could not export', message: 'Saved chats could not be read. Reload before exporting.', type: 'error' });
+        return;
+      }
+      if (ChatStore.unsaved() || ChatStore.overflow?.()) lsData[Utils.KEYS.chats(_userId())] = ChatStore.exportRecord();
+    }
 
     const stateData = {};
     STATE_KEYS.forEach(k => {
@@ -109,7 +131,17 @@ const DataIO = (() => {
 
   const _parsed = (text) => { try { return JSON.parse(text); } catch { return null; } };
   const _isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
-  const _areChats = (text) => { const d = _parsed(text); return _isObj(d) && Array.isArray(d.chats); };
+  // An import replaces the local copy. Check the record ChatStore reads,
+  // including every list it will walk at startup, before offering to replace it.
+  function _areChats(text) {
+    const d = _parsed(text);
+    const item = (x) => _isObj(x) && typeof x.id === 'string' && x.id.length > 0;
+    const message = (m) => item(m) && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string';
+    return _isObj(d) && d.v === 1 && _isObj(d.messages)
+      && Array.isArray(d.projects) && d.projects.every(item)
+      && Array.isArray(d.chats) && d.chats.every(c => item(c) && Array.isArray(d.messages[c.id]))
+      && Object.values(d.messages).every(list => Array.isArray(list) && list.every(message));
+  }
   // Whether it is one of our exports, and whole: settings that don't read
   // would stop every notice, and chats that don't would come up empty.
   function _whole(envelope) {
@@ -201,6 +233,8 @@ const DataIO = (() => {
           return;
         }
 
+        if (chats && typeof ChatStore !== 'undefined') ChatStore.imported?.();
+
         // Restore State data: only what an export writes. A file does not
         // get to say who is signed in, or anything else the app holds.
         if (envelope.stateData && typeof envelope.stateData === 'object') {
@@ -224,6 +258,6 @@ const DataIO = (() => {
     reader.readAsText(file);
   }
 
-  const api = { exportData, importData, _reload: () => location.reload() };
+  const api = { exportData, exportChats, importData, _reload: () => location.reload() };
   return api;
 })();
