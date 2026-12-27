@@ -53,7 +53,7 @@ describe('provider sign-in', () => {
     render();
     expect(host.querySelectorAll('button[aria-label$=": coming soon"]:disabled')).toHaveLength(5);
     for (const id of ['supabase', 'cf-pages', 'zapier']) {
-      post.mockResolvedValueOnce(response({}, 503));
+      post.mockResolvedValueOnce(response({ code: 'not_configured' }, 503));
       host.querySelector('.mcp-connect-btn[data-catalog-id="' + id + '"]').click();
       await tick();
       expect(Notify.send.mock.calls.at(-1)[0].message).toContain('Manual setup');
@@ -61,6 +61,15 @@ describe('provider sign-in', () => {
     expect(post).toHaveBeenCalledTimes(3);
     expect(host.querySelector('.modal-overlay.open')).toBeNull();
     expect(State.get('mcp_connections')).toEqual([]);
+  });
+
+  it('gives a retry message on a temporary outage on web and desktop', async () => {
+    post.mockResolvedValueOnce(response({ error: 'untrusted message' }, 503));
+    await IntegrationsView._connectMcp('cf-pages', host);
+    expect(Notify.send.mock.calls.at(-1)[0].message).toMatch(/temporarily unavailable.*Try again/);
+    vi.stubGlobal('NiceDesktop', { connectorStart: vi.fn().mockRejectedValue({ code: 'ESTART', status: 503 }) });
+    await IntegrationsView._connectMcp('zapier', host);
+    expect(Notify.send.mock.calls.at(-1)[0].message).toMatch(/temporarily unavailable.*Try again/);
   });
 
   it('offers manual setup when the desktop reports an unconfigured provider', async () => {

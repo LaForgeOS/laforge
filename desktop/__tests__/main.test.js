@@ -1634,6 +1634,27 @@ describe('laforge:// links and connector sign-in in the browser', () => {
     expect(t.electron.shell.openExternal).toHaveBeenCalledWith(begin);
   });
 
+  it.each(['cf-pages', 'supabase'])('returns only a valid %s project selection ID after consent', async (service) => {
+    const setup = 's'.repeat(43);
+    const claim = 'c'.repeat(43);
+    t = startApp();
+    await t.ready();
+    globalThis.fetch = vi.fn(async () => ({ ok: false, status: 503, json: async () => ({ code: 'not_configured' }) }));
+    expect((await t.invoke('desktop:connector-start', service, 'jwt')).error.code).toBe('ENOTCONFIGURED');
+    globalThis.fetch = vi.fn(async () => ({ ok: false, status: 503, json: async () => ({ url: 'https://example.invalid' }) }));
+    expect((await t.invoke('desktop:connector-start', service, 'jwt')).error).toMatchObject({ code: 'ESTART', status: 503 });
+    expect(t.electron.shell.openExternal).not.toHaveBeenCalled();
+    globalThis.fetch = vi.fn(async () => ({ ok: false, status: 422 }));
+    expect((await t.invoke('desktop:connector-claim', service, claim, 'jwt')).error.code).toBe('EACCESS');
+    for (const body of [{ connected: true }, { setup: 'short' }, { setup: [setup] }]) {
+      globalThis.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => body }));
+      expect((await t.invoke('desktop:connector-claim', service, claim, 'jwt')).ok).toBe(false);
+    }
+    globalThis.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ setup, access_token: 'not-for-renderer' }) }));
+    expect(await t.invoke('desktop:connector-claim', service, claim, 'jwt')).toEqual({ ok: true, value: { setup } });
+    expect((await t.invoke('desktop:connector-claim', 'zapier', claim, 'jwt')).ok).toBe(false);
+  });
+
   it('claims a held sign-in with the user\'s token, and says why when it can\'t', async () => {
     const claim = 'c'.repeat(43);
     globalThis.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ connected: true }) }));

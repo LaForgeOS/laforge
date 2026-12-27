@@ -455,6 +455,14 @@ verify_jwt = false
 verify_jwt = false
 [functions.atlassian-oauth]
 verify_jwt = false
+[functions.cf-pages-oauth]
+verify_jwt = false
+[functions.supabase-oauth]
+verify_jwt = false
+[functions.zapier-oauth]
+verify_jwt = false
+[functions.calendly-oauth]
+verify_jwt = false
 [functions.cloudflare-oauth]
 verify_jwt = false
 [functions.cf-browser-oauth]

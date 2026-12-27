@@ -686,7 +686,7 @@ handle('desktop:connector-start', async (_event, service, token) => {
   if (typeof service !== 'string' || !AppLink.SERVICE.test(service) || typeof token !== 'string' || !token || token.length > 8192) {
     throw new CodeHostError('EINVAL', 'Not a connector this app can sign in to.');
   }
-  let body = null;
+  let url, status, unconfigured = false;
   try {
     const res = await fetch(`${CONNECT_API}/functions/v1/${service}-oauth/start`, {
       method: 'POST',
@@ -694,10 +694,16 @@ handle('desktop:connector-start', async (_event, service, token) => {
       body: JSON.stringify({ desktop: true }),
       signal: AbortSignal.timeout(20000),
     });
-    if (res.ok) body = await res.json();
+    status = res.status;
+    if (res.ok) url = (await res.json())?.url;
+    else if (status === 503) unconfigured = (await res.json())?.code === 'not_configured';
   } catch { /* said below */ }
-  const url = body && body.url;
-  if (!AppLink.isStartLink(url, CONNECT_API, service)) throw new CodeHostError('ESTART', 'Could not start signing in.');
+  if (unconfigured) throw new CodeHostError('ENOTCONFIGURED', 'Provider login is not set up yet. Choose manual setup.');
+  if (!AppLink.isStartLink(url, CONNECT_API, service)) {
+    const error = new CodeHostError('ESTART', 'Could not start signing in.');
+    if (status >= 400) error.status = status;
+    throw error;
+  }
   await shell.openExternal(url);
   return true;
 });
@@ -721,12 +727,19 @@ handle('desktop:connector-claim', async (_event, service, claim, token) => {
   } catch { /* said below */ }
   if (res && res.ok) {
     const body = await res.json().catch(() => null);
+    // Consent is only the first step for a project. Hand the page a
+    // short-lived selection ID, never the provider's credentials.
+    if (service === 'cf-pages' || service === 'supabase') {
+      if (typeof body?.setup === 'string' && AppLink.CLAIM.test(body.setup)) return { setup: body.setup };
+      throw new CodeHostError('ECLAIM', 'Could not start project selection.');
+    }
     // Google's boxes left unticked, for the page to name.
     if (body && body.connected === true) return body.missing ? { missing: String(body.missing) } : true;
   }
   const status = res ? res.status : 0;
   if (status === 403) throw new CodeHostError('EOTHERACCOUNT', 'This sign-in was started for a different LaForge account.');
   if (status === 404) throw new CodeHostError('EEXPIRED', 'This sign-in expired.');
+  if (status === 422 && (service === 'cf-pages' || service === 'supabase')) throw new CodeHostError('EACCESS', 'Review access and select a project.');
   if (status === 422) throw new CodeHostError('ENOTHING', 'No box was ticked.');
   throw new CodeHostError('ECLAIM', 'Could not finish connecting.');
 });

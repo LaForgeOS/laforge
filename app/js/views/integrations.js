@@ -1002,7 +1002,8 @@ const IntegrationsView = (() => {
       const row = _matchConnection(service, _conns());
       const manual = service !== 'zapier' || row?.auth_type !== 'oauth';
       if (status === 401) return 'Sign in to LaForge again, then reconnect.';
-      if (status === 503 || status === 404) return `${name} sign-in is unavailable on this server. ${manual ? 'You can still use Manual setup.' : 'Try again later.'}`;
+      if (status === 503) return `${name} sign-in is temporarily unavailable. Try again in a moment.`;
+      if (status === 'not_configured' || status === 404) return `${name} sign-in is unavailable on this server. ${manual ? 'You can still use Manual setup.' : 'Try again later.'}`;
       return `Could not start ${name} sign-in. ${manual ? 'Try again or choose Manual setup.' : 'Try again later.'}`;
     }
     return `Could not start connecting ${name}, please try again.`;
@@ -1040,7 +1041,7 @@ const IntegrationsView = (() => {
         const session = await SB.auth.getSession();
         if (_matchesSession(session, user.id)) started = await desk.connectorStart(service, session.access_token) === true;
         else status = 401;
-      } catch (err) { status = err?.code === 'ENOTCONFIGURED' ? 503 : err?.status; }
+      } catch (err) { status = err?.code === 'ENOTCONFIGURED' ? 'not_configured' : err?.status; }
       finally { _markStarting(service, false); }
       if (State.get('user')?.id !== user.id) return;
       if (typeof Notify !== 'undefined') {
@@ -1065,8 +1066,9 @@ const IntegrationsView = (() => {
           signal: AbortSignal.timeout(20000),
         });
         status = res.status;
-        const body = res.ok ? await res.json() : null;
-        if (typeof body?.url === 'string' && body.url.startsWith('https://')) consentUrl = body.url;
+        const body = res.ok || status === 503 ? await res.json() : null;
+        if (status === 503 && body?.code === 'not_configured') status = 'not_configured';
+        if (res.ok && typeof body?.url === 'string' && body.url.startsWith('https://')) consentUrl = body.url;
       } else status = 401;
     } catch (_) { /* reported below */ }
     if (State.get('user')?.id !== user.id) return _markStarting(service, false);
