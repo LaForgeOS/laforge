@@ -36,12 +36,24 @@ test('model cards stay frameless with color logos as models are switched on and 
     State.set('guestMode', false);
     State.set('enabled_models', {});
   });
+  const info = page.getByRole('button', { name: 'How credit works' });
+  const details = page.locator('#vault-credit-details');
   for (const theme of ['nice', 'nice-dark']) {
     await setTheme(page, theme);
     for (const view of ['grid', 'list']) {
       await page.locator(`.intg-view-toggle [data-view="${view}"]`).click();
       const layout = view === 'grid' ? '.mcp-catalog-card' : '.intg-list-row';
       const cards = page.locator(layout + '.vault-model-card:not([hidden])');
+      await expect(page.locator('.vault-subsection-title')).toHaveText(['Free', 'Paid']);
+      await expect(details).toBeHidden();
+      const gaps = await page.locator('.vault-model-grid').evaluateAll(grids =>
+        grids.map(grid => grid.getBoundingClientRect().top -
+          grid.parentElement.querySelector('.vault-subsection-title').getBoundingClientRect().bottom));
+      expect(Math.abs(gaps[0] - gaps[1])).toBeLessThan(1);
+      await info.click();
+      await expect(details).toBeVisible();
+      await info.click();
+      await expect(details).toBeHidden();
       const logo = cards.locator('svg[aria-label="Google"]').first();
       await expect(logo).toHaveCSS('filter', 'none');
       await expect(cards.locator('svg[aria-label="OpenAI"]').first()).toHaveCSS('color', 'rgb(25, 163, 127)');

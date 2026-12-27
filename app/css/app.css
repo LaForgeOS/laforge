@@ -5968,16 +5968,32 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 }
 
 /* Advanced (individual model toggles) subsection */
-.vault-subsection { margin-bottom: 16px; }
+.vault-advanced-body { display:flex; flex-direction:column; gap:var(--space-2xl); }
+.vault-subsection-title, .vault-paid-heading {
+  display:flex;
+  align-items:center;
+  min-height:28px;
+  margin:0 0 var(--space-sm);
+}
 .vault-subsection-title {
   font-family: var(--font-b, Inter, sans-serif);
   font-size: var(--text-sm);
   font-weight:var(--fw-medium);
   color: var(--text-muted);
-  margin: 0 0 8px 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
+}
+.vault-paid-heading .vault-subsection-title { margin:0; }
+.vault-paid-heading { gap:var(--space-xs); flex-wrap:wrap; }
+.vault-paid-heading a { margin-left:auto; font-size:var(--text-sm); color:var(--link, var(--text)); text-decoration:underline; text-underline-offset:2px; }
+.vault-credit-info {
+  display:grid; place-items:center; width:28px; height:28px; padding:0;
+  background:transparent; border:0; border-radius:50%; color:var(--text-muted); cursor:pointer;
+}
+.vault-credit-info .icon { width:16px; height:16px; }
+.vault-credit-info:is(:hover, [aria-expanded="true"]) { background:var(--panel-bg); color:var(--text); }
+.vault-credit-info:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+@media (pointer:coarse) {
+  .vault-credit-info { width:40px; height:40px; }
+  .vault-subsection-title { min-height:40px; }
 }
 .vault-subsection-note { font-size: var(--text-sm); color: var(--text-muted); line-height: var(--lh-base); margin: 0 0 12px; text-wrap: pretty; }
 /* Its link reads as part of the sentence, underlined: never the browser's own blue. */

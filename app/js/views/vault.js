@@ -82,10 +82,14 @@ const VaultView = (() => {
             </div>
             <!-- Paid: one token balance, cheapest first -->
             <div class="vault-subsection">
-              <h4 class="vault-subsection-title" aria-level="2">Uses credit</h4>
-              <p class="vault-subsection-note">Each reply costs the text tokens it really uses, at the rate on its card, from your credit.${signedIn
-                ? (canBuy ? ' <a href="#/billing">Add credit on the Credit page</a>.' : '')
-                : ` Sign in to ${canBuy ? 'add credit and ' : ''}switch these on.`} A long conversation or large files send more tokens, and thinking counts like the reply. The arrow over a reply, or Details on a phone, shows the tokens it used.</p>
+              <div class="vault-paid-heading">
+                <h4 class="vault-subsection-title" aria-level="2">Paid</h4>
+                <button type="button" class="vault-credit-info" aria-label="How credit works" title="How credit works" aria-expanded="false" aria-controls="vault-credit-details">
+                  <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-info"/></svg>
+                </button>
+                ${signedIn && canBuy ? '<a href="#/billing">Add credit</a>' : ''}
+              </div>
+              <p class="vault-subsection-note" id="vault-credit-details" hidden>${signedIn ? '' : 'Sign in to switch on paid models. '}When you use LaForge credit, you pay for tokens at the rates on each card. Chat history and files count as input. Thinking counts as output. To see token usage, select the arrow above a reply or Details on a phone.</p>
               <div class="${_view === 'list' ? 'intg-list-container' : 'mcp-catalog-grid'} vault-model-grid">
                 ${_paidModels().map(m => _renderModelCard(m, enabled, signedIn, _view)).join('')}
               </div>
@@ -481,6 +485,12 @@ const VaultView = (() => {
 
   /* ── Events ─────────────────────────────────────────────────── */
   function _bindEvents(el) {
+    const info = el.querySelector('.vault-credit-info');
+    info?.addEventListener('click', () => {
+      const details = el.querySelector('#vault-credit-details');
+      details.hidden = !details.hidden;
+      info.setAttribute('aria-expanded', String(!details.hidden));
+    });
     const head = typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null;
     const kindBox = el.querySelector('.vault-kind') || head?.querySelector('.vault-kind');
     if (kindBox) {
