@@ -177,6 +177,94 @@ const NiceChatView = (() => {
     return CSelect.html('nc-effort', 'Effort', options, current);
   }
 
+  // One set of effort choices and one write path for the toolbar and the panel.
+  // Parallelism is local to this window. It never changes a provider's hardware.
+  let _performance = null;
+  function _openPerformance(origin) {
+    if (!_route || _performance) return;
+    const chat = () => _route.kind === 'chat' ? ChatStore.chat(_route.id) : null;
+    const model = _chatModel(chat());
+    const { options, levels, current } = _effortOptions(chat(), model);
+    const desktop = typeof OwnKeys !== 'undefined' && OwnKeys.available?.();
+    const local = desktop && OwnKeys.localLocation?.(model);
+    const modes = [
+      { value: 'eco', label: 'Eco' }, { value: 'auto', label: 'Balanced' }, { value: 'performance', label: 'Parallel' },
+    ];
+    const choices = (name, items, value) => `<div class="nc-perf-choices">${items.map(item =>
+      `<label><input type="radio" name="${name}" value="${_attr(item.value)}"${item.value === value ? ' checked' : ''}><span>${_esc(item.label)}</span></label>`
+    ).join('')}</div>`;
+    const group = (icon, name, title, description, body) =>
+      `<fieldset aria-describedby="nc-${name}-help"><legend>${Utils.icon(icon, 'icon-sm')}${title}</legend><p id="nc-${name}-help">${description}</p>${body}</fieldset>`;
+    const limit = (name, unit) => {
+      const count = name === 'local' ? ComputeControls.localLimit() : ComputeControls.buildLimit();
+      return count === 1 ? 'One ' + unit + ' at a time' : 'Up to ' + count + ' ' + unit + 's at once';
+    };
+    const cloudHelp = local ? 'Effort is managed by your selected server.'
+      : levels.length ? 'Higher effort can take longer and cost more. Applies to this chat and new chats.'
+      : 'This model manages its own reasoning. Choose a supported model to adjust effort.';
+    const d = _performance = document.createElement('dialog');
+    d.className = 'nc-details nc-performance';
+    d.setAttribute('aria-labelledby', 'nc-perf-title');
+    d.innerHTML = `<header class="nc-details-head"><h2 id="nc-perf-title">Performance</h2>
+        <button class="nc-head-btn" type="button" aria-label="Close performance" data-close>${Utils.icon('x', 'icon-sm')}</button></header>
+      <button class="nc-perf-model" type="button" aria-label="Change model, ${_attr(_label(model))}" data-change-model>
+        <span>${_esc(_label(model))}</span><span>Change model ${Utils.icon('chevron-right','icon-xs')}</span></button>
+      ${group('brain', 'cloud', 'Cloud AI effort', cloudHelp,
+        levels.length ? choices('cloud', options.filter(o => !o.info), current) : '')}
+      ${group('cpu', 'local', 'Local AI performance',
+        desktop ? (local === 'device' ? 'Connected to a server on this computer.' : local === 'network' ? 'Connected to a private network server.' : 'For models on your computer or private network.') +
+          ' Choose a smaller model or run fewer requests at once to save memory. Server limits still apply.'
+        : 'Open LaForge desktop and connect a model under Models → Keys to manage local requests.',
+        desktop ? choices('local', modes, ComputeControls.localMode()) + '<output data-local></output>' : '')}
+      ${group('code', 'build', 'Build performance', 'Limit parallel builds in this window. Extra builds wait. Every check still runs.',
+        choices('build', modes, ComputeControls.buildMode()) + '<output data-build></output>')}
+      <div class="nc-perf-actions"><span role="status">Changes apply immediately</span><button type="button" data-close>Done</button></div>`;
+    const sync = () => {
+      for (const name of desktop ? ['local', 'build'] : ['build']) {
+        const mode = name === 'local' ? ComputeControls.localMode() : ComputeControls.buildMode();
+        d.querySelector(`input[name="${name}"][value="${mode}"]`).checked = true;
+        const out = d.querySelector('[data-' + name + ']');
+        const value = limit(name, name === 'local' ? 'request' : 'build');
+        if (out.textContent !== value) out.textContent = value;
+      }
+    };
+    sync();
+    let changeModel = false;
+    d.addEventListener('change', e => {
+      const { name, value } = e.target;
+      if (name === 'cloud') {
+        if (!_route || _chatModel(chat()) !== model || (value && !_effortChoices(model, chat()).includes(value))) {
+          d.close();
+          return;
+        }
+        _setEffort(value);
+        _paintEffort();
+      } else if (name === 'build' || (name === 'local' && desktop)) {
+        const saved = ComputeControls.setModes({ [name]: value });
+        d.querySelector('[role="status"]').textContent = saved ? 'Changes apply immediately' : 'Storage unavailable. Limits apply in this tab only.';
+      }
+    });
+    d.addEventListener('click', e => {
+      changeModel = !!e.target.closest('[data-change-model]');
+      if (changeModel || e.target.closest('[data-close]')) d.close();
+    });
+    document.addEventListener('nc-compute-change', sync);
+    d.addEventListener('close', () => {
+      document.removeEventListener('nc-compute-change', sync);
+      d.remove();
+      if (_performance !== d) return;
+      _performance = null;
+      if (!origin?.isConnected) return;
+      if (changeModel) {
+        // A touch layout can collapse the composer while focus is in the panel.
+        _el?.querySelector('#nc-prompt')?.classList.add('is-open');
+        _el?.querySelector('#nc-model .bp-cselect-trigger')?.click();
+      } else origin.focus({ preventScroll: true });
+    }, { once: true });
+    document.body.append(d);
+    d.showModal();
+  }
+
   /* ── Greeting ── */
   function _greeting() {
     // One written for the theme, on the Theme Editor's Code side.
@@ -2231,6 +2319,7 @@ const NiceChatView = (() => {
         <button type="button" data-act="verify-app" aria-pressed="${app}">Full app</button>
       </div>
       <span>This message only · Up to 4 model calls</span>
+      <button type="button" class="nc-build-perf" data-act="performance" aria-haspopup="dialog" aria-label="Build performance">${Utils.icon('gauge', 'icon-sm')} Performance</button>
     </div>` + (app
       ? 'Describe a web app. Pin npm versions. Checks cover SQLite, keyboard access, focus order, screen reader semantics and desktop and mobile screenshots. Open the verified app to save data or deploy.'
       : 'Describe a JavaScript function or paste a JS code block. Add optional checks on separate lines like <code>Check: add(1, 2) =&gt; 3</code>');
@@ -2253,6 +2342,7 @@ const NiceChatView = (() => {
             <button type="button" class="nc-mitem" id="nc-browse" data-act="browse" aria-pressed="${_browseOn(chat) ? 'true' : 'false'}" aria-label="Search the web" title="${_attr(_browseTitle(_chatModel(chat)))}">${Utils.icon('globe', 'icon-sm')}<span class="nc-mitem-name">Web search</span><span class="nc-mitem-hint">Look things up as it answers</span>${Utils.icon('check', 'icon-xs nc-mitem-end')}</button>
             <button type="button" class="nc-mitem" id="nc-research" data-act="research" aria-pressed="${_researchOn(chat) ? 'true' : 'false'}" aria-label="Research" title="Research: search the web several times and write a report with its sources. It costs more than a plain reply.">${Utils.icon('library', 'icon-sm')}<span class="nc-mitem-name">Research</span><span class="nc-mitem-hint">A report with its sources</span>${Utils.icon('check', 'icon-xs nc-mitem-end')}</button>
             <button type="button" class="nc-mitem" id="nc-verify" data-act="verify" aria-pressed="${_verifyOn()}" aria-label="Build and verify">${Utils.icon('code', 'icon-sm')}<span class="nc-mitem-name">Build and verify</span><span class="nc-mitem-hint">Test a function or a full web app</span>${Utils.icon('check', 'icon-xs nc-mitem-end')}</button>
+            <button type="button" class="nc-mitem" data-act="performance" aria-haspopup="dialog" aria-label="Performance">${Utils.icon('gauge', 'icon-sm')}<span class="nc-mitem-name">Performance</span><span class="nc-mitem-hint">AI effort and parallel builds</span>${Utils.icon('chevron-right', 'icon-xs nc-mitem-end')}</button>
             <button type="button" class="nc-mitem" id="nc-image" data-act="image"${typeof ChatImage === 'undefined' ? ' hidden' : ''} aria-pressed="${_imageOn(chat) ? 'true' : 'false'}" aria-label="Image" title="Image: each message makes a picture, about $0.08 each from your credit. Say what to change to edit the last one.">${Utils.icon('image', 'icon-sm')}<span class="nc-mitem-name">Image</span><span class="nc-mitem-hint">Make or change a picture</span>${Utils.icon('check', 'icon-xs nc-mitem-end')}</button>
             ${_canShare() ? `<button type="button" class="nc-mitem" id="nc-browser-access" data-act="browser-access" aria-pressed="${_browserOn()}">${Utils.icon('globe', 'icon-sm')}<span class="nc-mitem-name">Use browser</span><span class="nc-mitem-hint">Approve each open, read or click</span>${Utils.icon('check', 'icon-xs nc-mitem-end')}</button>` : ''}
             ${_connBtnHTML(chat)}`}
@@ -2406,11 +2496,13 @@ const NiceChatView = (() => {
   function _mountEffort() {
     _el.querySelector('.nc-pick')?.classList.toggle('has-effort', !!_el.querySelector('#nc-effort'));
     if (typeof CSelect === 'undefined' || !_el.querySelector('#nc-effort')) return;
-    CSelect.mount('nc-effort', (value) => {
-      _rememberEffort(value);
-      if (_route.kind === 'chat') ChatStore.setChatEffort(_route.id, value || null);
-      _paintContext();
-    });
+    CSelect.mount('nc-effort', _setEffort);
+  }
+
+  function _setEffort(value) {
+    _rememberEffort(value);
+    if (_route.kind === 'chat') ChatStore.setChatEffort(_route.id, value || null);
+    _paintContext();
   }
 
   // The filter changed (here, on the Models page or in another tab): the
@@ -2529,6 +2621,11 @@ const NiceChatView = (() => {
     }
     else if (btn.dataset.act === 'retry') _retry(_route.id, btn.dataset.id);
     else if (btn.dataset.act === 'temp') _toggleTemp();
+    else if (btn.dataset.act === 'performance') {
+      const fromMenu = btn.closest('#nc-menu');
+      if (fromMenu) _setMenu(false);
+      _openPerformance(fromMenu ? _el.querySelector('#nc-more') : btn);
+    }
     else if (btn.dataset.act === 'connectors') { const more = btn.closest('#nc-menu') && _el.querySelector('#nc-more'); if (more) _setMenu(false); _toggleConnMenu(btn, more || null); }
     else if (btn.dataset.act === 'browser-access') {
       _setMenu(false);
@@ -3937,7 +4034,7 @@ const NiceChatView = (() => {
     if (asked.verify === 'app' && typeof AppCheck === 'undefined') await LazyViews.load('AppWorkbench');
     const checker = asked.verify === 'app' ? AppCheck : ProgramCheck;
     return checker.run(asked.text, {
-      active,
+      active, signal: abort.signal,
       send: prompt => AgentExecutor.converse(
         { id: null, name: 'NICE', config: { llm_engine: model, system_prompt: checker.SYSTEM } },
         {
@@ -4952,6 +5049,7 @@ const NiceChatView = (() => {
     _closeChatMenu(false);
     _closeConnMenu(false);
     _closeDetails();
+    _performance?.close();
     if (typeof AppWorkbench !== 'undefined') AppWorkbench.close();
     _stopReading();
     if (_rec) { const rec = _rec; _rec = null; rec.done && rec.done(); try { rec.sr.abort(); } catch {} }

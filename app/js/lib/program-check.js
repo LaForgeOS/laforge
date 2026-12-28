@@ -100,7 +100,27 @@ const ProgramCheck = (() => {
     return { calls, ask, stop };
   }
 
-  async function run(text, io) {
+  // Share one slot across planning, execution and every repair. Waiting
+  // turns can stop without starting a model call or spending credit.
+  async function runBuild(io, work) {
+    if (typeof ComputeControls === 'undefined') return work();
+    const { active, signal } = io;
+    try {
+      return await ComputeControls.buildQueue.submit({
+        active, signal,
+        onQueue: () => io.step({ kind: 'code', title: 'Queued · Waiting for a build slot…' }, false),
+      }, work);
+    } catch (error) {
+      if (error.name === 'AbortError') return { stopped: true, calls: [] };
+      throw error;
+    }
+  }
+
+  function run(text, io) {
+    return runBuild(io, () => execute(text, io));
+  }
+
+  async function execute(text, io) {
     const { check, active, step } = io;
     const { calls, stop, ask } = modelSteps(io);
     try {
@@ -170,6 +190,6 @@ const ProgramCheck = (() => {
       return { calls, error: true, text: e.message || 'Could not verify this program.' };
     }
   }
-  return { run, SYSTEM, modelSteps, equal, valid, fence, extract };
+  return { run, SYSTEM, runBuild, modelSteps, equal, valid, fence, extract };
 })();
 if (typeof window !== 'undefined') window.ProgramCheck = ProgramCheck;

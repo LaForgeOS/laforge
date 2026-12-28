@@ -219,19 +219,28 @@ const OwnKeys = (() => {
 
   /* Whether an added server is on this computer or the user's own network
      (the addresses desktop/llm-host.js takes over plain http). */
-  function isLocal(provider) {
-    const x = _providers.find(p => p.id === provider && p.custom);
-    if (!x) return false;
+  function _location(provider, providers = _providers) {
+    const x = providers.find(p => p.id === provider && p.custom);
+    if (!x) return null;
     let h;
-    try { h = new URL(x.base).hostname.toLowerCase().replace(/^\[|\]$/g, ''); } catch { return false; }
-    if (h === 'localhost' || /\.(localhost|local|lan|home\.arpa)$/.test(h) || h === '::1' || /^f[cd][0-9a-f]{2}:/.test(h) || /^fe[89ab][0-9a-f]:/.test(h)) return true;
+    try {
+      const url = new URL(x.base);
+      if (!/^https?:$/.test(url.protocol)) return null;
+      h = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    } catch { return null; }
+    if (h === 'localhost' || h.endsWith('.localhost') || h === '::1') return 'device';
+    if (/\.(local|lan|home\.arpa)$/.test(h) || /^f[cd][0-9a-f]{2}:/.test(h) || /^fe[89ab][0-9a-f]:/.test(h)) return 'network';
     // A plain machine name with no dot (gpu-box).
-    if (/^[a-z0-9_-]+$/.test(h)) return true;
+    if (/^[a-z0-9_-]+$/.test(h)) return 'network';
     const v4 = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(h);
-    if (!v4) return false;
+    if (!v4) return null;
     const a = Number(v4[1]), b = Number(v4[2]);
-    return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
+    if (a === 127) return 'device';
+    return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127) ? 'network' : null;
   }
+
+  const isLocal = provider => !!_location(provider);
+  const localLocation = id => _location(parse(id)?.provider);
 
   /** 'Your server' for a model on a server the user added, else 'Your own key'. */
   function payNote(id) {
@@ -412,6 +421,31 @@ const OwnKeys = (() => {
     return MAX_ON_KEY.has(t.provider + ':' + t.model);
   }
 
+  function _stopped(body, text = '') {
+    return { content: text ? [{ type: 'text', text }] : [], stop_reason: 'end_turn', usage: { input_tokens: 0, output_tokens: 0 }, model: body.model, stopped: true };
+  }
+
+  // Share slots across local servers and models in this window. A queued
+  // request has no host stream id and Stop must never send it to the server.
+  async function _schedule(llm, body, shouldStop, send) {
+    if (typeof ComputeControls === 'undefined' || !ComputeControls.localQueue) return send();
+    const provider = parse(body.model)?.provider;
+    let location = _location(provider);
+    // A saved chat can run before the model lists arrive. Read only local
+    // endpoint metadata for a custom id, without asking any server for models.
+    if (/^c[a-z0-9]{8}$/.test(provider) && !isCustom(provider) && llm.providers) {
+      location = _location(provider, await llm.providers());
+    }
+    if (!location) return send();
+    const active = typeof shouldStop === 'function' ? () => !shouldStop() : null;
+    try {
+      return await ComputeControls.localQueue.submit({ active }, send);
+    } catch (e) {
+      if (e?.name === 'AbortError' && active && !active()) return _stopped(body);
+      throw e;
+    }
+  }
+
   let _streamSeq = 0;
   /* A streamed reply from the desktop app: onDelta gets the whole text so
      far as pieces arrive. shouldStop is checked on a timer (a long think
@@ -420,7 +454,11 @@ const OwnKeys = (() => {
      A stream that breaks rejects (ECUTOFF), never a finished reply. */
   async function chatStream(body, { onDelta, shouldStop } = {}) {
     const llm = _llm();
-    if (!llm || typeof llm.chatStream !== 'function') return chat(body);
+    if (!llm || typeof llm.chatStream !== 'function') return chat(body, { shouldStop });
+    return _schedule(llm, body, shouldStop, () => _stream(llm, body, onDelta, shouldStop));
+  }
+
+  async function _stream(llm, body, onDelta, shouldStop) {
     const id = 'k' + Date.now().toString(36) + '-' + (++_streamSeq);
     let text = '', stopping = false;
     const timer = typeof shouldStop === 'function' ? setInterval(() => {
@@ -434,7 +472,7 @@ const OwnKeys = (() => {
       });
     } catch (e) {
       if (stopping && e && e.code === 'ESTOPPED') {
-        return { content: text ? [{ type: 'text', text }] : [], stop_reason: 'end_turn', usage: { input_tokens: 0, output_tokens: 0 }, model: body.model, stopped: true };
+        return _stopped(body, text);
       }
       throw e;
     } finally {
@@ -443,10 +481,10 @@ const OwnKeys = (() => {
   }
 
   /** A nice-ai-shaped request ({ model: 'byo:…', messages, … }) answered by the desktop app. Rejects with { code, message }. */
-  function chat(body) {
+  function chat(body, { shouldStop } = {}) {
     const llm = _llm();
     if (!llm) return Promise.reject({ code: 'ENODESKTOP', message: 'Models on your own key run in the LaForge desktop app.' });
-    return llm.chat(body);
+    return _schedule(llm, body, shouldStop, () => llm.chat(body));
   }
 
   /* ── Keys: added and removed on the Models page ──
@@ -528,7 +566,7 @@ const OwnKeys = (() => {
   return {
     EVENT, PREFIX, available, isOwnKey, idFor, parse, canSearch, load, reload: _reload, reading, groups, models, label, providerLabel,
     isOn, setOn, switchedOn, chat, openKeys, saveKey, removeKey, providerList, KEYS_ROUTE,
-    isCustom, isLocal, addEndpoint, canAddEndpoints, payNote, ON_AT_ADD, SERVER_MAX_MODELS,
+    isCustom, isLocal, localLocation, addEndpoint, canAddEndpoints, payNote, ON_AT_ADD, SERVER_MAX_MODELS,
     payWith, setPayWith, twin, twinMaker, resolve, ready, blocked, unavailable, checked,
     canStream, effortOnKey, maxOnKey, chatStream,
     _test: { reset: _reset },

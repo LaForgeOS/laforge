@@ -265,7 +265,11 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
     return { ...await test(files, checks, io, stop), files };
   }
 
-  async function run(text, io) {
+  function run(text, io) {
+    return ProgramCheck.runBuild(io, () => execute(text, io));
+  }
+
+  async function execute(text, io) {
     const { calls, ask, stop } = ProgramCheck.modelSteps(io);
     try {
       stop();
@@ -355,11 +359,17 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
   }
   // Publishing must rerun exactly the bytes to be sent, with no model,
   // package resolution, prior database, or opportunity to change the files.
-  async function recheck(files, checks, packages, { active, signal, onVisual }) {
+  function recheck(files, checks, packages, options) {
+    const work = () => recheckNow(files, checks, packages, options);
+    return typeof ComputeControls === 'undefined' ? work() : ComputeControls.buildQueue.submit(options, work);
+  }
+
+  async function recheckNow(files, checks, packages, { active, signal, onVisual, onStart }) {
     const stop = () => {
       if (!active() || signal.aborted) throw new DOMException('Canceled.', 'AbortError');
     };
     stop();
+    onStart?.();
     source(files);
     AppNpm.validate(files, packages);
     const fixed = suite(checks);

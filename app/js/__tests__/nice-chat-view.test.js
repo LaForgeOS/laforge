@@ -146,7 +146,7 @@ describe('NiceChatView', () => {
     const menu = el.querySelector('#nc-menu');
     expect(more.getAttribute('aria-controls')).toBe('nc-menu');
     expect(menu.hidden).toBe(true);
-    expect([...menu.querySelectorAll('.nc-mitem-name')].map(n => n.textContent.trim())).toEqual(['Files', 'Web search', 'Research', 'Build and verify', 'Image', 'Connectors']);
+    expect([...menu.querySelectorAll('.nc-mitem-name')].map(n => n.textContent.trim())).toEqual(['Files', 'Web search', 'Research', 'Build and verify', 'Performance', 'Image', 'Connectors']);
     more.click();
     expect(menu.hidden).toBe(false);
     expect(more.getAttribute('aria-expanded')).toBe('true');
