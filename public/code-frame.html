@@ -133,13 +133,14 @@
         if (d.name) {
           encode(d.args, 50000, 'Arguments');
           self.console = con;
-          // A static block permits declarations but rejects top-level
-          // return, which could otherwise bypass the named entry point.
-          // Shadow a same-named global when the declaration is missing.
-          // Arguments remain structured data, never part of the source.
-          const program = new Function('"use strict"; const ' + d.name + ' = void 0; return class { static {\n'
-            + d.code + '\n;this.entry = ' + d.name + ';\n} }.entry;');
-          const fn = program();
+          // Load a self-contained ES module in this disposable worker.
+          // The module parser requires a local declaration for the named
+          // export. No function constructor, global lookup or arguments
+          // inserted into the program. The worker CSP permits only data:.
+          if (!/^[A-Za-z_$][\w$]{0,127}$/.test(d.name)) throw new Failure('Invalid function name.');
+          const source = d.code + '\nexport { ' + d.name + ' as checkedFunction };';
+          const module = await import('data:text/javascript;charset=utf-8,' + encodeURIComponent(source));
+          const fn = module.checkedFunction;
           if (typeof fn !== 'function') throw new Failure('Define a function named ' + d.name + '.');
           const value = await apply(fn, undefined, d.args);
           send({ output, json: encode(value, LIMIT, 'Return value'), cut });
@@ -160,7 +161,7 @@
         try {
           const msg = err && typeof err === 'object' && 'message' in err ? (err.name || 'Error') + ': ' + err.message : String(err);
           const at = /(?:<anonymous>|> (?:Async)?Function):(\d+):\d+/.exec(String(err && err.stack || ''));
-          const offset = d.name ? 3 : 2;
+          const offset = 2;
           error = slice(msg, 0, 1900) || error;
           if (at && at[1] > offset) error += ' (line ' + (at[1] - offset) + ')';
         } catch { /* An exception may itself have a throwing getter. */ }

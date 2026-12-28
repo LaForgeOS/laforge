@@ -94,7 +94,8 @@ test('invokes only the requested function with JSON data in a fresh worker', asy
   expect(results.asyncFn).toEqual({ value: { text: results.arg, numbers: [7, null, false] }, output: 'called 6', cut: false });
   expect(results.first.value).toEqual([1, 'undefined', 'undefined', 'undefined', 'undefined', 'undefined']);
   expect(results.second).toEqual(results.first);
-  expect(results.missing.error).toContain('Define a function named parseInt');
+  expect(results.missing.error).toMatch(/SyntaxError|parseInt/);
+  expect(results.missing).not.toHaveProperty('value');
   expect(results.bypass.error).toContain('SyntaxError');
   expect(results.bypass).not.toHaveProperty('value');
   expect(results.injection.error).toContain('Invalid JavaScript function name');
