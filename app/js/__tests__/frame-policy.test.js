@@ -3,7 +3,7 @@ import { readFileSync } from 'fs';
 import { resolve, dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 
-// The two frames that run what a model wrote carry their policy in a tag of
+// The frames that run what a model wrote carry their policy in a tag of
 // their own, so it holds wherever they are served: the phone app sends no
 // headers, and Pages answers /public/code-frame.html from
 // /public/code-frame, which a rule for the first doesn't cover. That is how
@@ -21,7 +21,7 @@ function headerPolicy(path) {
   return null;
 }
 
-describe.each(['code-frame', 'artifact-frame'])('public/%s.html', (name) => {
+describe.each(['code-frame', 'artifact-frame', 'app-frame'])('public/%s.html', (name) => {
   const html = readFileSync(join(ROOT, 'public', name + '.html'), 'utf8');
   const tag = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/);
 
@@ -41,6 +41,14 @@ describe.each(['code-frame', 'artifact-frame'])('public/%s.html', (name) => {
     expect(tag[1]).toContain("base-uri 'none'");
     expect(tag[1]).toContain("form-action 'none'");
   });
+});
+
+it('confines app scripts and SQLite to local data workers with no network', () => {
+  const policy = headerPolicy('/public/app-frame');
+  expect(policy).toContain("connect-src 'none'");
+  expect(policy).toContain("worker-src data:");
+  expect(policy).toContain("'wasm-unsafe-eval'");
+  expect(policy).not.toMatch(/https?:|'self'|'unsafe-eval'/);
 });
 
 // Safari, and a phone's web view, run the frame on LaForge's own thread: a

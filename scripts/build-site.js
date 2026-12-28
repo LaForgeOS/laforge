@@ -80,7 +80,7 @@ writeFileSync(page, appHtml.replace(/\?v=[\w.-]+/g, `?v=${stamp}`));
 // flight.js ships as written: the front page puts its own lines on a wall,
 // for people to read, and has nothing to draw there without them.
 const SITE_ASSETS = ['style.css', 'home.js', 'site.js', 'desktop-return.js', 'preflight.js', 'flight.js', 'theme-cores.css', 'theme-cores.js'];
-for (const f of ['app/css/app.css', 'public/css/theme.css', ...SITE_ASSETS.filter(name => name !== 'flight.js')]) {
+for (const f of ['app/css/app.css', 'app/css/app-workbench.css', 'public/css/theme.css', ...SITE_ASSETS.filter(name => name !== 'flight.js')]) {
   const file = resolve(OUT, f);
   writeFileSync(file, slim(readFileSync(file, 'utf8'), f.endsWith('.css') ? 'css' : 'js'));
 }

@@ -906,7 +906,7 @@ const ChatStore = (() => {
       created_at: _now(),
       ...(msg.status ? { status: msg.status } : {}),
       // Only the submitted message opts in. Editing or retrying it keeps that choice.
-      ...(msg.verify === true && msg.role === 'user' && !msg.from ? { verify: true } : {}),
+      ...((msg.verify === true || msg.verify === 'app') && msg.role === 'user' && !msg.from ? { verify: msg.verify } : {}),
       // Written by the conductor, not typed by the user.
       ...(msg.from === 'conductor' && msg.role !== 'assistant' ? { from: 'conductor' } : {}),
       // Files go by name only: their contents stay with the send.
@@ -1001,6 +1001,12 @@ const ChatStore = (() => {
       if (patch.status !== 'pending') _dropDraft(id);
     }
     if ('steps' in patch) { const st = _steps(patch.steps); if (st.length) m.steps = st; else delete m.steps; }
+    // Only source files and fixed checks persist. Preview data and the
+    // disposable SQLite database never become chat state.
+    if ('appBuild' in patch && m.role === 'assistant') {
+      if (patch.appBuild) m.appBuild = patch.appBuild;
+      else delete m.appBuild;
+    }
     // The chats the conductor used for this reply (see _used).
     if ('chats' in patch) { const u = _used(patch.chats); if (u.length) m.chats = u; else delete m.chats; }
     if ('sources' in patch) { const so = _sources(patch.sources); if (so.length) m.sources = so; else delete m.sources; }

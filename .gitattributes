@@ -1,0 +1,6 @@
+# Worker integrity checks cover the exact bytes copied into each app.
+# Keep all outputs of npm run build:workers reproducible on Windows, too.
+app/vendor/app-program.js text eol=lf
+app/vendor/app-database.js text eol=lf
+app/vendor/app-workers.LICENSE text eol=lf
+app/js/lib/app-assets.js text eol=lf

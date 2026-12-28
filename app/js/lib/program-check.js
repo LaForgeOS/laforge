@@ -80,7 +80,8 @@ const ProgramCheck = (() => {
   const json = x => short(JSON.stringify(x));
   const line = (name, t) => name + '(' + short(t.args.map(json).join(', ')) + ')';
 
-  async function run(text, { send, check, active, step }) {
+  // Both verification modes use the same cancellation and per-call ledger.
+  function modelSteps({ send, active, step }) {
     const calls = [];
     const stop = () => { if (!active()) throw new Error('Stopped.'); };
     const ask = async (title, prompt) => {
@@ -96,6 +97,12 @@ const ProgramCheck = (() => {
       step({ kind: 'code', title: title + (model ? ' · ' + model : '') }, true);
       return reply.text;
     };
+    return { calls, ask, stop };
+  }
+
+  async function run(text, io) {
+    const { check, active, step } = io;
+    const { calls, stop, ask } = modelSteps(io);
     try {
       stop();
       const parsed = read(text);
@@ -163,6 +170,6 @@ const ProgramCheck = (() => {
       return { calls, error: true, text: e.message || 'Could not verify this program.' };
     }
   }
-  return { run, SYSTEM };
+  return { run, SYSTEM, modelSteps, equal, valid, fence, extract };
 })();
 if (typeof window !== 'undefined') window.ProgramCheck = ProgramCheck;

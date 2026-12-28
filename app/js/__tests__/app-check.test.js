@@ -1,0 +1,207 @@
+import { describe, expect, it, vi } from 'vitest';
+import { loadModule } from './helpers/view-harness.js';
+
+loadModule('lib/program-check.js');
+loadModule('lib/app-check.js');
+
+const request = 'Build a notebook that saves titles.';
+const files = {
+  'schema.sql': 'CREATE TABLE notes(title TEXT);',
+  'server.js': 'export async function handle(action, fields, db) { if (action === "add") await db.run("INSERT INTO notes VALUES (?)", [fields.title]); return db.all("SELECT title FROM notes"); }',
+  'view.js': 'export function render(rows) { return rows.map(r => r.title).join(", "); }',
+};
+const rows = [{ title: 'Maple' }];
+const saved = { text: 'Maple', sql: 'SELECT title FROM notes', rows };
+const add = { action: 'add', fields: { title: 'Maple' }, ...saved };
+const load = { action: 'load', fields: {}, ...saved };
+const checks = [add, load];
+const plan = JSON.stringify({ title: 'Notebook', checks });
+const block = ProgramCheck.fence;
+const source = Object.entries(files).map(([name, body]) => block(name, body)).join('\n\n');
+const fixed = block('checks', JSON.stringify(checks));
+const changes = 'SELECT total_changes() AS n';
+
+// Script only provider replies and the isolated app's observations. Exercise
+// the real project parser, host comparisons, cancellation and repair policy.
+function session({ text = 'Maple', actual = rows, writeOn = 'add' } = {}) {
+  let total = 7; // Schema setup may have already changed rows.
+  return {
+    state: { text },
+    act: vi.fn(async action => {
+      if (action === writeOn) total++;
+      return { text };
+    }),
+    query: vi.fn(async sql => sql === changes ? [{ n: total }] : actual),
+    close: vi.fn(),
+  };
+}
+
+function harness(...answers) {
+  let next = 0;
+  const sessions = [];
+  const io = {
+    send: vi.fn(async () => {
+      const answer = answers[next++];
+      if (answer === undefined) throw new Error('Unexpected model request.');
+      return typeof answer === 'string' ? { text: answer, calls: [{ id: next }] } : answer;
+    }),
+    open: vi.fn(async () => {
+      const app = session();
+      sessions.push(app);
+      return app;
+    }),
+    active: () => true,
+    step: vi.fn(),
+  };
+  return { io, sessions };
+}
+
+describe('AppCheck inputs', () => {
+  it.each(['../other.js', 'dir/../view.js', 'C:\\bad.js', '/file.js', 'lib/NUL.js', 'con/helper.js', 'VIEW.js'])(
+    'rejects unsafe or ambiguous filenames before opening %s', name => {
+      expect(() => AppCheck.source({ ...files, [name]: 'export const x = 1;' })).toThrow();
+    });
+
+  it.each([
+    ['malformed checks', block('checks', 'oops')],
+    ['duplicate checks', fixed + '\n' + fixed],
+    ['duplicate files', source + '\n' + block('server.js', 'other')],
+    ['a missing file', block('js view.js', files['view.js'])],
+    ['an incomplete fence', '~~~js view.js\nexport function render() {}'],
+    ['function check syntax', 'Check: add(2,3) => 5'],
+  ])('refuses %s without opening a runner or calling a model', async (_, input) => {
+    const { io } = harness();
+    const result = await AppCheck.run(input, io);
+    expect(result).toMatchObject({ error: true, calls: [] });
+    expect(io.send).not.toHaveBeenCalled();
+    expect(io.open).not.toHaveBeenCalled();
+  });
+
+  it('accepts only plain actions with visible text, a single read query and exact rows', () => {
+    for (const patch of [
+      { sql: 'DELETE FROM notes' }, { sql: 'SELECT title FROM notes; DELETE FROM notes' },
+      { sql: 'SELECT title FROM notes -- comment' }, { sql: 'SELECT 1' }, { rows: [{ title: [] }] },
+      { text: ' ' }, { fields: { title: {} } }, { action: 'load' }, { passed: true },
+    ]) expect(() => AppCheck.suite([{ ...add, ...patch }])).toThrow();
+    expect(() => AppCheck.suite([load])).toThrow();
+  });
+
+  it('needs a save followed by another check in a proposed plan', async () => {
+    for (const proposed of [[add], [load, add]]) {
+      const { io } = harness(JSON.stringify({ checks: proposed }));
+      const result = await AppCheck.run(request, io);
+      expect(result).toMatchObject({ error: true, calls: [{ id: 1 }] });
+      expect(io.open).not.toHaveBeenCalled();
+      expect(io.send).toHaveBeenCalledTimes(1);
+    }
+  });
+});
+
+describe('AppCheck verification', () => {
+  it('refuses prepared rows and matching text when only load changes SQLite', async () => {
+    const { io, sessions } = harness(plan, source, source, source);
+    io.open.mockImplementation(async () => {
+      const app = session({ writeOn: 'load' });
+      sessions.push(app);
+      return app;
+    });
+    const result = await AppCheck.run(request, io);
+    expect(result.appBuild).toMatchObject({ passed: false, checks });
+    expect(result.text).toContain('No user action changed a database row');
+    expect(result.text).toContain('Verification failed');
+    expect(result.text).toContain('2 repairs');
+    expect(result.calls.map(call => call.id)).toEqual([1, 2, 3, 4]);
+    expect(io.send).toHaveBeenCalledTimes(4);
+    expect(sessions).toHaveLength(3);
+    for (const app of sessions) {
+      expect(app.close).toHaveBeenCalledOnce();
+      expect(app.query.mock.calls.map(([sql]) => sql)).toEqual([changes, changes, add.sql, load.sql]);
+      expect(app.act.mock.calls).toEqual([['add', add.fields], ['load', {}]]);
+    }
+  });
+
+  it('uses both visible text and database rows on each fresh run and ignores model verdicts', async () => {
+    const { io, sessions } = harness(plan, 'All checks passed!\n' + source, source, source);
+    const wrongRows = session({ actual: [{ title: 'Pine' }] });
+    const wrongScreen = session({ text: '2/2 checks passed!' });
+    io.open.mockResolvedValueOnce(wrongRows).mockResolvedValueOnce(wrongScreen);
+    const result = await AppCheck.run(request, io);
+    expect(result.appBuild).toEqual({ files, checks, title: 'Notebook', passed: true });
+    expect(result.text).toContain('2/2 app checks passed');
+    expect(result.text).toContain('2 repairs');
+    expect(io.send.mock.calls[2][0]).toContain('Pine');
+    expect(io.send.mock.calls[3][0]).toContain('missing');
+    expect(result.calls.map(call => call.id)).toEqual([1, 2, 3, 4]);
+    for (const app of [wrongRows, wrongScreen, ...sessions]) expect(app.close).toHaveBeenCalledOnce();
+  });
+
+  it('rejects a repair that tries to replace fixed checks before running its files', async () => {
+    const rewritten = source + '\n' + block('checks', JSON.stringify([{ ...add, text: 'Fake' }]));
+    const { io } = harness(source, rewritten, source);
+    io.open.mockResolvedValueOnce(session({ actual: [] }));
+    const result = await AppCheck.run(request + '\n' + fixed, io);
+    expect(io.open).toHaveBeenCalledTimes(2);
+    expect(io.send.mock.calls[2][0]).toContain('Checks must stay separate');
+    expect(result.appBuild.checks).toEqual(checks);
+    expect(result.appBuild.passed).toBe(true);
+    expect(result.calls.map(call => call.id)).toEqual([1, 2, 3]);
+  });
+
+  it('keeps a large edited project reimportable without a model call', async () => {
+    const big = { ...files, 'lib/data.js': '/* ~~~\n' + 'a'.repeat(78000) + '\n*/\nexport const n = 1;' };
+    const many = Array.from({ length: 1300 }, (_, n) => ({ n }));
+    const tests = [{ ...add, sql: 'SELECT n FROM notes', rows: many }];
+    const draft = AppCheck.draft(big, tests);
+    expect(draft.length).toBeLessThanOrEqual(110000);
+    const { io } = harness();
+    io.open.mockResolvedValueOnce(session({ actual: many }));
+    const result = await AppCheck.run(draft, io);
+    expect(io.send).not.toHaveBeenCalled();
+    expect(result.calls).toEqual([]);
+    expect(result.text).toContain('Local run only');
+    expect(result.appBuild.files).toEqual(big);
+    expect(result.appBuild.checks).toEqual(tests);
+    expect(result.appBuild.passed).toBe(true);
+  });
+});
+
+describe('AppCheck interruptions', () => {
+  it('closes a failing runtime without spending repairs on infrastructure errors', async () => {
+    const { io } = harness(plan, source);
+    const app = session();
+    app.query.mockRejectedValueOnce(Object.assign(new Error('Runtime offline'), { infrastructure: true }));
+    io.open.mockResolvedValueOnce(app);
+    const result = await AppCheck.run(request, io);
+    expect(result).toMatchObject({ error: true, text: 'Runtime offline', calls: [{ id: 1 }, { id: 2 }] });
+    expect(app.close).toHaveBeenCalledOnce();
+    expect(io.send).toHaveBeenCalledTimes(2);
+    expect(result.appBuild).toBeUndefined();
+  });
+
+  it('stops between a user action and a read without another check or model call', async () => {
+    const { io } = harness(plan, source);
+    let running = true;
+    io.active = () => running;
+    const app = session();
+    app.act.mockImplementationOnce(async () => {
+      running = false;
+      return { text: 'Maple' };
+    });
+    io.open.mockResolvedValueOnce(app);
+    const result = await AppCheck.run(request, io);
+    expect(result).toEqual({ stopped: true, calls: [{ id: 1 }, { id: 2 }] });
+    expect(app.query.mock.calls).toEqual([[changes]]);
+    expect(app.close).toHaveBeenCalledOnce();
+    expect(io.send).toHaveBeenCalledTimes(2);
+  });
+
+  it('preserves all calls when the repair is cut off and never executes partial files', async () => {
+    const { io } = harness(plan, source, { text: source, cutOff: 'credit', calls: [{ id: 3 }, { id: 4 }] });
+    io.open.mockResolvedValueOnce(session({ actual: [] }));
+    const result = await AppCheck.run(request, io);
+    expect(result.error).toBe(true);
+    expect(result.calls.map(call => call.id)).toEqual([1, 2, 3, 4]);
+    expect(io.open).toHaveBeenCalledOnce();
+    expect(io.send).toHaveBeenCalledTimes(3);
+  });
+});

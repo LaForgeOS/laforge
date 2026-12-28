@@ -29,8 +29,9 @@ const NiceChatView = (() => {
   let _onModels = null;
   let _draft = {};          // per-place text not sent yet, so a redraw keeps it (by account: _dk)
   let _files = {};          // per-place files added for the next prompt
-  const _verifyDraft = new Set(); // one turn, keyed by account and composer
+  const _verifyDraft = new Map(); // one turn, keyed by account and composer
   const _verifyOn = () => _verifyDraft.has(_dk(_place()));
+  const _fullApp = () => _verifyDraft.get(_dk(_place())) === 'app';
   let _browseDraft = {};    // per-place web search switch before a chat exists
   let _researchDraft = {};  // per-place Research switch before a chat exists
   let _imageDraft = {};     // per-place Image switch before a chat exists
@@ -1267,7 +1268,7 @@ const NiceChatView = (() => {
       const files = (m.files || []).length
         ? `<div class="nc-msg-files">${m.files.map(f => `<span class="nc-file">${_fileIcon(f.kind)}<span class="nc-file-name">${_esc(f.name)}</span></span>`).join('')}</div>`
         : '';
-      const mode = m.verify ? `<div class="nc-from">${Utils.icon('code', 'icon-xs')}Build and verify · JavaScript</div>` : '';
+      const mode = m.verify ? `<div class="nc-from">${Utils.icon('code', 'icon-xs')}Build and verify · ${m.verify === 'app' ? 'Full app' : 'JavaScript'}</div>` : '';
       const bubble = m.text ? `<div class="nc-bubble" dir="auto">${_esc(m.text)}</div>` : '';
       // Written by the conductor, not typed here: it says so.
       if (m.from === 'conductor' && typeof Conductor !== 'undefined') {
@@ -1305,6 +1306,7 @@ const NiceChatView = (() => {
     }
     else if (m.status === 'error') body = `<p class="nc-note"><span class="status-dot dot-r" aria-hidden="true"></span>${_esc(m.text || 'Something went wrong.')}</p>${retry}`;
     else if ((m.images || []).length) body = `${_imagesHTML(m)}${String(m.text || '').trim() ? `<div class="nc-md" dir="auto">${_md(m.text)}</div>` : ''}`;
+    else if (m.appBuild) body = `${pane ? '' : _appCard(m)}<div class="nc-md" dir="auto">${_md(m.text)}</div>`;
     else body = `<div class="nc-md" dir="auto">${_codeActs(_md(m.text), m, pane)}</div>${_searchHTML(m)}`;
     // Copy and Read aloud, under a finished reply in words. A narrow window
     // has Copy in Details.
@@ -1459,6 +1461,42 @@ const NiceChatView = (() => {
     const m = ChatStore.messages(chatId).find(x => x.id === msgId);
     return m ? _codeBlocks(m.text)[Number(i)] || null : null;
   }
+  // A saved app is data until the user asks to preview it.
+  function _appCard(m) {
+    const build = m.appBuild;
+    return `<button class="nc-app-card" data-act="open-app" type="button" data-id="${_attr(m.id)}" aria-label="Open app">
+      ${Utils.icon('code', 'icon-sm')}
+      <span><strong>${_esc(String(build.title || 'Web app'))}</strong>
+      <small>${Object.keys(build.files || {}).length} files · SQLite · Fresh database on open</small></span>
+      <span>Open app ${Utils.icon('play', 'icon-xs')}</span></button>`;
+  }
+  async function _openApp(chatId, id) {
+    const build = ChatStore.messages(chatId).find(m => m.id === id && !m.status)?.appBuild;
+    if (!build || _route?.id !== chatId) return;
+    const uid = _uid();
+    try {
+      if (typeof AppWorkbench === 'undefined') await LazyViews.load('AppWorkbench');
+      if (_route?.id !== chatId || uid !== _uid()) return;
+      const files = AppCheck.source(build.files);
+      const checks = AppCheck.suite(build.checks);
+      AppWorkbench.open({
+        files: { ...files }, checks, title: String(build.title || 'Web app'), passed: build.passed === true,
+        onRevise: edits => {
+          const input = _el?.querySelector('#nc-input');
+          if (!input || _route?.id !== chatId || uid !== _uid()) return false;
+          if (input.value.trim()) { _tell('There’s a draft in the box', 'Send it or clear it before adding an app.'); return false; }
+          const draft = AppCheck.draft(edits, checks);
+          _revokeBrowser();
+          _verifyDraft.set(_dk(_place()), 'app');
+          input.value = draft;
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          _paintOn();
+          queueMicrotask(() => input.focus());
+          return true;
+        },
+      });
+    } catch (e) { _tell('Could not open the app', e.message); }
+  }
   // Prepare a visible, editable message. Only Send can start the run.
   function _checkDraft(chatId, msgId, i) {
     const input = _el.querySelector('#nc-input');
@@ -1470,7 +1508,7 @@ const NiceChatView = (() => {
     const code = _codeDraft(msgId, Number(i), b.code) || b.code;
     const mark = _markFor(code);
     _revokeBrowser();
-    _verifyDraft.add(_dk(_place()));
+    _verifyDraft.set(_dk(_place()), true);
     input.value = mark + 'js\n' + code + '\n' + mark + '\n' + examples;
     input.dispatchEvent(new Event('input', { bubbles: true }));
     _paintOn();
@@ -2128,7 +2166,7 @@ const NiceChatView = (() => {
   function _onHTML(chat) {
     if (_isConductor(chat)) return '';
     const chip = (id, icon, name) => `<button type="button" class="nc-chip" data-for="${id}" aria-label="${_attr(name + ' is on. Turn it off')}" title="${_attr('Turn ' + name + ' off')}">${Utils.icon(icon, 'icon-sm')}<span>${_esc(name)}</span>${Utils.icon('x', 'icon-xs nc-chip-x')}</button>`;
-    return (_verifyOn() ? chip('nc-verify', 'code', 'Verify JS') : '')
+    return (_verifyOn() ? chip('nc-verify', 'code', _fullApp() ? 'Verify app' : 'Verify JS') : '')
       + (_browseOn(chat) ? chip('nc-browse', 'globe', 'Web search') : '')
       + (_researchOn(chat) ? chip('nc-research', 'library', 'Research') : '')
       + (_imageOn(chat) ? chip('nc-image', 'image', 'Image') : '');
@@ -2148,6 +2186,7 @@ const NiceChatView = (() => {
     if (verify) {
       verify.setAttribute('aria-pressed', String(_verifyOn()));
       _el.querySelector('#nc-verify-help').hidden = !_verifyOn();
+      _el.querySelector('#nc-verify-help').innerHTML = _verifyHelp();
     }
     _el.querySelector('#nc-more')?.setAttribute('aria-label', _toolsLabel(chat));
     for (const btn of _el.querySelectorAll('[data-act="browser-access"]')) btn.setAttribute('aria-pressed', String(_browserOn()));
@@ -2180,16 +2219,25 @@ const NiceChatView = (() => {
     menu.querySelector('.nc-mitem:not([hidden])')?.focus({ preventScroll: true });
   }
 
+  function _verifyHelp() {
+    const app = _fullApp();
+    return `<div class="nc-verify-row">
+      <div role="group" aria-label="Build and verify">
+        <button type="button" data-act="verify-function" aria-pressed="${!app}">Function</button>
+        <button type="button" data-act="verify-app" aria-pressed="${app}">Full app</button>
+      </div>
+      <span>This message only · Up to 4 model calls</span>
+    </div>` + (app
+      ? 'Describe a web app. NICE will build its files, test forms and check a temporary SQLite database. Includes Day.js, Lodash and Decimal.js.'
+      : 'Describe a JavaScript function or paste a JS code block. Add optional checks on separate lines like <code>Check: add(1, 2) =&gt; 3</code>');
+  }
   function _promptHTML(chat) {
     const busy = chat && _turns.has(chat.id);
     const where = _route.kind === 'project' ? 'Start a chat in this project…' : _isConductor(chat) ? `Ask ${Conductor.name()}…` : chat && ChatStore.messages(chat.id).length ? 'Reply…' : 'Ask NICE…';
     return `<div class="nc-dock">
       <form class="nc-prompt${_verifyOn() || _draftText(_place()) || (_files[_place()] || []).length ? ' is-open' : ''}" id="nc-prompt" autocomplete="off">
         <div class="nc-files" id="nc-files">${_filesHTML()}</div>
-        <div id="nc-verify-help" class="nc-verify-help"${_verifyOn() ? '' : ' hidden'}>
-          <strong>Build and verify JavaScript</strong> · This message only, no files or tools. Up to 4 model calls including repairs.
-          <br>Describe a function or paste it in a JS code block. Add optional checks on separate lines like <code>Check: add(1, 2) =&gt; 3</code>
-        </div>
+        <div id="nc-verify-help" class="nc-verify-help"${_verifyOn() ? '' : ' hidden'}>${_verifyHelp()}</div>
         <label class="sr-only" for="nc-input">Message</label>
         <textarea class="nc-input" id="nc-input" dir="auto" rows="1" placeholder="${_attr(where)}">${_esc(_draftText(_place()))}</textarea>
         <div class="nc-toolbar">
@@ -2200,7 +2248,7 @@ const NiceChatView = (() => {
             ${_isConductor(chat) ? '' : `<div class="nc-mitem-rule" role="separator"></div>
             <button type="button" class="nc-mitem" id="nc-browse" data-act="browse" aria-pressed="${_browseOn(chat) ? 'true' : 'false'}" aria-label="Search the web" title="${_attr(_browseTitle(_chatModel(chat)))}">${Utils.icon('globe', 'icon-sm')}<span class="nc-mitem-name">Web search</span><span class="nc-mitem-hint">Look things up as it answers</span>${Utils.icon('check', 'icon-xs nc-mitem-end')}</button>
             <button type="button" class="nc-mitem" id="nc-research" data-act="research" aria-pressed="${_researchOn(chat) ? 'true' : 'false'}" aria-label="Research" title="Research: search the web several times and write a report with its sources. It costs more than a plain reply.">${Utils.icon('library', 'icon-sm')}<span class="nc-mitem-name">Research</span><span class="nc-mitem-hint">A report with its sources</span>${Utils.icon('check', 'icon-xs nc-mitem-end')}</button>
-            <button type="button" class="nc-mitem" id="nc-verify" data-act="verify" aria-pressed="${_verifyOn()}" aria-label="Build and verify">${Utils.icon('code', 'icon-sm')}<span class="nc-mitem-name">Build and verify</span><span class="nc-mitem-hint">Run, test and fix JavaScript in isolation</span>${Utils.icon('check', 'icon-xs nc-mitem-end')}</button>
+            <button type="button" class="nc-mitem" id="nc-verify" data-act="verify" aria-pressed="${_verifyOn()}" aria-label="Build and verify">${Utils.icon('code', 'icon-sm')}<span class="nc-mitem-name">Build and verify</span><span class="nc-mitem-hint">Test a function or a full web app</span>${Utils.icon('check', 'icon-xs nc-mitem-end')}</button>
             <button type="button" class="nc-mitem" id="nc-image" data-act="image"${typeof ChatImage === 'undefined' ? ' hidden' : ''} aria-pressed="${_imageOn(chat) ? 'true' : 'false'}" aria-label="Image" title="Image: each message makes a picture, about $0.08 each from your credit. Say what to change to edit the last one.">${Utils.icon('image', 'icon-sm')}<span class="nc-mitem-name">Image</span><span class="nc-mitem-hint">Make or change a picture</span>${Utils.icon('check', 'icon-xs nc-mitem-end')}</button>
             ${_canShare() ? `<button type="button" class="nc-mitem" id="nc-browser-access" data-act="browser-access" aria-pressed="${_browserOn()}">${Utils.icon('globe', 'icon-sm')}<span class="nc-mitem-name">Use browser</span><span class="nc-mitem-hint">Approve each open, read or click</span>${Utils.icon('check', 'icon-xs nc-mitem-end')}</button>` : ''}
             ${_connBtnHTML(chat)}`}
@@ -2494,11 +2542,17 @@ const NiceChatView = (() => {
     else if (btn.dataset.act === 'verify') {
       const key = _dk(_place());
       if (_verifyOn()) _verifyDraft.delete(key);
-      else { _revokeBrowser(); _verifyDraft.add(key); }
+      else { _revokeBrowser(); _verifyDraft.set(key, true); }
       _paintOn();
       _setMenu(false);
       _el.querySelector('#nc-input')?.focus({ preventScroll: true });
     }
+    else if (btn.dataset.act === 'verify-app' || btn.dataset.act === 'verify-function') {
+      _verifyDraft.set(_dk(_place()), btn.dataset.act === 'verify-app' ? 'app' : true);
+      _paintOn();
+      _el.querySelector('#nc-input')?.focus({ preventScroll: true });
+    }
+    else if (btn.dataset.act === 'open-app') _openApp(chatId, btn.dataset.id);
     else if (btn.dataset.act === 'browse' || btn.dataset.act === 'research' || btn.dataset.act === 'image') {
       _revokeBrowser();
       ({ browse: _toggleBrowse, research: _toggleResearch, image: _toggleImage })[btn.dataset.act](btn);
@@ -3126,7 +3180,7 @@ const NiceChatView = (() => {
     if (cant) { _tell(`${_label(model)} can't read ${cant}`, 'Pick a model that can, or remove the file.'); return; }
     let chatId = _route.kind === 'chat' ? _route.id : null;
     const here = chatId ? ChatStore.chat(chatId) : null;
-    const verify = !_isConductor(here) && _verifyOn();
+    const verify = !_isConductor(here) && _verifyDraft.get(_dk(place));
     if (verify && (files.length || _browserOn() || _imageOn(here) || _browseOn(here) || _researchOn(here))) {
       _tell('Build and verify uses text only', 'Remove files and turn off Image, Research, Web search or browser access to continue.');
       return;
@@ -3871,15 +3925,17 @@ const NiceChatView = (() => {
 
   // Each stage gets only its explicit input. No chat history, project
   // files, memories, browser access, web search or connector schemas.
-  function _programReply(chatId, pending, turn, model, effort, text) {
+  async function _programReply(chatId, pending, turn, model, effort, asked) {
     const abort = turn.programAbort = new AbortController();
     const active = () => !turn.stop && _turns.get(chatId) === turn && turn.uid === _uid() &&
       !!ChatStore.chat(chatId) && ChatStore.messages(chatId).some(m => m.id === pending.id && m.status === 'pending');
     const steps = [];
-    return ProgramCheck.run(text, {
+    if (asked.verify === 'app' && typeof AppCheck === 'undefined') await LazyViews.load('AppWorkbench');
+    const checker = asked.verify === 'app' ? AppCheck : ProgramCheck;
+    return checker.run(asked.text, {
       active,
       send: prompt => AgentExecutor.converse(
-        { id: null, name: 'NICE', config: { llm_engine: model, system_prompt: ProgramCheck.SYSTEM } },
+        { id: null, name: 'NICE', config: { llm_engine: model, system_prompt: checker.SYSTEM } },
         {
           tools: [], webSearch: false, maxSteps: 1, shouldStop: () => !active(),
           ...(effort ? { effort } : {}),
@@ -3891,6 +3947,7 @@ const NiceChatView = (() => {
         },
       ).send(prompt),
       check: (code, name, args) => CodeRunner.check(code, name, args, abort.signal),
+      open: files => AppRunner.open(files, { signal: abort.signal }),
       step: (line, done) => {
         if (!active()) return;
         const entry = { ...line, kind: line.kind === 'examples' ? 'examples' : 'program' };
@@ -3902,7 +3959,7 @@ const NiceChatView = (() => {
 
   async function _reply(chatId, model, replyId) {
     const pending = replyId
-      ? ChatStore.updateMessage(chatId, replyId, { status: 'pending', text: '', model, steps: [], chats: null, cost: null, costMicros: null, tokensIn: null, tokensOut: null, images: null, cut: false })
+      ? ChatStore.updateMessage(chatId, replyId, { status: 'pending', text: '', model, steps: [], appBuild: null, chats: null, cost: null, costMicros: null, tokensIn: null, tokensOut: null, images: null, cut: false })
       : ChatStore.addMessage(chatId, { role: 'assistant', text: '', model, status: 'pending' });
     if (!pending) return;
     // Open at once, before any text: other tabs leave a reply on its way be.
@@ -3915,7 +3972,7 @@ const NiceChatView = (() => {
     if (_el && _route && _route.kind === 'chat' && _route.id === chatId) _paintSend(ChatStore.chat(chatId));
 
     const asked = _askedBy(chatId, pending.id);
-    const verify = asked?.verify === true && !asked.from && !_isConductor(ChatStore.chat(chatId));
+    const verify = (asked?.verify === true || asked?.verify === 'app') && !asked.from && !_isConductor(ChatStore.chat(chatId));
     const attachments = asked ? _sentFiles.get(asked.id) : null;
     // Files sent before this page loaded come back from FileStore first.
     if (!verify) await _warmFiles(chatId);
@@ -3928,7 +3985,7 @@ const NiceChatView = (() => {
       const chat = ChatStore.chat(chatId);
       if (verify) {
         effort = _chatEffort(chat, model);
-        result = await _programReply(chatId, pending, turn, model, effort, asked.text);
+        result = await _programReply(chatId, pending, turn, model, effort, asked);
         return;
       }
       // The conductor looks across the projects and chats with its own
@@ -4116,6 +4173,7 @@ const NiceChatView = (() => {
       const steps = (ChatStore.messages(chatId).find(m => m.id === pending.id) || {}).steps || [];
       ChatStore.updateMessage(chatId, pending.id, {
         status: null, text: result.text, cut: result.cutOff,
+        ...(result.appBuild ? { appBuild: result.appBuild } : {}),
         ...cost(),
         ..._reported(result.calls),
         insteadOf: _insteadOf(model, result.calls),
@@ -4881,6 +4939,7 @@ const NiceChatView = (() => {
     _closeChatMenu(false);
     _closeConnMenu(false);
     _closeDetails();
+    if (typeof AppWorkbench !== 'undefined') AppWorkbench.close();
     _stopReading();
     if (_rec) { const rec = _rec; _rec = null; rec.done && rec.done(); try { rec.sr.abort(); } catch {} }
     if (_onStore) document.removeEventListener(ChatStore.EVENT, _onStore);

@@ -125,6 +125,12 @@ describe('the screens that load later', () => {
     const others = onPage.filter(f => !Object.values(LAZY).flat().includes(f) && f !== 'js/nice.js')
       .map(f => ({ f, text: readFileSync(join(ROOT, 'app', f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '') }));
     for (const v of later) {
+      if (v.name === 'AppWorkbench') {
+        const consumers = others.filter(o => /\bApp(Assets|Runner|Check|Workbench)\b/.test(o.text));
+        expect(consumers.map(o => o.f)).toEqual(['js/views/nice-chat.js']);
+        expect(consumers[0].text).toContain("LazyViews.load('AppWorkbench')");
+        continue;
+      }
       if (v.name === 'CodePanels') {
         const consumers = others.filter(o => /\bCode(Panels|Results|Checks|Git)\b/.test(o.text));
         expect(consumers.map(o => o.f)).toEqual(['js/views/code.js']);
