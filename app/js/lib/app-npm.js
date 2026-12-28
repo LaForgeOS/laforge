@@ -152,7 +152,7 @@ const AppNpm = (() => {
   }
 
   async function download(name, version, signal) {
-    const metadata = await get(name.replace('/', '%2F') + '/' + version, 256 * 1024, signal);
+    const metadata = await get(name.replaceAll('/', '%2F') + '/' + version, 256 * 1024, signal);
     const meta = JSON.parse(decode(metadata));
     const archive = name + '/-/' + name.split('/').pop() + '-' + version + '.tgz';
     const integrity = meta?.dist?.integrity;
