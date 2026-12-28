@@ -65,7 +65,7 @@ async function menu(page) {
   await plus.click();
   await expect(plus).toHaveAttribute('aria-expanded', 'true');
   await expect(list).toBeVisible();
-  await expect(list.locator('.nc-mitem-name')).toHaveText(['Files', 'Web search', 'Research', 'Image', 'Connectors']);
+  await expect(list.locator('.nc-mitem-name')).toHaveText(['Files', 'Web search', 'Research', 'Build and verify', 'Image', 'Connectors']);
   // (A phone's pill opens up as the plus is pressed: read it once it has.)
   await expect.poll(async () => {
     const m = await box(page, '#nc-menu'), p = await box(page, '#nc-prompt');
@@ -79,6 +79,15 @@ async function menu(page) {
   await chip.click();
   await expect(chip).toHaveCount(0);
   await expect(page.locator('#nc-browse')).toHaveAttribute('aria-pressed', 'false');
+
+  await plus.click();
+  await page.locator('#nc-verify').click();
+  await expect(list).toBeHidden();
+  await expect(chip).toBeVisible();
+  await expect(page.locator('#nc-verify-help')).toBeVisible();
+  await chip.click();
+  await expect(page.locator('#nc-verify-help')).toBeHidden();
+  await expect(page.locator('#nc-verify')).toHaveAttribute('aria-pressed', 'false');
 
   await plus.click();
   await page.keyboard.press('Escape');
