@@ -1,3 +1,6 @@
+axe-core@4.11.4 (MPL 2.0). Source: https://registry.npmjs.org/axe-core/-/axe-core-4.11.4.tgz
+LaForge modifies getFriendlyUriEnd in https://github.com/LaForgeOS/laforge/blob/main/scripts/build-app-workers.js
+
 Mozilla Public License, version 2.0
 
 1. Definitions

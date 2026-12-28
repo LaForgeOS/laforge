@@ -79,7 +79,13 @@ emit(loader, assetLoader({ launch:launch.toString('base64'), frame:frame.toStrin
 const axePath = 'node_modules/axe-core/';
 if (JSON.parse(read(axePath + 'package.json')).version !== versions['axe-core'])
   throw new Error('Install axe-core@' + versions['axe-core'] + ' first.');
-const engine = read(axePath + 'axe.min.js').replace(/\r\n/g, '\n');
+// axe 4.11.4's getFriendlyUriEnd builds readable selector text. Omit
+// legacy script URLs there as well, including mixed-case schemes. Fail
+// on upstream changes so we can remove this patch when updating axe.
+const upstream = read(axePath + 'axe.min.js').replace(/\r\n/g, '\n');
+const uriCheck = '"data:"===u.substr(0,5)||"javascript:"===u.substr(0,11)';
+if (upstream.split(uriCheck).length !== 2) throw new Error('Review axe getFriendlyUriEnd before bundling.');
+const engine = upstream.replace(uriCheck, '/^(?:data|javascript|vbscript):/i.test(u.trimStart())');
 const audit = read('scripts/app-workers/accessibility.js');
 const template = read('public/app-frame.html');
 if (!template.includes('const inspect = null;') || !template.includes('<script>') || /<\/script/i.test(engine + audit))
@@ -87,5 +93,8 @@ if (!template.includes('const inspect = null;') || !template.includes('<script>'
 emit('public/app-audit.html', template
   .replace('<script>', () => '<script>\n' + engine + '\n</script>\n<script>')
   .replace('const inspect = null;', () => audit + '\n  const inspect = inspectAccessibility;'));
-emit('public/axe.LICENSE.txt', ['LICENSE','LICENSE-3RD-PARTY.txt']
+emit('public/axe.LICENSE.txt', 'axe-core@' + versions['axe-core'] +
+  ' (MPL 2.0). Source: https://registry.npmjs.org/axe-core/-/axe-core-' + versions['axe-core'] +
+  '.tgz\nLaForge modifies getFriendlyUriEnd in https://github.com/LaForgeOS/laforge/blob/main/scripts/build-app-workers.js\n\n' +
+  ['LICENSE','LICENSE-3RD-PARTY.txt']
   .map(f => read(axePath + f).replace(/\r\n/g,'\n').replace(/[ \t]+$/gm,'').trim()).join('\n\n') + '\n');
