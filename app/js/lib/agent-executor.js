@@ -1791,6 +1791,7 @@ const AgentExecutor = (() => {
       if (!streamOpts && typeof shouldStop === 'function' && typeof OwnKeys !== 'undefined' && OwnKeys.chatStream && OwnKeys.canStream && OwnKeys.canStream()) {
         return { data: await OwnKeys.chatStream(body, { shouldStop }), error: null };
       }
+      if (typeof OwnKeys !== 'undefined' && OwnKeys.chat) return { data: await OwnKeys.chat(body, { shouldStop }), error: null };
       return { data: await llm.chat(body), error: null };
     } catch (e) {
       return { data: null, error: { message: (e && e.message) || String(e), code: e && e.code, context: { status: e && e.status } } };

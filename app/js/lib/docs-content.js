@@ -234,6 +234,11 @@
         <li><strong>Your own servers:</strong> Under <strong>Models › Keys</strong> in the desktop app, add Ollama, LM Studio, llama.cpp or any OpenAI-compatible address. Its models join the menus, and requests go straight from your computer to the server</li>
       </ul>
 
+      <h2>Performance</h2>
+      <p>In NICE Chat, open <strong>+ → Performance</strong>. Cloud AI effort follows the chat and the selected model. Higher effort can take longer and cost more. Models with fixed reasoning use their normal setting.</p>
+      <p>Local AI and Build and verify have separate limits for work running at the same time in one window. Eco runs one job, Balanced two and Parallel three. Lower limits can reduce memory pressure. Extra jobs wait, and changing the limit lets running jobs finish. Every build still runs its checks in order.</p>
+      <p>Local AI requires the desktop app and a model on this device or a private network. Choose a smaller model in the model menu to reduce memory use. The server controls its own memory allocation and can set a lower limit.</p>
+
       <h2>Paid models</h2>
       <p>Each paid model charges a reply for the text tokens it uses, at the rate in its Price column, from your credit. The free models are free for up to 100 model calls a day. A message uses one, or more when the model searches or uses tools, and each comes back a day later. See <span class="docs-buy">and add to </span>your credit under <strong>Credit</strong> in the account menu.</p>
     `; },

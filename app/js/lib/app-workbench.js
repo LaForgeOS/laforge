@@ -295,6 +295,8 @@ their matching code blocks in project.md before sending it.
         try {
           await AppCheck.recheck(snapshot, checks, packages, {
             active: fresh, signal, onVisual: pair => { if (fresh()) capture = pair; },
+            onQueue: () => updateText(note, 'Queued · Waiting for a build slot…'),
+            onStart: () => updateText(note, 'Checking desktop and mobile layouts…'),
           });
         } catch (e) {
           // Only an explicit failing pair identifies the screen that failed.
@@ -475,8 +477,11 @@ their matching code blocks in project.md before sending it.
           site.hidden = statusButton.hidden = true;
           const environment = target.value;
           const snapshot = structuredClone({ files: original, packages });
-          onStatus('Rechecking these files with a clean database…');
-          await AppCheck.recheck(snapshot.files, checks, snapshot.packages, options);
+          await AppCheck.recheck(snapshot.files, checks, snapshot.packages, {
+            ...options,
+            onQueue: () => onStatus('Queued · Waiting for a build slot…'),
+            onStart: () => onStatus('Rechecking these files with a clean database…'),
+          });
           if (!isHere() || !deployable()) return;
           receipt = await AppPublish.publish({ ...snapshot, ...options, environment, onStatus });
         }
