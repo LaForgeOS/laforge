@@ -8,95 +8,216 @@
 </head>
 <body>
 <!--
-  LaForge's code frame (CodeRunner): JavaScript a model wrote to work out
-  an answer from the user's files, run in a worker this frame starts for
-  each run. The chat frames this page hidden and sandboxed to scripts with
+  LaForge's code frame (CodeRunner) runs a file analysis or a single
+  function check in a fresh worker for each request. The chat frames
+  this page hidden and sandboxed to scripts with
   no origin, so the code can't reach LaForge's storage or session; this
   page's policy (the tag above, and the same one in _headers) lets it run
   but reach no network. The tag holds wherever the page is served, the
-  phone app included, which has no headers. A run past its time is stopped. Runs come from the window that framed this one, and
-  their results go back only to it.
+  phone app included, which has no headers. A run past its time is stopped.
+  Runs come from the window that framed this one and results go back only to it.
 -->
 <script>
   var WORKER = [
-    'var LIMIT = 20000;',
     // A second lock on the network: Firefox lets a worker's EventSource past
     // the policy.
     '["fetch", "XMLHttpRequest", "WebSocket", "EventSource", "WebTransport", "importScripts", "Worker"].forEach(function (n) {',
     '  if (n in self) Object.defineProperty(self, n, { value: undefined });',
     '});',
-    'function fmt(v) {',
-    '  if (typeof v === "string") return v;',
-    '  if (v === undefined) return "undefined";',
-    '  try { return JSON.stringify(v, function (k, x) { return typeof x === "bigint" ? String(x) : x; }, 2); } catch (e) { return String(v); }',
-    '}',
-    'function parseCSV(text, sep) {',
-    '  var rows = [], row = [], cell = "", q = false, i = 0, c;',
-    // The sign its first line has most of, outside quotes: a comma, a
-    // semicolon (what Excel saves in much of Europe) or a tab.
-    '  var first = text.split("\\n")[0].replace(/"[^"]*"/g, "");',
-    '  sep = sep || [",", ";", "\\t"].sort(function (a, b) { return first.split(b).length - first.split(a).length; })[0];',
-    '  for (; i < text.length; i++) {',
-    '    c = text[i];',
-    '    if (q) { if (c === "\\"") { if (text[i + 1] === "\\"") { cell += "\\""; i++; } else q = false; } else cell += c; }',
-    '    else if (c === "\\"") q = true;',
-    '    else if (c === sep) { row.push(cell); cell = ""; }',
-    '    else if (c === "\\n" || c === "\\r") { if (c === "\\r" && text[i + 1] === "\\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }',
-    '    else cell += c;',
-    '  }',
-    '  if (cell !== "" || row.length) { row.push(cell); rows.push(row); }',
-    '  rows = rows.filter(function (r) { return r.length > 1 || r[0] !== ""; });',
-    '  var head = rows.shift() || [];',
-    // A ZIP code, a phone number or an order number stays as it is written:
-    // as a number it would lose its first zeros or its last digits.
-    '  var num = function (v) { return /^\\s*-?(\\d+\\.?\\d*|\\.\\d+)(e[-+]\\d+)?\\s*$/i.test(v) && !/^\\s*-?0\\d/.test(v) && (!Number.isInteger(+v) || Number.isSafeInteger(+v)) ? +v : v; };',
-    '  return rows.map(function (r) { var o = {}; head.forEach(function (h, j) { o[h.trim()] = r[j] === undefined ? "" : num(r[j]); }); return o; });',
-    '}',
-    'self.onmessage = async function (e) {',
-    '  var d = e.data || {}, out = [], size = 0;',
-    '  var say = function () { var line = Array.prototype.map.call(arguments, fmt).join(" "), room = LIMIT - size; size += line.length; if (room > 0) out.push(line.slice(0, room)); };',
-    '  var con = { log: say, info: say, warn: say, error: say, table: say };',
-    '  var files = d.files || {};',
-    '  var csv = function (name) { if (!(name in files)) throw new Error("No file named " + name + ". Files: " + Object.keys(files).join(", ")); return parseCSV(files[name]); };',
-    '  try {',
-    '    var AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;',
-    '    var value = await new AsyncFunction("files", "csv", "console", d.code)(files, csv, con);',
-    '    self.postMessage({ output: out.join("\\n"), result: value === undefined ? null : fmt(value).slice(0, LIMIT), cut: size > LIMIT });',
-    '  } catch (err) {',
-    // The error's own words and the line of the code it came from: not
-    // its stack, which names this worker by its whole data: address (thousands
-    // of characters, sent on to the model) and, in Safari and Firefox, leaves
-    // the message out. The code runs wrapped in a function two lines longer.
-    '    var msg = err && typeof err === "object" && "message" in err ? (err.name || "Error") + ": " + err.message : String(err);',
-    '    var at = /(?:<anonymous>|> (?:Async)?Function):(\\d+):\\d+/.exec(String(err && err.stack || ""));',
-    '    if (at && at[1] > 2) msg += " (line " + (at[1] - 2) + ")";',
-    '    self.postMessage({ output: out.join("\\n"), error: msg });',
-    '  }',
-    '};'
+    '(' + workerMain.toString() + ')();'
   ].join('\n');
   var SRC = 'data:text/javascript;charset=utf-8,' + encodeURIComponent(WORKER);
 
-  window.addEventListener('message', function (e) {
-    if (e.source !== window.parent || !e.data || e.data.type !== 'nice-run' || typeof e.data.code !== 'string') return;
-    var id = e.data.id, done = false, worker;
-    var reply = function (r) {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      if (worker) worker.terminate();
-      window.parent.postMessage(Object.assign({ type: 'nice-run-result', id: id }, r), '*');
+  function workerMain() {
+    'use strict';
+    function fmt(v) {
+      if (typeof v === "string") return v;
+      if (v === undefined) return "undefined";
+      try { return JSON.stringify(v, function (k, x) { return typeof x === "bigint" ? String(x) : x; }, 2); } catch (e) { return String(v); }
+    }
+    // Read comma, Excel semicolon and tab separated data. Keep leading
+    // zeros and long identifiers intact.
+    function parseCSV(text, sep) {
+      var rows = [], row = [], cell = "", q = false, i = 0, c;
+      var first = text.split("\n")[0].replace(/"[^"]*"/g, "");
+      sep = sep || [",", ";", "\t"].sort(function (a, b) { return first.split(b).length - first.split(a).length; })[0];
+      for (; i < text.length; i++) {
+        c = text[i];
+        if (q) { if (c === "\"") { if (text[i + 1] === "\"") { cell += "\""; i++; } else q = false; } else cell += c; }
+        else if (c === "\"") q = true;
+        else if (c === sep) { row.push(cell); cell = ""; }
+        else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+        else cell += c;
+      }
+      if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+      rows = rows.filter(function (r) { return r.length > 1 || r[0] !== ""; });
+      var head = rows.shift() || [];
+      var num = function (v) { return /^\s*-?(\d+\.?\d*|\.\d+)(e[-+]\d+)?\s*$/i.test(v) && !/^\s*-?0\d/.test(v) && (!Number.isInteger(+v) || Number.isSafeInteger(+v)) ? +v : v; };
+      return rows.map(function (r) { var o = {}; head.forEach(function (h, j) { o[h.trim()] = r[j] === undefined ? "" : num(r[j]); }); return o; });
+    }
+
+    // JSON.stringify alone turns NaN and holes into null, drops undefined
+    // fields and can be redirected by toJSON. Encode plain data only, with
+    // the original intrinsics and a budget even for deeply shared objects.
+    const { stringify } = JSON;
+    const { getPrototypeOf, getOwnPropertyDescriptor, hasOwn, prototype } = Object;
+    const { ownKeys, apply } = Reflect;
+    const { isArray } = Array;
+    const { isFinite } = Number;
+    const Failure = Error;
+    const LIMIT = 20000;
+    function encode(value, limit, label) {
+      let text = '';
+      const invalid = () => { throw new Failure(label + ' must be plain JSON data with finite numbers.'); };
+      const tooLong = () => { throw new Failure(label + ' exceeds ' + limit + ' characters.'); };
+      function add(part) {
+        if (text.length + part.length > limit) tooLong();
+        text += part;
+      }
+      function visit(item, depth) {
+        if (depth > 64) throw new Failure(label + ' is circular or too deeply nested.');
+        if (typeof item === 'string' && item.length > limit) tooLong();
+        if (item === null || typeof item === 'string' || typeof item === 'boolean' || isFinite(item)) {
+          add(stringify(item));
+          return;
+        }
+        if (typeof item !== 'object') invalid();
+        const array = isArray(item);
+        const proto = getPrototypeOf(item);
+        if (!array && proto !== null && proto !== prototype) invalid();
+        const keys = ownKeys(item);
+        const count = array ? item.length : keys.length;
+        if (array && keys.length !== count + 1) invalid();
+        add(array ? '[' : '{');
+        for (let i = 0; i < count; i++) {
+          const key = keys[i];
+          if (typeof key !== 'string' || (array && key !== '' + i)) invalid();
+          const desc = getOwnPropertyDescriptor(item, key);
+          if (!desc || !desc.enumerable || !hasOwn(desc, 'value')) invalid();
+          if (i) add(',');
+          if (!array) {
+            if (key.length > limit) tooLong();
+            add(stringify(key));
+            add(':');
+          }
+          visit(desc.value, depth + 1);
+        }
+        add(array ? ']' : '}');
+      }
+      visit(value, 0);
+      return text;
+    }
+
+    self.onmessage = function (e) {
+      // The program has no reference to this port. Leave the dispatch of
+      // the initial message before evaluating any user code.
+      self.onmessage = null;
+      const send = e.ports[0].postMessage.bind(e.ports[0]);
+      const data = e.data;
+      setTimeout(() => execute(data, send), 0);
     };
-    var timer = setTimeout(function () { reply({ error: 'Stopped: the code ran past ' + Math.round((e.data.ms || 10000) / 1000) + ' seconds.' }); }, e.data.ms || 10000);
+
+    async function execute(d, send) {
+      let output = '', cut = false, printed = false;
+      const slice = Function.call.bind(String.prototype.slice);
+      const say = function (...values) {
+        if (cut) return;
+        const line = (printed ? '\n' : '') + values.map(fmt).join(' ');
+        printed = true;
+        const room = LIMIT - output.length;
+        output += slice(line, 0, room);
+        cut = line.length > room;
+      };
+      const con = { log: say, info: say, warn: say, error: say, table: say };
+      try {
+        if (d.name) {
+          encode(d.args, 50000, 'Arguments');
+          self.console = con;
+          // A static block permits declarations but rejects top-level
+          // return, which could otherwise bypass the named entry point.
+          // Shadow a same-named global when the declaration is missing.
+          // Arguments remain structured data, never part of the source.
+          const program = new Function('"use strict"; const ' + d.name + ' = void 0; return class { static {\n'
+            + d.code + '\n;this.entry = ' + d.name + ';\n} }.entry;');
+          const fn = program();
+          if (typeof fn !== 'function') throw new Failure('Define a function named ' + d.name + '.');
+          const value = await apply(fn, undefined, d.args);
+          send({ output, json: encode(value, LIMIT, 'Return value'), cut });
+        } else {
+          const files = d.files || {};
+          const csv = function (name) {
+            if (!(name in files)) throw new Failure('No file named ' + name + '. Files: ' + Object.keys(files).join(', '));
+            return parseCSV(files[name]);
+          };
+          const AsyncFunction = getPrototypeOf(async function () {}).constructor;
+          const value = await new AsyncFunction('files', 'csv', 'console', d.code)(files, csv, con);
+          const result = value === undefined ? null : slice(fmt(value), 0, LIMIT);
+          send({ output, result, cut });
+        }
+      } catch (err) {
+        // Return the error and source line without the stack's data: URL.
+        let error = 'The code failed.';
+        try {
+          const msg = err && typeof err === 'object' && 'message' in err ? (err.name || 'Error') + ': ' + err.message : String(err);
+          const at = /(?:<anonymous>|> (?:Async)?Function):(\d+):\d+/.exec(String(err && err.stack || ''));
+          const offset = d.name ? 3 : 2;
+          error = slice(msg, 0, 1900) || error;
+          if (at && at[1] > offset) error += ' (line ' + (at[1] - offset) + ')';
+        } catch { /* An exception may itself have a throwing getter. */ }
+        send({ output, error, cut });
+      }
+    }
+  }
+
+  const active = new Map();
+  window.addEventListener('message', function (e) {
+    if (e.source !== window.parent || !e.data) return;
+    const { type, id, code, name, args, files } = e.data;
+    if (typeof id !== 'string' || !/^r\d+$/.test(id)) return;
+    if (type === 'nice-run-cancel') {
+      if (active.has(id)) active.get(id)();
+      return;
+    }
+    if (type !== 'nice-run' || active.has(id) || typeof code !== 'string' || code.length > 100000) return;
+    if (name !== undefined && (typeof name !== 'string' || !/^[A-Za-z_$][\w$]{0,127}$/.test(name) || !Array.isArray(args))) return;
+
+    let worker;
+    const channel = new MessageChannel();
+    const stop = function () {
+      active.delete(id);
+      clearTimeout(timer);
+      channel.port1.close();
+      if (worker) worker.terminate();
+    };
+    const reply = function (r) {
+      if (!active.has(id)) return;
+      stop();
+      // Only this frame can supply routing fields. Never accept a verdict
+      // or envelope from code running in the worker.
+      const message = { type: 'nice-run-result', id, cut: !!r.cut, output: typeof r.output === 'string' ? r.output.slice(0, 20000) : '' };
+      if (typeof r.error === 'string' && r.error) message.error = r.error.slice(0, 2000);
+      else if (name) {
+        try {
+          if (typeof r.json !== 'string' || r.json.length > 20000) throw new Error();
+          message.value = JSON.parse(r.json);
+        } catch {
+          message.error = 'The function did not return valid JSON data.';
+        }
+      } else message.result = typeof r.result === 'string' ? r.result.slice(0, 20000) : null;
+      window.parent.postMessage(message, '*');
+    };
+    const timer = setTimeout(() => reply({ error: 'Stopped: the code ran past 10 seconds.' }), 10000);
+    active.set(id, stop);
     try {
       worker = new Worker(SRC);
-      worker.onmessage = function (m) { reply(m.data || {}); };
-      worker.onerror = function (m) { m.preventDefault && m.preventDefault(); reply({ error: String(m.message || 'The code failed.') }); };
-      worker.postMessage({ code: e.data.code, files: e.data.files || {} });
+      channel.port1.onmessage = (m) => reply(m.data || {});
+      worker.onerror = (m) => { m.preventDefault(); reply({ error: String(m.message || 'The code failed.') }); };
+      worker.postMessage(name ? { code, name, args } : { code, files }, [channel.port2]);
     } catch (err) {
       reply({ error: 'The code could not start: ' + String(err && err.message || err) });
     }
   });
-  window.parent.postMessage({ type: 'nice-run-ready' }, '*');
+  window.parent.postMessage({ type: 'nice-run-ready', version: 2 }, '*');
 </script>
 </body>
 </html>

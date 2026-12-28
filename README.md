@@ -16,6 +16,23 @@ LaForge is an open-source workspace for working with AI models: **NICE**, a chat
 
 The app talks to LaForge's hosted backend (sign-in, the model proxy, connections and billing), which stays private.
 
+## Build and verify in NICE Chat
+
+Open **+** and choose **Build and verify** for one message. Describe a self-contained JavaScript function with JSON arguments and a JSON return value. For example, send the following message.
+
+```text
+Write a function that counts open tickets for a project.
+Check: openCount([{"project":"A","done":false},{"project":"A","done":true}],"A") => 1
+Check: openCount([],"A") => 0
+Check: openCount([{"project":"B","done":false}],"A") => 0
+```
+
+Give up to ten distinct examples, one per line. If you omit them, the model proposes examples before writing the code. Review those examples against your requirements. A pass covers only the checks shown.
+
+Each check runs in a fresh, sandboxed browser worker with a ten-second timeout. No network, files, DOM, connectors or installed packages are available. LaForge compares the actual results with the fixed expectations and can ask the selected model for two repairs. The model gets the current message and, when a fix is needed, the code and observed results. Paid models charge per model call, up to four calls per message. Open **Tokens and steps** or **Details** to inspect the attempts.
+
+To test existing code, include one fenced JavaScript block or choose **Check & fix** below a JavaScript reply. Review the prepared message and checks before sending. If you supply both code and checks and they all pass, the run needs no model call.
+
 ## Getting started with Code
 
 Choose **Code** on the web or desktop and type a question, paste a snippet or attach a file. The suggestions fill the prompt for you to edit. Chats stay on this device. Choose **New chat** to start another one.

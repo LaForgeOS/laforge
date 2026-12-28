@@ -29,6 +29,8 @@ const NiceChatView = (() => {
   let _onModels = null;
   let _draft = {};          // per-place text not sent yet, so a redraw keeps it (by account: _dk)
   let _files = {};          // per-place files added for the next prompt
+  const _verifyDraft = new Set(); // one turn, keyed by account and composer
+  const _verifyOn = () => _verifyDraft.has(_dk(_place()));
   let _browseDraft = {};    // per-place web search switch before a chat exists
   let _researchDraft = {};  // per-place Research switch before a chat exists
   let _imageDraft = {};     // per-place Image switch before a chat exists
@@ -1265,13 +1267,14 @@ const NiceChatView = (() => {
       const files = (m.files || []).length
         ? `<div class="nc-msg-files">${m.files.map(f => `<span class="nc-file">${_fileIcon(f.kind)}<span class="nc-file-name">${_esc(f.name)}</span></span>`).join('')}</div>`
         : '';
+      const mode = m.verify ? `<div class="nc-from">${Utils.icon('code', 'icon-xs')}Build and verify · JavaScript</div>` : '';
       const bubble = m.text ? `<div class="nc-bubble" dir="auto">${_esc(m.text)}</div>` : '';
       // Written by the conductor, not typed here: it says so.
       if (m.from === 'conductor' && typeof Conductor !== 'undefined') {
         return `<div class="nc-msg nc-msg-user nc-msg-conductor" data-id="${_attr(m.id)}"><div class="nc-from">${Utils.icon('sparkle', 'icon-xs')}<span>${_esc(Conductor.name())} asked</span></div>${bubble}</div>`;
       }
       if (!pane && _editing && _editing.chatId === chat.id && _editing.id === m.id) {
-        return `<div class="nc-msg nc-msg-user nc-msg-editing" data-id="${_attr(m.id)}">${files}
+        return `<div class="nc-msg nc-msg-user nc-msg-editing" data-id="${_attr(m.id)}">${mode}${files}
           <textarea class="nc-edit-text" dir="auto" aria-label="Edit your message" rows="3">${_esc(_editing.text)}</textarea>
           <div class="nc-edit-acts"><button type="button" class="btn btn-sm" data-act="edit-cancel">Cancel</button><button type="button" class="btn btn-sm btn-primary" data-act="edit-send">Send</button></div>
         </div>`;
@@ -1280,7 +1283,7 @@ const NiceChatView = (() => {
       const edit = m.text && !pane
         ? `<div class="nc-msg-acts"><button type="button" class="nc-msg-act" data-act="edit" data-id="${_attr(m.id)}" aria-label="Edit this message">${Utils.icon('edit', 'icon-xs')}<span>Edit</span></button></div>`
         : '';
-      return `<div class="nc-msg nc-msg-user" data-id="${_attr(m.id)}"><span class="sr-only">You said: </span>${files}${bubble}${edit}</div>`;
+      return `<div class="nc-msg nc-msg-user" data-id="${_attr(m.id)}"><span class="sr-only">You said: </span>${mode}${files}${bubble}${edit}</div>`;
     }
     const shown = (m.steps || []).filter(s => s.kind !== 'other' && s.title);
     // The model's name alone; its chevron opens the tokens and the steps
@@ -1293,7 +1296,7 @@ const NiceChatView = (() => {
     const retry = pane ? '' : `<button type="button" class="nc-retry" data-act="retry" data-id="${_attr(m.id)}">Retry</button>`;
     let body;
     if (m.status === 'pending' && _liveText(m.id)) body = `<div class="nc-md is-live" dir="auto">${_md(_liveText(m.id))}</div>`;
-    else if (m.status === 'pending') body = `<p class="nc-working"><span class="status-dot dot-a" aria-hidden="true"></span>Thinking…</p>`;
+    else if (m.status === 'pending') body = `<p class="nc-working"><span class="status-dot dot-a" aria-hidden="true"></span>${_esc(m.steps?.at(-1)?.kind === 'program' ? m.steps.at(-1).title : 'Thinking…')}</p>`;
     else if (m.status === 'stopped') {
       // Stopped by the user, or (cut) by a connection that broke part-way.
       body = String(m.text || '').trim()
@@ -1440,18 +1443,38 @@ const NiceChatView = (() => {
     return html.replace(/<pre class="monitor-code-block"[^>]*>[\s\S]*?<\/pre>/g, (pre) => {
       i++;
       const b = blocks[i];
-      if (!b) return pre;
+      // Check output is a read-only record of the run.
+      if (!b || (i > 0 && m.steps?.some(s => s.kind === 'program'))) return pre;
       const on = _artifact && _artifact.msgId === m.id && _artifact.index === i;
       const preview = _previewable(b)
         ? `<button type="button" class="nc-code-act" data-act="artifact" data-id="${_attr(m.id)}" data-i="${i}" aria-pressed="${on ? 'true' : 'false'}">${Utils.icon('play', 'icon-xs')}<span>Preview</span></button>`
         : `<button type="button" class="nc-code-act" data-act="artifact" data-id="${_attr(m.id)}" data-i="${i}" aria-pressed="${on ? 'true' : 'false'}">${Utils.icon('code', 'icon-xs')}<span>Edit</span></button>`;
       const note = !pane && _codeDraft(m.id, i, b.code) ? '<span class="nc-artifact-note">Changes not saved</span>' : '';
-      return `<div class="nc-code">${pre}<div class="nc-code-acts">${note}${pane ? '' : preview}<button type="button" class="nc-code-act" data-act="code-copy" data-id="${_attr(m.id)}" data-i="${i}">${Utils.icon('file', 'icon-xs')}<span>Copy</span></button></div></div>`;
+      const verify = !pane && !_isConductor(ChatStore.chat(_route.id)) && /^(js|javascript|mjs|ecmascript)$/.test(b.lang)
+        ? `<button type="button" class="nc-code-act" data-act="code-verify" data-id="${_attr(m.id)}" data-i="${i}">${Utils.icon('play', 'icon-xs')}<span>Check &amp; fix</span></button>` : '';
+      return `<div class="nc-code">${pre}<div class="nc-code-acts">${note}${verify}${pane ? '' : preview}<button type="button" class="nc-code-act" data-act="code-copy" data-id="${_attr(m.id)}" data-i="${i}">${Utils.icon('file', 'icon-xs')}<span>Copy</span></button></div></div>`;
     });
   }
   function _blockOf(chatId, msgId, i) {
     const m = ChatStore.messages(chatId).find(x => x.id === msgId);
     return m ? _codeBlocks(m.text)[Number(i)] || null : null;
+  }
+  // Prepare a visible, editable message. Only Send can start the run.
+  function _checkDraft(chatId, msgId, i) {
+    const input = _el.querySelector('#nc-input');
+    const b = _blockOf(chatId, msgId, i);
+    if (!input || !b) return;
+    if (input.value.trim()) { _tell('There’s a draft in the box', 'Send it or clear it before adding code.'); return; }
+    const m = ChatStore.messages(chatId).find(x => x.id === msgId);
+    const examples = m.steps?.find(s => s.kind === 'examples')?.output || '';
+    const code = _codeDraft(msgId, Number(i), b.code) || b.code;
+    const mark = _markFor(code);
+    _revokeBrowser();
+    _verifyDraft.add(_dk(_place()));
+    input.value = mark + 'js\n' + code + '\n' + mark + '\n' + examples;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    _paintOn();
+    input.focus();
   }
   /* Code changed by hand and not saved yet is kept as a message half typed
      is (_setDraft), so the panel can be put away, and the chat left, without
@@ -1516,7 +1539,12 @@ const NiceChatView = (() => {
     const m = ChatStore.messages(a.chatId).find(x => x.id === a.msgId);
     if (!m || m.status) { _tell('The code could not be saved', 'Its reply is gone, or still being written.'); return false; }
     const code = a.code.replace(/\n+$/, '');
-    ChatStore.updateMessage(a.chatId, a.msgId, { text: _withBlock(m.text, a.index, code) });
+    let text = _withBlock(m.text, a.index, code);
+    if (code !== a.saved && m.steps?.some(s => s.kind === 'program')) {
+      const block = Markdown.fences(text)[0];
+      if (block) text = 'Edited after the run. This version has not been checked.\n\n' + text.slice(block.start, block.end);
+    }
+    ChatStore.updateMessage(a.chatId, a.msgId, { text });
     const box = _el && _el.querySelector('#nc-artifact-edit');
     if (box && box.value !== code) box.value = code;
     _setDraft(_codePlace(a.msgId, a.index, a.saved), '');
@@ -2100,7 +2128,8 @@ const NiceChatView = (() => {
   function _onHTML(chat) {
     if (_isConductor(chat)) return '';
     const chip = (id, icon, name) => `<button type="button" class="nc-chip" data-for="${id}" aria-label="${_attr(name + ' is on. Turn it off')}" title="${_attr('Turn ' + name + ' off')}">${Utils.icon(icon, 'icon-sm')}<span>${_esc(name)}</span>${Utils.icon('x', 'icon-xs nc-chip-x')}</button>`;
-    return (_browseOn(chat) ? chip('nc-browse', 'globe', 'Web search') : '')
+    return (_verifyOn() ? chip('nc-verify', 'code', 'Verify JS') : '')
+      + (_browseOn(chat) ? chip('nc-browse', 'globe', 'Web search') : '')
       + (_researchOn(chat) ? chip('nc-research', 'library', 'Research') : '')
       + (_imageOn(chat) ? chip('nc-image', 'image', 'Image') : '');
   }
@@ -2115,6 +2144,11 @@ const NiceChatView = (() => {
     if (!box) return;
     const chat = _route.kind === 'chat' ? ChatStore.chat(_route.id) : null;
     box.innerHTML = _onHTML(chat);
+    const verify = _el.querySelector('#nc-verify');
+    if (verify) {
+      verify.setAttribute('aria-pressed', String(_verifyOn()));
+      _el.querySelector('#nc-verify-help').hidden = !_verifyOn();
+    }
     _el.querySelector('#nc-more')?.setAttribute('aria-label', _toolsLabel(chat));
     for (const btn of _el.querySelectorAll('[data-act="browser-access"]')) btn.setAttribute('aria-pressed', String(_browserOn()));
   }
@@ -2150,8 +2184,12 @@ const NiceChatView = (() => {
     const busy = chat && _turns.has(chat.id);
     const where = _route.kind === 'project' ? 'Start a chat in this project…' : _isConductor(chat) ? `Ask ${Conductor.name()}…` : chat && ChatStore.messages(chat.id).length ? 'Reply…' : 'Ask NICE…';
     return `<div class="nc-dock">
-      <form class="nc-prompt${_draftText(_place()) || (_files[_place()] || []).length ? ' is-open' : ''}" id="nc-prompt" autocomplete="off">
+      <form class="nc-prompt${_verifyOn() || _draftText(_place()) || (_files[_place()] || []).length ? ' is-open' : ''}" id="nc-prompt" autocomplete="off">
         <div class="nc-files" id="nc-files">${_filesHTML()}</div>
+        <div id="nc-verify-help" class="nc-verify-help"${_verifyOn() ? '' : ' hidden'}>
+          <strong>Build and verify JavaScript</strong> · This message only, no files or tools. Up to 4 model calls including repairs.
+          <br>Describe a function or paste it in a JS code block. Add optional checks on separate lines like <code>Check: add(1, 2) =&gt; 3</code>
+        </div>
         <label class="sr-only" for="nc-input">Message</label>
         <textarea class="nc-input" id="nc-input" dir="auto" rows="1" placeholder="${_attr(where)}">${_esc(_draftText(_place()))}</textarea>
         <div class="nc-toolbar">
@@ -2162,6 +2200,7 @@ const NiceChatView = (() => {
             ${_isConductor(chat) ? '' : `<div class="nc-mitem-rule" role="separator"></div>
             <button type="button" class="nc-mitem" id="nc-browse" data-act="browse" aria-pressed="${_browseOn(chat) ? 'true' : 'false'}" aria-label="Search the web" title="${_attr(_browseTitle(_chatModel(chat)))}">${Utils.icon('globe', 'icon-sm')}<span class="nc-mitem-name">Web search</span><span class="nc-mitem-hint">Look things up as it answers</span>${Utils.icon('check', 'icon-xs nc-mitem-end')}</button>
             <button type="button" class="nc-mitem" id="nc-research" data-act="research" aria-pressed="${_researchOn(chat) ? 'true' : 'false'}" aria-label="Research" title="Research: search the web several times and write a report with its sources. It costs more than a plain reply.">${Utils.icon('library', 'icon-sm')}<span class="nc-mitem-name">Research</span><span class="nc-mitem-hint">A report with its sources</span>${Utils.icon('check', 'icon-xs nc-mitem-end')}</button>
+            <button type="button" class="nc-mitem" id="nc-verify" data-act="verify" aria-pressed="${_verifyOn()}" aria-label="Build and verify">${Utils.icon('code', 'icon-sm')}<span class="nc-mitem-name">Build and verify</span><span class="nc-mitem-hint">Run, test and fix JavaScript in isolation</span>${Utils.icon('check', 'icon-xs nc-mitem-end')}</button>
             <button type="button" class="nc-mitem" id="nc-image" data-act="image"${typeof ChatImage === 'undefined' ? ' hidden' : ''} aria-pressed="${_imageOn(chat) ? 'true' : 'false'}" aria-label="Image" title="Image: each message makes a picture, about $0.08 each from your credit. Say what to change to edit the last one.">${Utils.icon('image', 'icon-sm')}<span class="nc-mitem-name">Image</span><span class="nc-mitem-hint">Make or change a picture</span>${Utils.icon('check', 'icon-xs nc-mitem-end')}</button>
             ${_canShare() ? `<button type="button" class="nc-mitem" id="nc-browser-access" data-act="browser-access" aria-pressed="${_browserOn()}">${Utils.icon('globe', 'icon-sm')}<span class="nc-mitem-name">Use browser</span><span class="nc-mitem-hint">Approve each open, read or click</span>${Utils.icon('check', 'icon-xs nc-mitem-end')}</button>` : ''}
             ${_connBtnHTML(chat)}`}
@@ -2251,7 +2290,7 @@ const NiceChatView = (() => {
     // it. The press itself never opens it: iOS drops the click of a tap
     // that makes something appear, so the plus would not open its menu.
     let pressing = false;
-    const isOpen = () => document.activeElement === input || pressing || !!input.value
+    const isOpen = () => document.activeElement === input || pressing || !!input.value || (_route && _verifyOn())
       || !!form.querySelector('.nc-file') || form.classList.contains('is-menu')
       || (form.contains(document.activeElement) && document.activeElement !== form) || !!(_cmenu && _cmenu.menu);
     form.addEventListener('pointerdown', () => { pressing = true; }, true);
@@ -2452,6 +2491,14 @@ const NiceChatView = (() => {
     else if (btn.dataset.act === 'edit') _startEdit(_route.id, btn.dataset.id);
     else if (btn.dataset.act === 'edit-cancel') _endEdit();
     else if (btn.dataset.act === 'edit-send') _resend();
+    else if (btn.dataset.act === 'verify') {
+      const key = _dk(_place());
+      if (_verifyOn()) _verifyDraft.delete(key);
+      else { _revokeBrowser(); _verifyDraft.add(key); }
+      _paintOn();
+      _setMenu(false);
+      _el.querySelector('#nc-input')?.focus({ preventScroll: true });
+    }
     else if (btn.dataset.act === 'browse' || btn.dataset.act === 'research' || btn.dataset.act === 'image') {
       _revokeBrowser();
       ({ browse: _toggleBrowse, research: _toggleResearch, image: _toggleImage })[btn.dataset.act](btn);
@@ -2465,6 +2512,7 @@ const NiceChatView = (() => {
     else if (btn.dataset.act === 'side') { if (_artifact) { _artifact = null; _sideOpen = true; _repaintKeepingFocus(); } else _setSide(!_sideOpen); }
     else if (btn.dataset.act === 'artifact') _openArtifact(_route.id, btn.dataset.id, btn.dataset.i);
     else if (btn.dataset.act === 'code-copy') _copyCode(chatId, btn.dataset.id, btn.dataset.i, btn);
+    else if (btn.dataset.act === 'code-verify') _checkDraft(chatId, btn.dataset.id, btn.dataset.i);
     else if (btn.dataset.act === 'artifact-close') _closeArtifact();
     else if (btn.dataset.act === 'artifact-save') { if (_saveArtifact()) _el?.querySelector('#nc-artifact-edit')?.focus({ preventScroll: true }); }
     else if (btn.dataset.act === 'artifact-revert') _revertArtifact();
@@ -3078,10 +3126,15 @@ const NiceChatView = (() => {
     if (cant) { _tell(`${_label(model)} can't read ${cant}`, 'Pick a model that can, or remove the file.'); return; }
     let chatId = _route.kind === 'chat' ? _route.id : null;
     const here = chatId ? ChatStore.chat(chatId) : null;
+    const verify = !_isConductor(here) && _verifyOn();
+    if (verify && (files.length || _browserOn() || _imageOn(here) || _browseOn(here) || _researchOn(here))) {
+      _tell('Build and verify uses text only', 'Remove files and turn off Image, Research, Web search or browser access to continue.');
+      return;
+    }
     const key = place + '\n' + text;
     if (_browserOn() && !_browserFits(_pickedConnectors(here))) return;
     // A picture uses no tools.
-    if (!_isConductor(here) && !_imageOn(here) && (_pickedConnectors(here).length || _browserOn()) && typeof Confirm !== 'undefined' && Confirm.ask) {
+    if (!verify && !_isConductor(here) && !_imageOn(here) && (_pickedConnectors(here).length || _browserOn()) && typeof Confirm !== 'undefined' && Confirm.ask) {
       const micros = _quoteOn(model, chatId ? _history(chatId, null, null, model) : [], text, files, chatId);
       if (micros && micros > TokenConfig.ESTIMATE_LINE_MICROS && _quoteOk !== key) {
         // On a dear model it can be the reply that costs, not the descriptions.
@@ -3091,7 +3144,7 @@ const NiceChatView = (() => {
         return;
       }
     }
-    const again = _imageOn(here) ? [] : _filesAgain(model, chatId);
+    const again = verify || _imageOn(here) ? [] : _filesAgain(model, chatId);
     const theirs = _imageOn(here) ? 0 : _filesCost(model, [...again, ...files]);
     if (theirs > TokenConfig.ESTIMATE_LINE_MICROS && theirs > 2 * (_filesOk.get(chatId) || 0) && _quoteOk !== key && typeof Confirm !== 'undefined' && Confirm.ask) {
       const cost = TokenConfig.formatDollars(_quoteOn(model, chatId ? _history(chatId, null, null, model) : [], text, files, chatId));
@@ -3127,7 +3180,8 @@ const NiceChatView = (() => {
     // to, so it doesn't follow the model picked later in another chat.
     else if (!ChatStore.chat(chatId)?.model) ChatStore.setChatModel(chatId, model);
     if (theirs) _filesOk.set(chatId, Math.max(theirs, _filesOk.get(chatId) || 0));
-    const sent = ChatStore.addMessage(chatId, { role: 'user', text, files: files.map(f => ({ name: f.name, kind: f.kind })) });
+    if (verify) { _verifyDraft.delete(_dk(place)); _paintOn(); }
+    const sent = ChatStore.addMessage(chatId, { role: 'user', text, verify, files: files.map(f => ({ name: f.name, kind: f.kind })) });
     if (sent && files.length) _keepFiles(chatId, sent.id, files);
     _reply(chatId, model, null);
     _showSent(chatId);
@@ -3454,7 +3508,7 @@ const NiceChatView = (() => {
   }
 
   function _stepHTML(s) {
-    if (s.kind === 'code') {
+    if (s.kind === 'code' || s.kind === 'program' || s.kind === 'examples') {
       return `<li class="nc-step nc-step-code"><details><summary>${Utils.icon('code', 'icon-xs')}<span>${_esc(s.title || 'Ran code')}</span></summary>`
         + `<pre class="monitor-code-block"><code>${_esc(s.code || '')}</code></pre>`
         + (s.output ? `<pre class="nc-step-out"><code>${_esc(s.output)}</code></pre>` : '')
@@ -3815,6 +3869,37 @@ const NiceChatView = (() => {
     return said.length > KEY_ERROR_MAX ? said.slice(0, KEY_ERROR_MAX).trimEnd() + '…' : said;
   }
 
+  // Each stage gets only its explicit input. No chat history, project
+  // files, memories, browser access, web search or connector schemas.
+  function _programReply(chatId, pending, turn, model, effort, text) {
+    const abort = turn.programAbort = new AbortController();
+    const active = () => !turn.stop && _turns.get(chatId) === turn && turn.uid === _uid() &&
+      !!ChatStore.chat(chatId) && ChatStore.messages(chatId).some(m => m.id === pending.id && m.status === 'pending');
+    const steps = [];
+    return ProgramCheck.run(text, {
+      active,
+      send: prompt => AgentExecutor.converse(
+        { id: null, name: 'NICE', config: { llm_engine: model, system_prompt: ProgramCheck.SYSTEM } },
+        {
+          tools: [], webSearch: false, maxSteps: 1, shouldStop: () => !active(),
+          ...(effort ? { effort } : {}),
+          // Keep streaming cancellable but never show an unchecked draft.
+          onDelta: () => {},
+          onCostAsk: ({ micros }) => active() && Confirm.ask({
+            title: 'Continue building?', message: `This step costs about ${TokenConfig.formatDollars(micros)}.`, confirm: 'Continue',
+          }),
+        },
+      ).send(prompt),
+      check: (code, name, args) => CodeRunner.check(code, name, args, abort.signal),
+      step: (line, done) => {
+        if (!active()) return;
+        const entry = { ...line, kind: line.kind === 'examples' ? 'examples' : 'program' };
+        ChatStore.updateMessage(chatId, pending.id, { steps: [...steps, entry] });
+        if (done) steps.push(entry);
+      },
+    });
+  }
+
   async function _reply(chatId, model, replyId) {
     const pending = replyId
       ? ChatStore.updateMessage(chatId, replyId, { status: 'pending', text: '', model, steps: [], chats: null, cost: null, costMicros: null, tokensIn: null, tokensOut: null, images: null, cut: false })
@@ -3830,16 +3915,22 @@ const NiceChatView = (() => {
     if (_el && _route && _route.kind === 'chat' && _route.id === chatId) _paintSend(ChatStore.chat(chatId));
 
     const asked = _askedBy(chatId, pending.id);
+    const verify = asked?.verify === true && !asked.from && !_isConductor(ChatStore.chat(chatId));
     const attachments = asked ? _sentFiles.get(asked.id) : null;
     // Files sent before this page loaded come back from FileStore first.
-    await _warmFiles(chatId);
+    if (!verify) await _warmFiles(chatId);
     const first = ChatStore.chat(chatId);
-    if (first && first.image && !_isConductor(first) && typeof ChatImage !== 'undefined') return _imageReply(chatId, pending, turn, asked);
-    const history = _history(chatId, pending.id, asked && asked.id, model);
+    if (!verify && first && first.image && !_isConductor(first) && typeof ChatImage !== 'undefined') return _imageReply(chatId, pending, turn, asked);
+    const history = verify ? [] : _history(chatId, pending.id, asked && asked.id, model);
     const prompt = history.length && history[history.length - 1].role === 'user' ? history.pop().content : '';
     let result = null, failure = null, search = false, effort = null, meta = null, codeTool = null, researchTools = [], researched = null;
-    try {
+    async function answer() {
       const chat = ChatStore.chat(chatId);
+      if (verify) {
+        effort = _chatEffort(chat, model);
+        result = await _programReply(chatId, pending, turn, model, effort, asked.text);
+        return;
+      }
       // The conductor looks across the projects and chats with its own
       // tools, and never at the web.
       const conductor = _isConductor(chat);
@@ -3962,7 +4053,8 @@ const NiceChatView = (() => {
         // A reply it passes on word for word is put in by the app (Conductor.quoted).
         if (conductor && result && !result.error) result = { ...result, text: Conductor.quoted(result.text, !!(result.stopped || result.cutOff)) };
       }
-    } catch (e) { failure = e; }
+    }
+    try { await answer(); } catch (e) { failure = e; }
     turn.deployment?.abort();
     turn.browser?.stop();
     if (codeTool) ToolRegistry.deregister(codeTool);
@@ -4020,7 +4112,7 @@ const NiceChatView = (() => {
       const found = result.search || {};
       const sources = searched && searched.sources.length ? searched.sources : Array.isArray(found.citations) ? found.citations : [];
       const chat = ChatStore.chat(chatId);
-      const note = found.note || (chat && chat.browse && !chat.research && !search ? 'unsupported' : null);
+      const note = found.note || (!verify && chat && chat.browse && !chat.research && !search ? 'unsupported' : null);
       const steps = (ChatStore.messages(chatId).find(m => m.id === pending.id) || {}).steps || [];
       ChatStore.updateMessage(chatId, pending.id, {
         status: null, text: result.text, cut: result.cutOff,
@@ -4226,6 +4318,7 @@ const NiceChatView = (() => {
     const turn = _turns.get(chatId);
     if (!turn) return;
     turn.stop = true;
+    turn.programAbort?.abort();
     turn.deployment?.abort();
     turn.browser?.stop();
     // Stopping the conductor stops the replies it is waiting for.
@@ -4803,7 +4896,7 @@ const NiceChatView = (() => {
     _route = null;
   }
 
-  function _resetForTest() { _browserAccess = null; _conducting = null; _turns.clear(); _live.clear(); _draft = {}; _files = {}; _browseDraft = {}; _researchDraft = {}; _imageDraft = {}; _tempDraft = false; _speaking = null; _connectorsDraft = {}; _sideOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); _warming.clear(); _editing = null; _instr = null; _projectMedia.clear(); _pruned = false; _artifact = null; _artifactNext = null; _codeSeq = 0; }
+  function _resetForTest() { _browserAccess = null; _conducting = null; _turns.clear(); _live.clear(); _draft = {}; _files = {}; _verifyDraft.clear(); _browseDraft = {}; _researchDraft = {}; _imageDraft = {}; _tempDraft = false; _speaking = null; _connectorsDraft = {}; _sideOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); _warming.clear(); _editing = null; _instr = null; _projectMedia.clear(); _pruned = false; _artifact = null; _artifactNext = null; _codeSeq = 0; }
 
   return { title, nameOf, ownHead: true, render, destroy, newProject, newChat, voiceTurn, stopVoiceTurn, _chatMarkdown, _tidyFiles, _resetForTest };
 })();
