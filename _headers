@@ -128,6 +128,14 @@
   Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' data:; worker-src data:; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'
   Cache-Control: no-cache
 
+/public/app-audit
+  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' data:; worker-src data:; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'
+  Cache-Control: no-cache
+
+/public/app-audit.html
+  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' data:; worker-src data:; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'
+  Cache-Control: no-cache
+
 /public/code-frame
   Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data:; worker-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'
   Cache-Control: no-cache

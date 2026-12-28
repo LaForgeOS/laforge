@@ -2232,7 +2232,7 @@ const NiceChatView = (() => {
       </div>
       <span>This message only · Up to 4 model calls</span>
     </div>` + (app
-      ? 'Describe a web app. Request npm packages by exact version. Tests use fresh SQLite. Open the verified app to save data or deploy.'
+      ? 'Describe a web app. Request npm packages by exact version. Checks cover accessibility and fresh SQLite data. Open the verified app to save data or deploy.'
       : 'Describe a JavaScript function or paste a JS code block. Add optional checks on separate lines like <code>Check: add(1, 2) =&gt; 3</code>');
   }
   function _promptHTML(chat) {
@@ -3951,7 +3951,7 @@ const NiceChatView = (() => {
         },
       ).send(prompt),
       check: (code, name, args) => CodeRunner.check(code, name, args, abort.signal),
-      open: (files, packages) => AppRunner.open(files, { signal: abort.signal, packages }),
+      open: (files, packages) => AppRunner.open(files, { signal: abort.signal, packages, audit: true }),
       install: async (files, names) => {
         const here = () => active() && _route?.id === chatId;
         if (!here() || !await Confirm.ask({

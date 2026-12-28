@@ -21,7 +21,7 @@ function headerPolicy(path) {
   return null;
 }
 
-describe.each(['code-frame', 'artifact-frame', 'app-frame'])('public/%s.html', (name) => {
+describe.each(['code-frame', 'artifact-frame', 'app-frame', 'app-audit'])('public/%s.html', (name) => {
   const html = readFileSync(join(ROOT, 'public', name + '.html'), 'utf8');
   const tag = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/);
 

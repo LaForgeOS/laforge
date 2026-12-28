@@ -7,3 +7,6 @@ app/js/lib/app-assets.js text eol=lf
 app/vendor/runtime/** text eol=lf
 public/app-launch.js text eol=lf
 public/app-frame.html text eol=lf
+public/app-audit.html text eol=lf
+public/axe.LICENSE.txt text eol=lf
+scripts/app-workers/accessibility.js text eol=lf

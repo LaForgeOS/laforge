@@ -25,8 +25,9 @@ const AppRunner = (() => {
     return copy;
   }
 
-  async function open(files, { mount, signal, packages, storageKey, onStorage } = {}) {
+  async function open(files, { mount, signal, packages, storageKey, onStorage, audit = false } = {}) {
     if (signal?.aborted) throw new DOMException('App cancelled.', 'AbortError');
+    if (audit && (storageKey != null || mount)) throw infrastructure('Accessibility checks require a clean app.');
     const project = snapshot(files);
     const installed = packages ? structuredClone(packages) : {};
     const report = (status, message) => {
@@ -92,6 +93,8 @@ const AppRunner = (() => {
       if (data.state) {
         if ((store || Object.keys(installed).length) && data.version !== 2)
           return close(infrastructure('Reload LaForge to update the app runtime.'));
+        if (audit && !Array.isArray(data.state.accessibility))
+          return close(infrastructure('Accessibility checks are unavailable. Reload LaForge and try again.'));
         state = data.state;
       }
       const failure = data.error && (data.infrastructure ? infrastructure(data.error) : new Error(data.error));
@@ -145,7 +148,7 @@ const AppRunner = (() => {
           frame.onerror = reject;
         });
         const origin = window.NiceDesktop?.isDesktop ? Utils.publicOrigin() : location.origin;
-        frame.src = origin + '/public/app-frame.html?v=2';
+        frame.src = origin + (audit ? '/public/app-audit.html?v=1' : '/public/app-frame.html?v=2');
         (mount || document.body).appendChild(frame);
         Promise.all([loaded, Promise.resolve().then(() => AppAssets.load())]).then(([, assets]) => {
           if (closed) return;
