@@ -1485,7 +1485,7 @@ const NiceChatView = (() => {
           const input = _el?.querySelector('#nc-input');
           if (!input || _route?.id !== chatId || uid !== _uid()) return false;
           if (input.value.trim()) { _tell('There’s a draft in the box', 'Send it or clear it before adding an app.'); return false; }
-          const draft = AppCheck.draft(edits, checks);
+          const draft = AppCheck.draft(edits, checks, build.requirements);
           _revokeBrowser();
           _verifyDraft.set(_dk(_place()), 'app');
           input.value = draft;

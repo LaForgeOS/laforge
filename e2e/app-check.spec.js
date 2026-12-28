@@ -14,7 +14,7 @@ export async function handle(action, fields, db) {
   return await db.all('SELECT title FROM notes ORDER BY id');
 }`,
   'view.js': `export function render(rows) {
-    return '<h1>Notebook</h1><form data-action="add"><label>Name<input name="title" required></label><button>Add</button></form><p>' + rows.map(r => r.title).join(', ') + '</p>';
+    return '<h1>Notebook</h1><form data-action="add"><label>Name<input name="title" required></label><button>Add</button></form><p>' + (rows.map(r => r.title).join(', ') || 'No notes yet') + '</p>';
   }`,
   'style.css': 'h1 { color: teal; }',
 };
@@ -31,9 +31,12 @@ async function verifyApp(page, text) {
   await send(page, text);
 }
 
-test('writes five files, repairs a real SQLite failure, previews, resets and rechecks locally', async ({ page, baseURL }) => {
-  const { calls, messages } = await openChat(page, baseURL, [plan, broken, project]);
-  await verifyApp(page, 'Build a notebook with a title field.');
+test('a SQLite repair keeps the original view, styles and request through preview, reset and local recheck', async ({ page, baseURL }) => {
+  const request = 'Build a notebook with a title field and a teal heading. Show No notes yet when empty.';
+  // Both versions pass the model's checks. Only the server needs to change.
+  const proposal = project.replace('<h1>Notebook</h1>', '').replace(" || 'No notes yet'", '').replace('color: teal', 'color: red');
+  const { calls, messages } = await openChat(page, baseURL, [plan, broken, proposal]);
+  await verifyApp(page, request);
   const reply = page.locator('.nc-msg-assistant');
   await expect(reply).toContainText('2/2 app checks passed');
   await expect(reply).toContainText('1 repair');
@@ -43,20 +46,28 @@ test('writes five files, repairs a real SQLite failure, previews, resets and rec
   expect(calls.every(c=>!c.tools?.length && !c.web_search)).toBeTruthy();
   const saved = await messages();
   expect(saved[0].verify).toBe('app');
-  expect(saved[1]).toMatchObject({appBuild:{files,passed:true},tokensIn:300,tokensOut:60});
+  expect(saved[1]).toMatchObject({appBuild:{requirements:request,passed:true},tokensIn:300,tokensOut:60});
+  expect(saved[1].appBuild.files).toEqual(files);
   await expect(page.locator('.nc-app-frame')).toHaveCount(0);
   await page.getByRole('button',{name:'Open app'}).click();
   const app=page.frameLocator('.nc-app-frame');
-  await expect(app.getByRole('heading',{name:'Notebook'})).toBeVisible();
+  await expect(app.getByRole('heading',{name:'Notebook'})).toHaveCSS('color', 'rgb(0, 128, 128)');
+  await expect(app.getByText('No notes yet')).toBeVisible();
   await expect(app.locator('p').filter({hasText:'Maple'})).toHaveCount(0);
   await app.getByLabel('Name').fill('Copper');
   await app.getByRole('button',{name:'Add'}).click();
   await expect(app.getByText('Copper')).toBeVisible();
+  await expect(app.getByText('No notes yet')).toHaveCount(0);
   await page.getByRole('button',{name:'Reset database'}).click();
   await expect(app.getByRole('heading',{name:'Notebook'})).toBeVisible();
+  await expect(app.getByText('No notes yet')).toBeVisible();
   await expect(app.getByText('Copper')).toHaveCount(0);
   await page.locator('.aw-revise').click();
   await expect(page.locator('#nc-input')).toHaveValue(/lib\/clean.js[\s\S]+checks[\s\S]+Maple/);
+  const draft = await page.locator('#nc-input').inputValue();
+  expect(draft.split(/```|~~~/)[0].trim()).toBe(request);
+  expect(draft).toContain(files['view.js']);
+  expect(draft).toContain(files['style.css']);
   await expect(page.locator('.nc-app-frame')).toHaveCount(0);
   await page.locator('#nc-send').press('Enter');
   await expect(reply.last()).toContainText('Local run only');
