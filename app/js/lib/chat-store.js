@@ -905,6 +905,8 @@ const ChatStore = (() => {
       model: msg.model || null,
       created_at: _now(),
       ...(msg.status ? { status: msg.status } : {}),
+      // Only the submitted message opts in. Editing or retrying it keeps that choice.
+      ...(msg.verify === true && msg.role === 'user' && !msg.from ? { verify: true } : {}),
       // Written by the conductor, not typed by the user.
       ...(msg.from === 'conductor' && msg.role !== 'assistant' ? { from: 'conductor' } : {}),
       // Files go by name only: their contents stay with the send.

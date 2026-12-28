@@ -146,7 +146,7 @@ describe('NiceChatView', () => {
     const menu = el.querySelector('#nc-menu');
     expect(more.getAttribute('aria-controls')).toBe('nc-menu');
     expect(menu.hidden).toBe(true);
-    expect([...menu.querySelectorAll('.nc-mitem-name')].map(n => n.textContent.trim())).toEqual(['Files', 'Web search', 'Research', 'Image', 'Connectors']);
+    expect([...menu.querySelectorAll('.nc-mitem-name')].map(n => n.textContent.trim())).toEqual(['Files', 'Web search', 'Research', 'Build and verify', 'Image', 'Connectors']);
     more.click();
     expect(menu.hidden).toBe(false);
     expect(more.getAttribute('aria-expanded')).toBe('true');
@@ -3272,7 +3272,7 @@ describe('NiceChatView effort', () => {
     const r = ChatStore.addMessage(c.id, { role: 'assistant', text: 'Here:\n\n```html\n<!DOCTYPE html><p id="x">Hi</p><script>x.textContent = 42</script>\n```\n\nAnd the logic:\n\n```js\nconst a = 1;\n```' });
     mount('/chat/' + c.id, { id: c.id });
     const acts = [...el.querySelectorAll('.nc-msg-assistant .nc-code')].map(b => [...b.querySelectorAll('.nc-code-act span')].map(x => x.textContent));
-    expect(acts).toEqual([['Preview', 'Copy'], ['Edit', 'Copy']]);
+    expect(acts).toEqual([['Preview', 'Copy'], ['Check & fix', 'Edit', 'Copy']]);
     el.querySelector('[data-act="artifact"]').click();
     const frame = el.querySelector('.nc-artifact .nc-artifact-frame');
     expect(frame.getAttribute('src')).toMatch(/\/public\/artifact-frame\.html$/);
