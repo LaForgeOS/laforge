@@ -21,7 +21,7 @@ const AppPublish = (() => {
 </head>
 <body>
 <main id="app"></main>
-<p id="status" role="status">Opening app…</p>
+<p id="status">Opening app…</p>
 <noscript>Enable JavaScript to run this app.</noscript>
 </body>
 </html>`;

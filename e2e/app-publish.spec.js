@@ -89,6 +89,10 @@ test('reviews a verified app, deploys it with npm, and reopens its own local dat
   await iframe.getByRole('button', { name: 'Add' }).click();
   await expect(iframe.locator('body')).toContainText('FERN');
   await expect(page.locator('#status')).toContainText('Saved');
+  // Storage progress is still readable, but only the app announces success.
+  await expect(page.locator('#status')).toBeVisible();
+  await expect(page.locator('#status')).not.toHaveAttribute('role');
+  await expect(page.locator('#status')).not.toHaveAttribute('aria-live');
   await page.reload();
   await expect(iframe.locator('body')).toContainText('FERN');
   await expect(page.locator('#status')).toContainText('Restored');
