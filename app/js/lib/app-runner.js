@@ -1,0 +1,133 @@
+/* A disposable app per preview or test pass. Only this session's port can
+   return its state. The host sends one action or SELECT at a time and
+   keeps assertions outside the app, including its database. */
+const AppRunner = (() => {
+  const START_MS = 20000;
+  const STEP_MS = 10000;
+  const infrastructure = message => Object.assign(new Error(message), { infrastructure: true });
+
+  function snapshot(files) {
+    if (!files || typeof files !== 'object' || Array.isArray(files)) throw new Error('Expected app files.');
+    const entries = Object.entries(files);
+    const copy = Object.create(null);
+    let size = 0;
+    for (const [name, text] of entries) {
+      if (name.length > 120 || !/^(?:schema\.sql|style\.css|(?:[\w-]+\/)*[\w-][\w.-]*\.js)$/.test(name) || typeof text !== 'string')
+        throw new Error('Use only JavaScript source files, schema.sql and optional style.css.');
+      size += text.length;
+      if (entries.length > 24 || size > 256000) throw new Error('Use up to 24 files and 256,000 characters.');
+      copy[name] = text;
+    }
+    for (const name of ['schema.sql', 'server.js', 'view.js']) {
+      if (!(name in copy)) throw new Error('Missing ' + name + '.');
+    }
+    return copy;
+  }
+
+  async function open(files, { mount, signal } = {}) {
+    if (signal?.aborted) throw new DOMException('App cancelled.', 'AbortError');
+    const project = snapshot(files);
+    const frame = document.createElement('iframe');
+    frame.title = 'App preview';
+    frame.className = 'nc-app-frame';
+    frame.setAttribute('sandbox', 'allow-scripts');
+    frame.setAttribute('referrerpolicy', 'no-referrer');
+    if (!mount) {
+      // Keep layout for innerText, native controls and visibility checks.
+      frame.tabIndex = -1;
+      frame.setAttribute('aria-hidden', 'true');
+      frame.style.cssText = 'position:fixed;left:-12000px;top:0;width:1024px;height:768px;opacity:0;pointer-events:none';
+    }
+    const channel = new MessageChannel();
+    const port = channel.port1;
+    let closed = false, state, pending;
+    const abort = () => close(new DOMException('App cancelled.', 'AbortError'));
+    function close(reason = new Error('The app is closed.'), keepError = false) {
+      if (!keepError) {
+        frame.remove();
+        signal?.removeEventListener('abort', abort);
+      }
+      if (closed) return;
+      closed = true;
+      frame.onload = null;
+      frame.onerror = null;
+      port.close();
+      if (pending) pending.reject(reason);
+    }
+    signal?.addEventListener('abort', abort, { once: true });
+
+    // A mounted preview can also submit with the user's own click. Such
+    // updates refresh state but never satisfy a pending host request.
+    port.onmessage = ({ data }) => {
+      if (closed || !data) return;
+      if (data.state) state = data.state;
+      const failure = data.error && (data.infrastructure ? infrastructure(data.error) : new Error(data.error));
+      if (data.fatal) return close(failure || infrastructure('The app stopped.'), !!(mount && state));
+      if (data.manual || !pending) return;
+      if (failure) pending.reject(failure);
+      else pending.resolve(data.rows || data.state);
+    };
+
+    function request(message, start) {
+      if (closed) return Promise.reject(new Error('The app is closed.'));
+      if (pending) return Promise.reject(new Error('Wait for the current action to finish.'));
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => close(infrastructure('The isolated app frame did not respond.')), (start ? START_MS : STEP_MS) + 3000);
+        const finish = callback => result => {
+          clearTimeout(timer);
+          pending = null;
+          callback(result);
+        };
+        pending = { resolve: finish(resolve), reject: finish(reject) };
+        if (start) start();
+        else {
+          try { port.postMessage(message); }
+          catch { pending.reject(new Error('App fields must be plain data.')); }
+        }
+      });
+    }
+
+    const session = {
+      get state() { return state; },
+      async act(action, fields = {}) {
+        if (typeof action !== 'string' || action.length > 64 || !fields || typeof fields !== 'object' || Array.isArray(fields) ||
+            Object.keys(fields).length > 128 || Object.values(fields).some(v => !['boolean', 'string', 'number'].includes(typeof v)) ||
+            JSON.stringify(fields).length > 50000) throw new Error('Use a named action and simple form fields.');
+        return request({ type: 'act', action, fields });
+      },
+      async query(sql) {
+        if (typeof sql !== 'string' || sql.length > 10000 || !/^\s*select\b[^;]*;?\s*$/i.test(sql))
+          throw new Error('Use one read-only SELECT query.');
+        return request({ type: 'query', sql });
+      },
+      close: () => close(),
+    };
+
+    try {
+      await request(null, () => {
+        // The page itself has no network permission. Supply only the two
+        // fixed worker bundles, fetched by LaForge from its own package.
+        const loaded = new Promise((resolve, reject) => {
+          frame.onload = resolve;
+          frame.onerror = reject;
+        });
+        const origin = window.NiceDesktop?.isDesktop ? Utils.publicOrigin() : location.origin;
+        frame.src = origin + '/public/app-frame.html?v=1';
+        (mount || document.body).appendChild(frame);
+        Promise.all([loaded, Promise.resolve().then(() => AppAssets.load())]).then(([, assets]) => {
+          if (closed) return;
+          frame.onload = null;
+          frame.onerror = null;
+          frame.contentWindow.postMessage({ type: 'nice-app-open', files: project, assets }, '*', [channel.port2]);
+        }).catch(() => close(infrastructure('Could not load the isolated app runtime. Reload LaForge and try again.')));
+      });
+      return session;
+    } catch (error) {
+      close();
+      throw error;
+    }
+  }
+
+  return { open };
+})();
+if (typeof window !== 'undefined') window.AppRunner = AppRunner;

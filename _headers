@@ -112,6 +112,16 @@
 # Pages answers /x.html by sending the browser to /x, and a rule holds only
 # for the address it names, so each frame is named both ways. Each file
 # carries the same policy in a tag of its own (frame-policy.test.js).
+# A self-contained app preview. Data workers run the app code and
+# in-memory SQLite. Generated styles are confined to the preview.
+/public/app-frame
+  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' data:; worker-src data:; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'
+  Cache-Control: no-cache
+
+/public/app-frame.html
+  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' data:; worker-src data:; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'
+  Cache-Control: no-cache
+
 /public/code-frame
   Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data:; worker-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'
   Cache-Control: no-cache

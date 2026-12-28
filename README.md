@@ -33,6 +33,36 @@ Each check runs in a fresh, sandboxed browser worker with a ten-second timeout. 
 
 To test existing code, include one fenced JavaScript block or choose **Check & fix** below a JavaScript reply. Review the prepared message and checks before sending. If you supply both code and checks and they all pass, the run needs no model call.
 
+### Full app
+
+Choose **+ → Build and verify → Full app** to build a small interactive web app. Try this request.
+
+> Make a reading list. Use Lodash to trim book titles before saving them in SQLite. Let me add books, remove a book, and reload the list. Show how many books remain.
+
+NICE freezes the acceptance checks before generating the files. Every attempt starts with a fresh in-memory SQLite database. The runner operates the app's rendered controls, checks the visible text and compares the exact rows returned by independent SELECT queries. At least one user action must change a database row. On a failure the model can repair the files twice against the same checks. Open **Tokens and steps** to see the results. A pass covers only those inputs, text fragments and database queries.
+
+**Open app** starts a clean interactive preview. Edit the files, restart the preview or **Reset database** to discard the preview data. **Check & fix** prepares a new message with the edited files and original checks. Review it before sending. To reuse a downloaded ZIP, paste its `project.md` into a Full app message. The ZIP contains source, checks and dependency versions. Preview data stays out of the archive.
+
+You can supply your own checks in the request. For example, include this block with a request for a reading list that stores titles in a `books` table and accepts an `add` action.
+
+````text
+```checks
+[
+  {"action":"add","fields":{"title":"  Dune  "},"text":"Dune","sql":"SELECT title FROM books","rows":[{"title":"Dune"}]},
+  {"action":"load","text":"Dune","sql":"SELECT COUNT(*) AS n FROM books","rows":[{"n":1}]}
+]
+```
+````
+
+An app can have up to 16 files and 80,000 characters of source, with up to eight supplied checks. To submit your own files, put each in a fenced block labeled with its language and filename, such as `js server.js`.
+
+- `schema.sql` creates tables and can insert seed data.
+- `server.js` exports `async function handle(action, fields, db)`. Use `db.run(sql, params)` for changes and `db.all(sql, params)` for reads. Return JSON state on every action, including `load`.
+- `view.js` exports `render(state)` returning an HTML string. Use named inputs in a `<form data-action="add">` or buttons like `<button data-action="remove" data-id="1">`. The host sanitizes output and handles interactions.
+- Optional files include `style.css` and local JavaScript modules. Static imports can use local modules, `lodash`, `dayjs` and `decimal.js`. Run `npm run build:workers` after changing the pinned packages or worker sources and `npm run build:workers -- --check` to verify the packaged assets.
+
+The handler and SQLite run in separate disposable browser workers inside a sandboxed frame. This mode has no server hosting, external database connections, arbitrary package installs or access to your connectors. Timeouts and size limits apply. Browser workers share device resources, so unusually large computations can still affect the tab. Keep secrets out of files, checks and prompts.
+
 ## Getting started with Code
 
 Choose **Code** on the web or desktop and type a question, paste a snippet or attach a file. The suggestions fill the prompt for you to edit. Chats stay on this device. Choose **New chat** to start another one.

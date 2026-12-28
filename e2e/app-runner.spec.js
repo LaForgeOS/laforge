@@ -1,0 +1,229 @@
+import { test, expect } from './test.js';
+import { readFileSync } from 'fs';
+import { join } from 'path';
+
+const headers = readFileSync(join(__dirname, '..', '_headers'), 'utf8');
+function policy(path) {
+  return headers.split('\n' + path + '\n')[1].split('\n\n')[0].match(/Content-Security-Policy: (.+)/)[1];
+}
+
+const files = {
+  'schema.sql': 'CREATE TABLE notes(id INTEGER PRIMARY KEY, title TEXT, category TEXT);',
+  'format.js': 'import _ from "lodash"; export const format = text => _.escape(text);',
+  'server.js': `export async function handle(action, fields, db) {
+    if (action === 'add') await db.run("INSERT INTO notes(title,category) VALUES (?,?)", [fields.title, fields.category]);
+    if (action === 'remove') await db.run("DELETE FROM notes WHERE id=?", [fields.id]);
+    return { notes: await db.all("SELECT * FROM notes ORDER BY id") };
+  }`,
+  'view.js': `import {format} from "./format.js";
+  export function render(state) {
+    return '<h1>Notes</h1><span hidden>Private</span><form data-action="add"><label>Title<input name="title" required></label>'
+      + '<select name="category"><option>Work</option><option>Home</option></select>'
+      + '<button type="submit">Add</button></form>'
+      + state.notes.map(n => '<p>' + format(n.title) + ' <button data-action="remove" data-id="' + n.id + '">Delete</button></p>').join('');
+  }`,
+};
+
+test.beforeEach(async ({ page, baseURL }) => {
+  const local = new URL(baseURL).origin;
+  await page.route(url => url.origin !== local, route => route.abort());
+  await page.routeWebSocket(/.*/, socket => socket.close());
+  for (const [path, url] of [['/app/*', /\/app\/(index\.html)?(\?.*)?$/], ['/public/app-frame.html', /\/public\/app-frame\.html(\?.*)?$/]]) {
+    await page.route(url, async route => {
+      const res = await route.fetch();
+      await route.fulfill({ response: res, headers: { ...res.headers(), 'content-security-policy': policy(path) } });
+    });
+  }
+  await page.goto('./#/');
+  await page.evaluate(async () => {
+    if (typeof AppRunner === 'undefined') await LazyViews.load('AppWorkbench');
+  });
+  await page.waitForFunction(() => typeof AppRunner !== 'undefined');
+});
+
+test('submits real controls and checks database rows independently in a disposable app', async ({ page }) => {
+  const result = await page.evaluate(async project => {
+    const app = await AppRunner.open(project);
+    const initial = app.state;
+    const before = await app.query('SELECT total_changes() AS n');
+    const first = await app.act('add', { title: 'One & <two>', category: 'Home' });
+    const inserted = await app.query('SELECT total_changes() AS n');
+    await app.act('add', { title: "Three's", category: 'Work' });
+    const rows = await app.query('SELECT * FROM notes ORDER BY id');
+    const blocked = [];
+    for (const sql of ['DELETE FROM notes', 'SELECT * FROM notes; DELETE FROM notes']) {
+      try { await app.query(sql); } catch (e) { blocked.push(e.message); }
+    }
+    const after = await app.act('remove', { id: '2' });
+    const reload = await app.act('load', {});
+    const saved = await app.query('SELECT title FROM notes');
+    app.close();
+    const fresh = await AppRunner.open(project);
+    const other = await fresh.query('SELECT * FROM notes');
+    fresh.close();
+    return { initial, before, first, inserted, rows, blocked, after, reload, saved, other };
+  }, files);
+  expect(result.initial.value).toEqual({ notes: [] });
+  expect(result.initial.actions).toEqual(['add']);
+  expect(result.initial.text).not.toContain('Private');
+  expect(result.before).toEqual([{ n: 0 }]);
+  expect(result.inserted).toEqual([{ n: 1 }]);
+  expect(result.first.text).toContain('One & <two>');
+  expect(result.first.actions).toEqual(['add', 'remove']);
+  expect(result.rows).toEqual([{ id: 1, title: 'One & <two>', category: 'Home' }, { id: 2, title: "Three's", category: 'Work' }]);
+  expect(result.blocked).toHaveLength(2);
+  expect(result.after).toEqual(result.first);
+  expect(result.reload).toEqual(result.after);
+  expect(result.saved).toEqual([{ title: 'One & <two>' }]);
+  expect(result.other).toEqual([]);
+  await expect(page.locator('.nc-app-frame')).toHaveCount(0);
+});
+
+test('checks only painted text and buttons that can receive clicks', async ({ page }) => {
+  const result = await page.evaluate(async project => {
+    const html = '<h1>Notes</h1><section class="gone"><span>Invisible</span><button data-action="ghost">Ghost</button></section>'
+      + '<span class="clear">Secret</span><span class="tiny">Tiny</span>'
+      + '<button class="blocked" data-action="blocked">Read only</button><button data-action="real">Visible</button>';
+    const app = await AppRunner.open({
+      ...project,
+      'style.css': '.gone{opacity:0}.clear{color:transparent}.tiny{font-size:0}.blocked{pointer-events:none}',
+      'view.js': 'export function render(){return ' + JSON.stringify(html) + '}',
+    });
+    const state = app.state;
+    const errors = [];
+    for (const action of ['ghost', 'blocked']) {
+      try { await app.act(action, {}); }
+      catch (e) { errors.push(e.message); }
+    }
+    app.close();
+    return { state, errors };
+  }, files);
+  expect(result.state.actions).toEqual(['real']);
+  expect(result.state.text).toContain('Notes');
+  expect(result.state.text).toContain('Read only');
+  expect(result.state.text).toContain('Visible');
+  expect(result.state.text).not.toMatch(/Invisible|Ghost|Secret|Tiny/);
+  expect(result.errors).toHaveLength(2);
+  for (const message of result.errors) expect(message).toContain('No available button');
+});
+
+test('a mounted preview responds to real clicks and displays errors inside the sandbox', async ({ page }) => {
+  await page.evaluate(async project => {
+    const mount = document.createElement('div');
+    mount.id = 'preview-test';
+    mount.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:white';
+    document.body.appendChild(mount);
+    window.preview = await AppRunner.open(project, { mount });
+    mount.firstChild.style.cssText = 'width:100%;height:100%;border:none';
+  }, { ...files, 'style.css': 'h1 {color:rgb(150, 51, 11)}' });
+  const iframe = page.frameLocator('#preview-test iframe');
+  await expect(iframe.getByRole('heading')).toHaveCSS('color', 'rgb(150, 51, 11)');
+  await iframe.getByLabel('Title').fill('New note');
+  await iframe.getByRole('button', { name: 'Add' }).click();
+  await expect(iframe.getByText('New note')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.preview.state.value.notes.length)).toBe(1);
+  await page.evaluate(() => window.preview.act('missing', {}).catch(() => {}));
+  await expect(iframe.getByRole('alert')).toContainText('No available button');
+  await iframe.getByRole('button', { name: 'Delete' }).click();
+  await expect(iframe.getByText('New note')).toHaveCount(0);
+  await expect(iframe.getByRole('alert')).toBeHidden();
+  await page.evaluate(() => window.preview.close());
+});
+
+test('keeps execution opaque and rejects active HTML before insertion', async ({ page }) => {
+  const reached = [];
+  page.on('request', request => { if (request.url().includes('/preview-canary')) reached.push(request.url()); });
+  const result = await page.evaluate(async project => {
+    localStorage.setItem('app-test-private', 'hidden');
+    const app = await AppRunner.open({
+      ...project,
+      'server.js': `export async function handle(action, fields, db) {
+        return { html: fields.html || "", APIs: [typeof localStorage, typeof Worker, typeof fetch, typeof EventSource, typeof postMessage] };
+      }`,
+      'view.js': `export function render(state) {
+        return state.html || '<form data-action="show"><input name="html"><button>Show</button></form>';
+      }`,
+    });
+    const blocked = [];
+    for (const html of [
+      '<script>self.postMessage("fake")</script>', '<img src="/preview-canary.png">', '<svg onload="alert(1)"></svg>',
+      '<button onclick="alert(1)">BAD</button>', '<form action="/preview-canary"><button>BAD</button></form>',
+      '<a href="/preview-canary">BAD</a>', '<div style="display:none">BAD</div>', '<input type="file">',
+    ]) {
+      try { await app.act('show', { html }); } catch (e) { blocked.push(e.message); }
+    }
+    const sandbox = document.querySelector('iframe.nc-app-frame').getAttribute('sandbox');
+    const original = app.state;
+    app.close();
+    let cssError;
+    try {
+      await AppRunner.open({ ...project, 'style.css': '@import "/preview-canary.css"; button { background-image:url(/preview-canary.png) }' });
+    } catch (e) { cssError = e.message; }
+    return { blocked, sandbox, original, cssError };
+  }, files);
+  expect(result.original.value.APIs).toEqual(Array(5).fill('undefined'));
+  expect(result.original.actions).toEqual(['show']);
+  expect(result.blocked).toHaveLength(8);
+  for (const msg of result.blocked) expect(msg).toContain('Unsupported');
+  expect(result.sandbox).toBe('allow-scripts');
+  expect(result.cssError).toContain('local styles');
+  expect(reached).toEqual([]);
+});
+
+test('distinguishes a failed runtime download from app code and validation failures', async ({ page }) => {
+  const failures = await page.evaluate(async project => {
+    const errors = [];
+    for (const overrides of [
+      { 'server.js': 'import "unavailable";' },
+      { 'schema.sql': 'CREATE TABLE invalid (' },
+      { 'server.js': 'export function handle(){return [Infinity]}' },
+      { 'view.js': 'export function render(){return "x".repeat(60001)}' },
+      { '../server.js': 'no' },
+    ]) {
+      try { (await AppRunner.open({ ...project, ...overrides })).close(); }
+      catch (e) { errors.push({ message: e.message, infrastructure: !!e.infrastructure }); }
+    }
+    const app = await AppRunner.open(project);
+    for (const [action, fields] of [['add', {}], ['add', { wrong: 'x' }], ['remove', { id: '1' }]]) {
+      try { await app.act(action, fields); }
+      catch (e) { errors.push({ message: e.message, infrastructure: !!e.infrastructure }); }
+    }
+    app.close();
+    const original = AppAssets.load;
+    try {
+      AppAssets.load = async () => { throw new Error('Network test'); };
+      await AppRunner.open(project);
+    } catch (e) { errors.push({ message: e.message, infrastructure: !!e.infrastructure }); }
+    finally { AppAssets.load = original; }
+    return errors;
+  }, files);
+  expect(failures).toHaveLength(9);
+  expect(failures.slice(0, 8).every(e => !e.infrastructure)).toBe(true);
+  expect(failures.at(-1)).toMatchObject({ infrastructure: true });
+  await expect(page.locator('.nc-app-frame')).toHaveCount(0);
+});
+
+test('aborts an active worker and stops a hung app without affecting the next session', async ({ page }) => {
+  const errors = await page.evaluate(async project => {
+    const controller = new AbortController();
+    const app = await AppRunner.open({
+      ...project,
+      'server.js': 'export function handle(action){ if(action === "add") while(true){} return {notes:[]}; }',
+    }, { signal: controller.signal });
+    const errors = [];
+    const adding = app.act('add', { title: 'One' });
+    setTimeout(() => controller.abort(), 100);
+    try { await adding; } catch (e) { errors.push(e.name); }
+    try { await AppRunner.open(project, { signal: controller.signal }); } catch (e) { errors.push(e.name); }
+    try {
+      await AppRunner.open({ ...project, 'server.js': 'export async function handle(){await new Promise(() => {})}' });
+    } catch (e) { errors.push(e.message); }
+    const fresh = await AppRunner.open(project);
+    const rows = await fresh.query('SELECT * FROM notes');
+    fresh.close();
+    return { errors, rows };
+  }, files);
+  expect(errors.errors).toEqual(['AbortError', 'AbortError', 'The app took too long to respond.']);
+  expect(errors.rows).toEqual([]);
+  await expect(page.locator('.nc-app-frame')).toHaveCount(0);
+});

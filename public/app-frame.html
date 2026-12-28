@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' data:; worker-src data:; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>App preview</title>
+<style>
+  body { margin:0; font:15px/1.5 system-ui,sans-serif; color:#20312e; background:#fafbf9; }
+  #status { margin:0; padding:16px; }
+  #status[role=alert] { position:fixed; inset:auto 0 0; z-index:2147483647; color:#732717; background:#fff1eb; border-top:1px solid #e6bfb5; overflow-wrap:anywhere; }
+  #host { position:relative; z-index:0; isolation:isolate; }
+</style>
+</head>
+<body>
+<div id="host"></div>
+<p id="status" role="status">Starting app…</p>
+<template id="base">
+  <style>
+    * { box-sizing:border-box; }
+    #app { max-width:900px; margin:auto; padding:clamp(14px,4vw,36px); overflow-wrap:anywhere; }
+    h1,h2,h3,p { margin:0 0 1rem; }
+    h1,h2,h3 { line-height:1.2; letter-spacing:-.025em; }
+    form { display:flex; flex-wrap:wrap; gap:12px; align-items:end; margin:1rem 0; }
+    label { display:grid; gap:4px; font-size:.9rem; font-weight:550; }
+    input,textarea,select,button { font:inherit; color:inherit; background:white; border:1px solid #bdcbc6; border-radius:8px; padding:.55rem .8rem; max-width:100%; }
+    button,input[type=submit] { cursor:pointer; background:#14634f; color:white; border-color:transparent; font-weight:600; }
+    button:hover,input[type=submit]:hover { filter:brightness(.9); }
+    :disabled { opacity:.5; cursor:default; }
+    :focus-visible { outline:3px solid #489881; outline-offset:2px; }
+    ul,ol { padding-left:1.35rem; }
+    li { margin:.65rem 0; }
+    table { width:100%; border-collapse:collapse; }
+    th,td { text-align:left; border-bottom:1px solid #dae1de; padding:10px 6px; }
+    th { color:#446059; font-size:.9rem; }
+    pre { white-space:pre-wrap; }
+  </style>
+</template>
+<script>
+(() => {
+  'use strict';
+  // Only this frame builds DOM. The program and SQLite each live in
+  // their own worker and receive distinct channels for app calls and
+  // independent database checks.
+  const status = document.getElementById('status');
+  const shadow = document.getElementById('host').attachShadow({ mode: 'open' });
+  const root = document.createElement('div');
+  root.id = 'app';
+  shadow.append(document.getElementById('base').content.cloneNode(true), root);
+  const workers = [];
+  let control, program, database, busy = false, stopped = false;
+  const infra = message => Object.assign(new Error(message), { infrastructure: true });
+  const actionName = /^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,63}$/;
+  const names = s => new Set(s.split(' '));
+  const tags = names('main section article header footer nav aside div span p strong b i em small mark time code pre blockquote br hr h1 h2 h3 h4 h5 h6 ul ol li dl dt dd details summary table caption thead tbody tfoot tr th td form fieldset legend label input textarea select option optgroup button output progress meter');
+  const attributes = names('class id title role aria-label aria-labelledby aria-describedby aria-live aria-hidden aria-pressed hidden disabled readonly required checked selected multiple placeholder min max step maxlength minlength rows cols colspan rowspan scope for value');
+  const inputs = names('text search number date time datetime-local month week range checkbox radio hidden submit');
+  const blockedNames = names('attributes childNodes querySelector querySelectorAll getAttribute setAttribute reportValidity dispatchEvent matches closest append constructor __proto__ prototype');
+  const htmlNS = 'http://www.w3.org/1999/xhtml';
+
+  // Parse into a detached, inert template. None of its nodes ever enter
+  // the page. Rebuild plain HTML controls from a finite vocabulary only.
+  function render(html) {
+    if (typeof html !== 'string' || html.length > 60000) throw new Error('Expected up to 60,000 characters of HTML.');
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    let nodes = 0;
+    const clean = document.createDocumentFragment();
+    function copy(source, target, depth) {
+      if (depth > 40) throw new Error('The view is nested too deeply.');
+      for (const node of source.childNodes) {
+        if (++nodes > 3000) throw new Error('The view has too many elements.');
+        if (node.nodeType === Node.TEXT_NODE) {
+          target.append(document.createTextNode(node.data));
+          continue;
+        }
+        if (node.nodeType !== Node.ELEMENT_NODE) continue;
+        const tag = node.localName;
+        if (node.namespaceURI !== htmlNS || !tags.has(tag)) throw new Error('Unsupported element in view: ' + tag);
+        const el = document.createElement(tag);
+        for (const attr of node.attributes) {
+          const { name, value } = attr;
+          if (name === 'type') {
+            if (!(tag === 'input' && inputs.has(value)) && !(tag === 'button' && (value === 'button' || value === 'submit')))
+              throw new Error('Unsupported control type: ' + value);
+          } else if (name === 'name') {
+            if (!['input', 'textarea', 'select', 'button'].includes(tag) || !/^[\w.:-]{1,80}$/.test(value) || blockedNames.has(value))
+              throw new Error('Unsupported control name.');
+          } else if (name === 'data-action') {
+            if (!['form', 'button', 'input'].includes(tag) || !actionName.test(value)) throw new Error('Use a named form or button action.');
+          } else if (name !== 'data-id' && !attributes.has(name)) {
+            throw new Error('Unsupported attribute in view: ' + name);
+          }
+          el.setAttribute(name, value);
+        }
+        if (tag === 'form' || tag === 'input' || tag === 'textarea') el.setAttribute('autocomplete', 'off');
+        copy(node, el, depth + 1);
+        target.append(el);
+      }
+    }
+    copy(template.content, clean, 0);
+    root.replaceChildren(clean);
+  }
+
+  // innerText includes transparent text and click() can activate a button
+  // a pointer can't reach. Check the rendered controls and their parents.
+  const parentOf = Object.getOwnPropertyDescriptor(Node.prototype, 'parentElement').get;
+  function transparent(el, memo) {
+    if (!el) return false;
+    if (!memo.has(el)) {
+      const style = getComputedStyle(el);
+      memo.set(el, style.opacity === '0' || style.contentVisibility === 'hidden' ||
+        /opacity\(0(?:\.0+)?%?\)/.test(style.filter) ||
+        transparent(parentOf.call(el) || (el === root ? shadow.host : null), memo));
+    }
+    return memo.get(el);
+  }
+
+  function visible(el, memo = new WeakMap()) {
+    if (el.matches(':disabled') || transparent(el, memo)) return false;
+    const style = getComputedStyle(el);
+    const box = el.getBoundingClientRect();
+    return box.width > 0 && box.height > 0 && style.visibility === 'visible' && style.pointerEvents !== 'none';
+  }
+
+  function visibleText() {
+    const memo = new WeakMap();
+    if (transparent(root, memo) || getComputedStyle(root).display === 'none') return '';
+    const clear = color => color === 'transparent' || /^rgba\([^)]*,\s*0\)$|\/\s*0\)$/.test(color);
+    const omit = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const el = node.parentElement;
+      const style = getComputedStyle(el);
+      if (transparent(el, memo) || style.fontSize === '0px' || clear(style.color) || clear(style.webkitTextFillColor))
+        omit.push([node, node.data]);
+    }
+    // Keep the browser's inline spacing, table cells and line breaks.
+    // Restore every node synchronously before the next paint.
+    try {
+      for (const [node] of omit) node.data = '';
+      return root.innerText.replace(/\s+/g, ' ').trim();
+    } finally {
+      for (const [node, data] of omit) node.data = data;
+    }
+  }
+
+  function routes() {
+    const list = [];
+    const memo = new WeakMap();
+    for (const button of root.querySelectorAll('button, input[type=submit]')) {
+      const form = button.form;
+      const action = button.getAttribute('data-action') || form?.getAttribute('data-action');
+      if (action && visible(button, memo)) list.push({ action, button, form });
+    }
+    return list;
+  }
+
+  function recordId({ button, form }) {
+    return button.getAttribute('data-id') ?? form?.getAttribute('data-id') ??
+      form?.querySelector('input[type=hidden][name=id]')?.value;
+  }
+
+  function fill({ action, fields }) {
+    const choices = routes().filter(r => r.action === action);
+    const route = fields.id == null ? choices[0] :
+      choices.find(r => recordId(r) === String(fields.id)) || choices.find(r => recordId(r) == null);
+    if (!route) throw new Error('No available button for action ' + action + '.');
+    const { form, button } = route;
+    const controls = form ? [...form.querySelectorAll('input[name],textarea[name],select[name]')] : [];
+    for (const [key, value] of Object.entries(fields)) {
+      if (key === 'id' && recordId(route) != null) continue;
+      if (key === button.name && String(value) === button.value) continue;
+      const group = controls.filter(el => el.name === key && !el.matches(':disabled'));
+      if (!group.length) throw new Error('No field named ' + key + ' for ' + action + '.');
+      for (const el of group) {
+        if (el.type === 'radio') el.checked = el.value === String(value);
+        else if (el.type === 'checkbox') el.checked = value === true || String(value) === el.value || String(value) === 'true';
+        else if (el.type === 'hidden' || el.readOnly) {
+          if (el.value !== String(value)) throw new Error('Cannot change the fixed field ' + key + '.');
+        } else {
+          el.value = String(value);
+          if (el.value !== String(value)) throw new Error('Invalid value for ' + key + '.');
+        }
+      }
+    }
+    return button;
+  }
+
+  // User and test clicks follow the same path. No browser navigation or
+  // native form POST. The sandbox has no allow-forms permission.
+  let automatic = false, clicked;
+  function submit(form, button) {
+    if (!button || !visible(button)) return;
+    const action = button.getAttribute('data-action') || form?.getAttribute('data-action');
+    if (!action || (form && !form.reportValidity())) return;
+    const fields = form ? Object.fromEntries(new FormData(form)) : {};
+    if (button.name) fields[button.name] = button.value;
+    const id = recordId({ button, form });
+    if (id != null) fields.id = id;
+    if (automatic) clicked = { action, fields };
+    else run({ type: 'manual', action, fields });
+  }
+  root.addEventListener('submit', e => {
+    e.preventDefault();
+    submit(e.target, e.submitter || e.target.querySelector('button,input[type=submit]'));
+  });
+  root.addEventListener('click', e => {
+    const button = e.target.closest('button,input[type=submit]');
+    if (!button) return;
+    e.preventDefault();
+    if (button.form) button.form.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: button }));
+    else submit(null, button);
+  });
+  root.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || !e.target.matches('input') || !e.target.form) return;
+    e.preventDefault();
+    e.target.form.querySelector('button,input[type=submit]')?.click();
+  });
+
+  function startWorker(source, data, rpc) {
+    if (typeof source !== 'string' || !source || source.length > 4000000) throw infra('Missing app runtime.');
+    const channel = new MessageChannel();
+    const worker = new Worker('data:text/javascript;charset=utf-8,' + encodeURIComponent(source));
+    workers.push(worker);
+    worker.onerror = e => { e.preventDefault(); fail(infra('The isolated app worker could not run.'), true); };
+    worker.postMessage(data, [channel.port2, rpc]);
+    return channel.port1;
+  }
+
+  function response(port, request) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        const error = new Error('The app took too long to respond.');
+        error.fatal = true;
+        reject(error);
+      }, request ? 10000 : 5000);
+      port.onmessage = ({ data }) => {
+        clearTimeout(timer);
+        port.onmessage = null;
+        if (data.error) reject(data.infrastructure ? infra(data.error) : new Error(data.error));
+        else if (!request && !data.ready) reject(infra('The app runtime was not ready.'));
+        else resolve(data);
+      };
+      if (request) port.postMessage(request);
+    });
+  }
+
+  function fail(error, fatal, manual = false) {
+    if (stopped) return;
+    const message = String(error?.message || 'Could not run the app.').slice(0, 1000);
+    status.hidden = false;
+    status.setAttribute('role', 'alert');
+    status.textContent = message;
+    control.postMessage({ error: message, infrastructure: !!error?.infrastructure, fatal, manual });
+    if (fatal) {
+      stopped = true;
+      for (const worker of workers) worker.terminate();
+      database?.close();
+      program?.close();
+    }
+  }
+
+  async function run(job) {
+    const manual = job.type === 'manual';
+    if (stopped) return;
+    if (busy) {
+      if (!manual) fail(new Error('An action is still running.'), false);
+      return;
+    }
+    busy = true;
+    try {
+      if (job.type === 'query') {
+        const { rows } = await response(database, { sql: job.sql });
+        if (!Array.isArray(rows)) throw new Error('Invalid database response.');
+        control.postMessage({ rows });
+        return;
+      }
+      let { action, fields } = job;
+      if (!manual && action !== 'load') {
+        const button = fill(job);
+        clicked = null;
+        automatic = true;
+        try { button.click(); } finally { automatic = false; }
+        if (!clicked) throw new Error('The form did not submit. Check the required fields.');
+        ({ action, fields } = clicked);
+      }
+      if (action === 'load') fields = {};
+      if (JSON.stringify(fields).length > 50000) throw new Error('The submitted form is too large.');
+      const { value, html } = await response(program, { action, fields });
+      render(html);
+      status.hidden = true;
+      const text = visibleText();
+      const actions = [...new Set(routes().map(r => r.action))];
+      control.postMessage({ manual, state: { value, text, actions } });
+    } catch (error) {
+      fail(error, !!(error.fatal || error.infrastructure), manual);
+    } finally { busy = false; }
+  }
+
+  window.addEventListener('message', async e => {
+    if (control || e.source !== window.parent || e.source === window || e.data?.type !== 'nice-app-open' || !e.ports[0]) return;
+    control = e.ports[0];
+    const { files, assets } = e.data;
+    try {
+      if (files['style.css']) {
+        const css = files['style.css'];
+        // Keep even attempted external loads out of the stylesheet.
+        // The frame's CSP independently refuses every network request.
+        if (/\\|@import|@font-face|(?:url|src|image|image-set)\s*\(/i.test(css.replace(/\/\*[\s\S]*?\*\//g, '')))
+          throw new Error('Use local styles without imports, URLs or CSS escapes.');
+        const style = document.createElement('style');
+        style.textContent = css;
+        shadow.insertBefore(style, root);
+      }
+      const rpc = new MessageChannel();
+      database = startWorker(assets.database, { schema: files['schema.sql'] }, rpc.port1);
+      await response(database);
+      program = startWorker(assets.program, { files }, rpc.port2);
+      await response(program);
+      control.onmessage = event => run(event.data);
+      await run({ action: 'load', fields: {} });
+    } catch (error) { fail(error, true); }
+  });
+})();
+</script>
+</body>
+</html>
