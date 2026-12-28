@@ -307,6 +307,25 @@ describe('AppCheck visual inspection', () => {
     expect(io.send).not.toHaveBeenCalled();
   });
 
+  it('removes a repeated stylesheet name before testing and exporting a model repair', async () => {
+    const app = session();
+    app.state.visual.issues.push('mobile 390×844 · Horizontal overflow');
+    const css = 'form { display: flex; flex-direction: column; }';
+    const { io } = harness(source + '\n' + block('css style.css', 'style.css\n' + css));
+    io.open.mockResolvedValueOnce(app);
+    const result = await AppCheck.run(source + '\n' + fixed, io);
+    expect(io.open.mock.calls[1][0]['style.css']).toBe(css);
+    expect(result.appBuild.files['style.css']).toBe(css);
+  });
+
+  it('keeps a user stylesheet verbatim, even with a filename-like first line', async () => {
+    const css = 'style.css\nform { display: block; }';
+    const { io } = harness();
+    const result = await AppCheck.run([source, block('css style.css', css), fixed].join('\n'), io);
+    expect(result.appBuild.files['style.css']).toBe(css);
+    expect(io.send).not.toHaveBeenCalled();
+  });
+
   it('sends only diagnostic text and keeps the tested database code during UI repairs', async () => {
     const app = session();
     app.state.visual = { issues: ['mobile 390×844 · Horizontal overflow'], desktop: 'private-png', mobile: 'private-png' };

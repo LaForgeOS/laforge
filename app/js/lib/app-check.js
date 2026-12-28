@@ -100,7 +100,12 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
           /\bfunction\s+handle\b/.test(b.code) ? 'server.js' : /\bfunction\s+render\b/.test(b.code) ? 'view.js' : '');
       }
       if (!path || Object.hasOwn(files, path) || path === '__proto__') throw new Error('Give each file one unique name after its language, like js server.js.');
-      files[path] = b.code.replace(/\n$/, '');
+      // A model sometimes repeats the filename inside its CSS fence. Browsers
+      // treat that line as part of the first selector and silently skip the rule.
+      const body = candidate && path === 'style.css'
+        ? b.code.replace(/^\s*style\.css[ \t]*(?:\r?\n|$)/, '')
+        : b.code;
+      files[path] = body.replace(/\n$/, '');
     }
     request = (request + text.slice(at)).trim();
     if (!candidate && /^\s*check\s*:/im.test(request)) throw new Error(SAMPLE);
