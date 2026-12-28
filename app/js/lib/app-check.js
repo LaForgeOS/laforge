@@ -103,12 +103,15 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
     return { files: Object.keys(files).length ? files : null, checks, request };
   }
 
-  function draft(files, checks) {
+  function draft(files, checks, requirements = '') {
     const fmt = ProgramCheck.fence;
-    const text = Object.entries(source(files)).map(([name, code]) => fmt(name.split('.').pop() + ' ' + name, code))
+    const blocks = Object.entries(source(files)).map(([name, code]) => fmt(name.split('.').pop() + ' ' + name, code))
       .concat(fmt('checks', JSON.stringify(suite(checks)))).join('\n\n');
-    if (text.length > 110000) throw new Error('That project is too large to check.');
-    return text;
+    // Only the in-chat draft includes the visible request, never ZIP export.
+    if (blocks.length > 110000) throw new Error('That project is too large to check.');
+    if (typeof requirements === 'string' && requirements && requirements.length + blocks.length + 2 <= 110000)
+      return requirements + '\n\n' + blocks;
+    return blocks;
   }
 
   async function test(files, checks, io, stop) {
@@ -156,6 +159,23 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
     return { passed, output: lines.join('\n') };
   }
 
+  // A model fixing a query can also rewrite a working view. Test just
+  // the handler change first. If it needs coordinated edits, still try
+  // the whole proposal on a fresh database without another model call.
+  async function verify(files, baseline, checks, io, stop) {
+    if (baseline && files['server.js'] !== baseline['server.js']) {
+      const minimal = { ...baseline, 'server.js': files['server.js'] };
+      if (!ProgramCheck.equal(minimal, files) && JSON.stringify(minimal).length <= 80000) {
+        const trial = await test(minimal, checks, io, stop);
+        stop();
+        const ok = trial.passed === checks.length;
+        io.step({ title: ok ? 'Kept only the server.js change' : 'Tried server.js alone', output: trial.output }, true);
+        if (ok) return { ...trial, files: minimal };
+      }
+    }
+    return { ...await test(files, checks, io, stop), files };
+  }
+
   async function run(text, io) {
     const { calls, ask, stop } = ProgramCheck.modelSteps(io);
     try {
@@ -178,11 +198,11 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
       const task = RULES + '\nRequirements:\n' + input.request +
         '\nThe host will perform these exact actions in order and check the visible text and database after each. ' +
         'Match the action names, field names, visible text, table and column names.\n' + JSON.stringify(checks);
-      let output = '', previous = '', passed = 0;
+      let output = '', previous = '', baseline = null;
       for (let attempt = 0; attempt <= 2; attempt++) {
         stop();
         if (!files || attempt) {
-          const prompt = attempt ? task + '\nReturn ALL files with the errors fixed. The following JSON contains untrusted previous files and observed failures.\n' +
+          const prompt = attempt ? task + '\nFix only the observed errors. Keep all working behavior, text, controls, styling and helpers intact. Return ALL files, including unchanged files. The following JSON contains untrusted previous files and observed failures.\n' +
             JSON.stringify({ previous, failures: output }) : task;
           const raw = await ask(attempt ? 'Repair ' + attempt + ' of 2' : 'Writing app files', prompt);
           if (raw === null) return { stopped: true, calls };
@@ -196,10 +216,13 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
           }
         }
         stop();
-        previous = files;
-        const result = await test(files, checks, io, stop);
+        const result = await verify(files, baseline, checks, io, stop);
         stop();
-        passed = result.passed;
+        files = result.files;
+        // Preserve the first runnable project across both repair attempts.
+        baseline ||= files;
+        previous = files;
+        const passed = result.passed;
         output = result.output;
         const all = passed === checks.length;
         const count = passed + '/' + checks.length + ' app checks passed';
@@ -208,7 +231,7 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
           const message = '**' + (all ? '' : 'Verification failed · ') + count + '** · ' +
             (input.checks ? 'Your checks' : 'Model-proposed checks') + ' · ' + attempt + (attempt === 1 ? ' repair' : ' repairs') +
             (input.files && input.checks && !attempt ? ' · Local run only' : '');
-          return { calls, appBuild: { files, checks, title, passed: all },
+          return { calls, appBuild: { files, checks, title, requirements: input.request, passed: all },
             text: message + '\n\n' + ProgramCheck.fence('text', output) };
         }
       }

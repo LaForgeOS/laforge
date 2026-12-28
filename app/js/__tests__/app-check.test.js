@@ -126,7 +126,7 @@ describe('AppCheck verification', () => {
     const wrongScreen = session({ text: '2/2 checks passed!' });
     io.open.mockResolvedValueOnce(wrongRows).mockResolvedValueOnce(wrongScreen);
     const result = await AppCheck.run(request, io);
-    expect(result.appBuild).toEqual({ files, checks, title: 'Notebook', passed: true });
+    expect(result.appBuild).toEqual({ files, checks, title: 'Notebook', passed: true, requirements: request });
     expect(result.text).toContain('2/2 app checks passed');
     expect(result.text).toContain('2 repairs');
     expect(io.send.mock.calls[2][0]).toContain('Pine');
@@ -162,6 +162,77 @@ describe('AppCheck verification', () => {
     expect(result.appBuild.files).toEqual(big);
     expect(result.appBuild.checks).toEqual(tests);
     expect(result.appBuild.passed).toBe(true);
+  });
+});
+
+describe('AppCheck minimal repairs', () => {
+  const original = {
+    ...files,
+    'server.js': files['server.js'].replace('INSERT INTO notes', 'INSERT INTO missing_table'),
+    'style.css': 'form { display: grid; }',
+    'format.js': 'export const format = title => title.trim();',
+  };
+  const proposed = {
+    ...files,
+    'view.js': 'export function render(rows) { return "<main>" + rows[0].title + "</main>"; }',
+    'style.css': 'form { display: flex; }',
+  };
+  const minimal = { ...original, 'server.js': proposed['server.js'] };
+  const asFiles = project => Object.entries(project).map(([path, body]) => block(path, body)).join('\n\n');
+  const recheck = AppCheck.draft(original, checks, request);
+
+  function failedApp() {
+    const app = session();
+    app.act.mockRejectedValueOnce(new Error('no such table: missing_table'));
+    return app;
+  }
+
+  it('retains the original interface, styles and helpers when just the server fix passes', async () => {
+    const { io } = harness(plan, asFiles(original), asFiles(proposed));
+    const first = failedApp(), probe = session();
+    io.open.mockResolvedValueOnce(first).mockResolvedValueOnce(probe);
+    const result = await AppCheck.run(request, io);
+    expect(io.open.mock.calls.map(([project]) => project)).toEqual([original, minimal]);
+    expect(probe.act.mock.calls).toEqual([['add', add.fields], ['load', {}]]);
+    expect(result.appBuild.files).toEqual(minimal);
+    expect(result.appBuild).toMatchObject({ checks, passed: true, requirements: request });
+    expect(result.text).toContain('1 repair');
+    expect(result.calls.map(c => c.id)).toEqual([1, 2, 3]);
+    expect(io.send).toHaveBeenCalledTimes(3);
+    for (const app of [first, probe]) expect(app.close).toHaveBeenCalledOnce();
+  });
+
+  it('tries the full repair on another fresh database if the new server needs the new view', async () => {
+    const { io } = harness(asFiles(proposed));
+    const first = failedApp(), incompatible = session({ text: 'Missing title' }), full = session();
+    io.open.mockResolvedValueOnce(first).mockResolvedValueOnce(incompatible).mockResolvedValueOnce(full);
+    const result = await AppCheck.run(recheck, io);
+    expect(io.open.mock.calls.map(([project]) => project)).toEqual([original, minimal, proposed]);
+    expect(result.appBuild.files).toEqual(proposed);
+    expect(result.appBuild).toMatchObject({ checks, passed: true, requirements: request });
+    expect(result.text).toContain('1 repair');
+    expect(result.calls).toEqual([{ id: 1 }]);
+    expect(io.send).toHaveBeenCalledOnce();
+    expect(io.send.mock.calls[0][0]).toContain(request);
+    for (const app of [first, incompatible, full]) expect(app.close).toHaveBeenCalledOnce();
+    for (const app of [incompatible, full]) {
+      expect(app.act.mock.calls).toEqual([['add', add.fields], ['load', {}]]);
+      expect(app.query.mock.calls.map(([sql]) => sql)).toEqual([changes, changes, add.sql, load.sql]);
+    }
+  });
+
+  it('stops after a failed server-only check without opening the full proposal or paying for another repair', async () => {
+    const { io } = harness(asFiles(proposed));
+    let running = true;
+    io.active = () => running;
+    const first = failedApp(), probe = session({ actual: [] });
+    probe.close.mockImplementation(() => { running = false; });
+    io.open.mockResolvedValueOnce(first).mockResolvedValueOnce(probe);
+    const result = await AppCheck.run(recheck, io);
+    expect(result).toEqual({ stopped: true, calls: [{ id: 1 }] });
+    expect(io.open.mock.calls.map(([project]) => project)).toEqual([original, minimal]);
+    expect(io.send).toHaveBeenCalledOnce();
+    for (const app of [first, probe]) expect(app.close).toHaveBeenCalledOnce();
   });
 });
 
