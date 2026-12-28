@@ -26,10 +26,10 @@ const changes = 'SELECT total_changes() AS n';
 function session({ text = 'Maple', actual = rows, writeOn = 'add' } = {}) {
   let total = 7; // Schema setup may have already changed rows.
   return {
-    state: { text },
+    state: { text, accessibility: [] },
     act: vi.fn(async action => {
       if (action === writeOn) total++;
-      return { text };
+      return { text, accessibility: [] };
     }),
     query: vi.fn(async sql => sql === changes ? [{ n: total }] : actual),
     close: vi.fn(),
@@ -233,6 +233,23 @@ describe('AppCheck minimal repairs', () => {
     expect(io.open.mock.calls.map(([project]) => project)).toEqual([original, minimal]);
     expect(io.send).toHaveBeenCalledOnce();
     for (const app of [first, probe]) expect(app.close).toHaveBeenCalledOnce();
+  });
+});
+
+describe('AppCheck accessibility', () => {
+  it('keeps the schema and handler when only a label fails and tests the new screen again', async () => {
+    const app = session();
+    app.state.accessibility = ['Unconnected label'];
+    const view = 'export function render() { return "<label>Title<input></label>"; }';
+    const proposed = { ...files, 'view.js': view, 'server.js': 'throw Error("unrelated")', 'schema.sql': 'DROP TABLE notes;' };
+    const { io, sessions } = harness(Object.entries(proposed).map(([k, v]) => block(k, v)).join('\n'));
+    io.open.mockResolvedValueOnce(app);
+    const result = await AppCheck.run(source + '\n' + fixed, io);
+    expect(io.send.mock.calls[0][0]).toContain('Accessibility · initial view · Unconnected label');
+    expect(result.appBuild.files).toEqual({ ...files, 'view.js': view });
+    expect(result.text).toContain('PASS  Accessibility · 3 rendered views checked');
+    expect(sessions[0].act).toHaveBeenCalledTimes(2);
+    expect(result.calls).toHaveLength(1);
   });
 });
 

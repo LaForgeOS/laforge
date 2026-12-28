@@ -43,6 +43,7 @@
   // Only this frame builds DOM. The program and SQLite each live in
   // their own worker and receive distinct channels for app calls and
   // independent database checks.
+  const inspect = null; // build:workers supplies this only in app-audit.html
   const status = document.getElementById('status');
   const shadow = document.getElementById('host').attachShadow({ mode: 'open' });
   const root = document.createElement('div');
@@ -327,7 +328,12 @@
       status.hidden = true;
       const text = visibleText();
       const actions = [...new Set(routes().map(r => r.action))];
-      control.postMessage({ manual, version: 2, state: { value, text, actions } });
+      const state = { value, text, actions };
+      if (inspect) {
+        try { state.accessibility = await inspect(root); }
+        catch { throw infra('Accessibility checks could not run. Reload LaForge and try again.'); }
+      }
+      control.postMessage({ manual, version: 2, state });
     } catch (error) {
       if (transaction && !error.fatal && !error.infrastructure) {
         try { await response(database, { command: 'rollback' }); }

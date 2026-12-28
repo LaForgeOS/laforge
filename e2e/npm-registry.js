@@ -43,5 +43,5 @@ export const labelApp = {
   ].join('\n'),
   // A project file cannot shadow a relative dependency inside a package.
   'lib/format.js': 'export const format = () => "wrong file";',
-  'view.js': 'export function render(rows) { return \'<form data-action="add"><input name="title"><button>Add</button></form>\' + rows.map(r => r.title).join(", "); }',
+  'view.js': 'export function render(rows) { return \'<form data-action="add"><label>Title<input name="title"></label><button>Add</button></form>\' + rows.map(r => r.title).join(", "); }',
 };

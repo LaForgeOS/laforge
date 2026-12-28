@@ -18,7 +18,7 @@ const files = {
   'view.js': `import {format} from "./format.js";
   export function render(state) {
     return '<h1>Notes</h1><span hidden>Private</span><form data-action="add"><label>Title<input name="title" required></label>'
-      + '<select name="category"><option>Work</option><option>Home</option></select>'
+      + '<select aria-label="Category" name="category"><option>Work</option><option>Home</option></select>'
       + '<button type="submit">Add</button></form>'
       + state.notes.map(n => '<p>' + format(n.title) + ' <button data-action="remove" data-id="' + n.id + '">Delete</button></p>').join('');
   }`,
@@ -28,7 +28,7 @@ test.beforeEach(async ({ page, baseURL }) => {
   const local = new URL(baseURL).origin;
   await page.route(url => url.origin !== local, route => route.abort());
   await page.routeWebSocket(/.*/, socket => socket.close());
-  for (const [path, url] of [['/app/*', /\/app\/(index\.html)?(\?.*)?$/], ['/public/app-frame.html', /\/public\/app-frame\.html(\?.*)?$/]]) {
+  for (const [path, url] of [['/app/*', /\/app\/(index\.html)?(\?.*)?$/], ['/public/app-audit.html', /\/public\/app-audit\.html(\?.*)?$/], ['/public/app-frame.html', /\/public\/app-frame\.html(\?.*)?$/]]) {
     await page.route(url, async route => {
       const res = await route.fetch();
       await route.fulfill({ response: res, headers: { ...res.headers(), 'content-security-policy': policy(path) } });
@@ -228,4 +228,46 @@ test('aborts an active worker and stops a hung app without affecting the next se
   expect(errors.errors).toEqual(['AbortError', 'AbortError', 'The app took too long to respond.']);
   expect(errors.rows).toEqual([]);
   await expect(page.locator('.nc-app-frame')).toHaveCount(0);
+});
+
+test('checks native labels, references and axe findings in the isolated rendered view', async ({ page }) => {
+  const result = await page.evaluate(async project => {
+    const audit = async html => {
+      const app = await AppRunner.open({
+        ...project, 'view.js': 'export function render() { return ' + JSON.stringify(html) + '; }',
+      }, { audit: true });
+      try { return app.state.accessibility; } finally { app.close(); }
+    };
+    const good = await audit('<label>Title <input name="title"></label><input type="hidden" name="id">' +
+      '<label for="list">Category</label><select id="list"><option>All</option></select>' +
+      '<span id="note">Notes</span><textarea aria-labelledby="note"></textarea><button aria-label="Save">+</button>');
+    const bad = await audit('<label>Title</label><input name="title" placeholder="Title">' +
+      '<label for="choice">Choice</label><select id="choice"><option>All</option></select><p id="choice">Duplicate</p>' +
+      '<textarea aria-labelledby="missing"></textarea><button aria-pressed="never">Save</button>');
+    const styled = await AppRunner.open({
+      ...project, 'view.js': 'export function render() { return "<p>Unreadable description</p>"; }',
+      'style.css': 'p { color:#fafafa; background:#fff }',
+    }, { audit: true });
+    try { return { good, bad, contrast: styled.state.accessibility }; }
+    finally { styled.close(); }
+  }, files);
+  expect(result.good).toEqual([]);
+  expect(result.bad.join(' ')).toContain('Unconnected label');
+  expect(result.bad.join(' ')).toContain('input "title" needs a nonempty label');
+  expect(result.bad.join(' ')).toContain('broken aria-labelledby');
+  expect(result.bad.join(' ')).toContain('aria-valid-attr-value');
+  expect(result.contrast.join(' ')).toContain('color-contrast');
+});
+
+test('a legacy pass with an orphan label fails the last pre-deployment recheck', async ({ page }) => {
+  const error = await page.evaluate(async project => {
+    const broken = { ...project, 'view.js': project['view.js'].replace('<label>Title<input', '<label>Title</label><input').replace('required></label>', 'required>') };
+    try {
+      await AppCheck.recheck(broken, [{
+        action:'add', fields:{title:'Maple',category:'Home'}, text:'Maple',
+        sql:'SELECT title FROM notes', rows:[{ title:'Maple' }],
+      }], {}, { signal:new AbortController().signal, active:()=>true });
+    } catch (error) { return error.message; }
+  }, files);
+  expect(error).toMatch(/Accessibility.*label.*Check & fix/);
 });
