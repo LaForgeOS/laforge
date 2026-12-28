@@ -199,7 +199,9 @@ describe('CoreVoice clips that arrive as they play', () => {
     globalThis.fetch = vi.fn(async () => ({ ok: true, status: 200, body: { getReader: () => ({ cancel, read: () => new Promise((res, rej) => { chunks.push({ give: (value) => res({ value, done: false }), end: () => res({ done: true }), drop: () => rej(new TypeError('network error')) }); }) }) } }));
   });
   afterEach(() => { if (realMse) window.MediaSource = realMse; else delete window.MediaSource; });
-  const ready = async () => { await new Promise(r => setTimeout(r, 5)); await flush(); };
+  // MediaSource opens on another timer. A busy runner can reach a fixed
+  // delay before read() has even registered its first chunk.
+  const ready = () => vi.waitFor(() => expect(chunks[0]).toBeDefined(), { interval: 5 });
 
   it('plays what came of one that breaks off, then says it was cut', async () => {
     const onError = vi.fn(), onEnd = vi.fn();
