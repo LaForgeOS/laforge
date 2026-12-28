@@ -93,7 +93,7 @@ const AppRunner = (() => {
       if (data.state) {
         if ((store || Object.keys(installed).length) && data.version !== 2)
           return close(infrastructure('Reload LaForge to update the app runtime.'));
-        if (audit && !Array.isArray(data.state.accessibility))
+        if (audit && (data.auditVersion !== 2 || !Array.isArray(data.state.accessibility)))
           return close(infrastructure('Accessibility checks are unavailable. Reload LaForge and try again.'));
         state = data.state;
       }
@@ -148,7 +148,7 @@ const AppRunner = (() => {
           frame.onerror = reject;
         });
         const origin = window.NiceDesktop?.isDesktop ? Utils.publicOrigin() : location.origin;
-        frame.src = origin + (audit ? '/public/app-audit.html?v=1' : '/public/app-frame.html?v=2');
+        frame.src = origin + (audit ? '/public/app-audit.html?v=2' : '/public/app-frame.html?v=3');
         (mount || document.body).appendChild(frame);
         Promise.all([loaded, Promise.resolve().then(() => AppAssets.load())]).then(([, assets]) => {
           if (closed) return;

@@ -9,13 +9,16 @@
 <style>
   body { margin:0; font:15px/1.5 system-ui,sans-serif; color:#20312e; background:#fafbf9; }
   #status { margin:0; padding:16px; }
-  #status[role=alert] { position:fixed; inset:auto 0 0; z-index:2147483647; color:#732717; background:#fff1eb; border-top:1px solid #e6bfb5; overflow-wrap:anywhere; }
+  #updates { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+  #error:not(:empty) { position:fixed; inset:auto 0 0; z-index:2147483647; color:#732717; background:#fff1eb; border-top:1px solid #e6bfb5; overflow-wrap:anywhere; }
   #host { position:relative; z-index:0; isolation:isolate; }
 </style>
 </head>
 <body>
 <div id="host"></div>
 <p id="status" role="status">Starting app…</p>
+<div id="updates" role="status" aria-live="polite" aria-atomic="true"></div>
+<div id="error" role="alert" aria-atomic="true"></div>
 <template id="base">
   <style>
     * { box-sizing:border-box; }
@@ -28,7 +31,7 @@
     button,input[type=submit] { cursor:pointer; background:#14634f; color:white; border-color:transparent; font-weight:600; }
     button:hover,input[type=submit]:hover { filter:brightness(.9); }
     :disabled { opacity:.5; cursor:default; }
-    :focus-visible { outline:3px solid #489881; outline-offset:2px; }
+    :focus-visible { outline:3px solid #14634f; outline-offset:2px; }
     ul,ol { padding-left:1.35rem; }
     li { margin:.65rem 0; }
     table { width:100%; border-collapse:collapse; }
@@ -45,6 +48,8 @@
   // independent database checks.
   const inspect = null; // build:workers supplies this only in app-audit.html
   const status = document.getElementById('status');
+  const updates = document.getElementById('updates');
+  const errorNotice = document.getElementById('error');
   const shadow = document.getElementById('host').attachShadow({ mode: 'open' });
   const root = document.createElement('div');
   root.id = 'app';
@@ -57,7 +62,7 @@
   const tags = names('main section article header footer nav aside div span p strong b i em small mark time code pre blockquote br hr h1 h2 h3 h4 h5 h6 ul ol li dl dt dd details summary table caption thead tbody tfoot tr th td form fieldset legend label input textarea select option optgroup button output progress meter');
   const attributes = names('class id title role aria-label aria-labelledby aria-describedby aria-live aria-hidden aria-pressed hidden disabled readonly required checked selected multiple placeholder min max step maxlength minlength rows cols colspan rowspan scope for value');
   const inputs = names('text search number date time datetime-local month week range checkbox radio hidden submit');
-  const blockedNames = names('attributes childNodes querySelector querySelectorAll getAttribute setAttribute reportValidity dispatchEvent matches closest append constructor __proto__ prototype');
+  const blockedNames = names('attributes childNodes querySelector querySelectorAll getAttribute setAttribute checkValidity reportValidity dispatchEvent matches closest append constructor __proto__ prototype');
   const htmlNS = 'http://www.w3.org/1999/xhtml';
 
   // Parse into a detached, inert template. None of its nodes ever enter
@@ -93,6 +98,8 @@
               throw new Error('Unsupported control name.');
           } else if (name === 'data-action') {
             if (!['form', 'button', 'input'].includes(tag) || !actionName.test(value)) throw new Error('Use a named form or button action.');
+          } else if (name === 'tabindex') {
+            throw new Error('Keyboard focus order: remove tabindex and use native fields and buttons in reading order.');
           } else if (name !== 'data-id' && !attributes.has(name)) {
             throw new Error('Unsupported attribute in view: ' + name);
           }
@@ -166,6 +173,43 @@
       form?.querySelector('input[type=hidden][name=id]')?.value;
   }
 
+  // The app replaces the whole view after a successful action. Sample the
+  // current focus *after* the asynchronous work, in case the user moved on.
+  function focusTargets() {
+    const memo = new WeakMap();
+    return [...root.querySelectorAll('input,textarea,select,button,summary')].filter(el =>
+      el.tabIndex >= 0 && !el.closest('[aria-hidden="true" i]') && visible(el, memo));
+  }
+
+  function focusKey(el) {
+    const form = el.form;
+    return JSON.stringify([el.localName, el.type, el.name,
+      el.getAttribute('data-action') || form?.getAttribute('data-action'),
+      recordId({ button: el, form }), el.getAttribute('value')]);
+  }
+
+  function rememberFocus() {
+    const el = shadow.activeElement;
+    if (!el || !document.hasFocus()) return null;
+    const index = focusTargets().indexOf(el);
+    return index < 0 ? null : { index, id: el.id, key: focusKey(el) };
+  }
+
+  function restoreFocus({ index, id, key }) {
+    const targets = focusTargets();
+    const same = el => focusKey(el) === key;
+    // After a removal, prefer the next control at that position or the
+    // preceding one at the end of a list. Never trap Tab in the frame.
+    const nearby = targets[Math.min(index, targets.length - 1)];
+    const target = (id && targets.find(el => el.id === id)) ||
+      (nearby && same(nearby) ? nearby : targets.find(same)) || nearby;
+    if (target) return target.focus();
+    const heading = [...root.querySelectorAll('h1,h2,h3,h4,h5,h6')].find(el =>
+      !el.closest('[aria-hidden="true" i]') && visible(el)) || root;
+    heading.tabIndex = -1;
+    heading.focus();
+  }
+
   function fill({ action, fields }) {
     const choices = routes().filter(r => r.action === action);
     const route = fields.id == null ? choices[0] :
@@ -198,7 +242,7 @@
   function submit(form, button) {
     if (!button || !visible(button)) return;
     const action = button.getAttribute('data-action') || form?.getAttribute('data-action');
-    if (!action || (form && !form.reportValidity())) return;
+    if (!action || (form && !(automatic ? form.checkValidity() : form.reportValidity()))) return;
     const fields = form ? Object.fromEntries(new FormData(form)) : {};
     if (button.name) fields[button.name] = button.value;
     const id = recordId({ button, form });
@@ -206,9 +250,15 @@
     if (automatic) clicked = { action, fields };
     else run({ type: 'manual', action, fields });
   }
+  function defaultSubmit(form) {
+    const action = form.getAttribute('data-action');
+    return [...form.querySelectorAll('button:not([type=button]),input[type=submit]')].find(button =>
+      (!action || !button.hasAttribute('data-action') || button.getAttribute('data-action') === action) &&
+      visible(button));
+  }
   root.addEventListener('submit', e => {
     e.preventDefault();
-    submit(e.target, e.submitter || e.target.querySelector('button,input[type=submit]'));
+    submit(e.target, e.submitter || defaultSubmit(e.target));
   });
   root.addEventListener('click', e => {
     const button = e.target.closest('button,input[type=submit]');
@@ -218,9 +268,11 @@
     else submit(null, button);
   });
   root.addEventListener('keydown', e => {
-    if (e.key !== 'Enter' || !e.target.matches('input') || !e.target.form) return;
+    if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229 ||
+        !e.target.matches('input') || !['text','search','number'].includes(e.target.type) || !e.target.form) return;
     e.preventDefault();
-    e.target.form.querySelector('button,input[type=submit]')?.click();
+    if (!e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey)
+      defaultSubmit(e.target.form)?.click();
   });
 
   function startWorker(source, data, rpc) {
@@ -254,9 +306,8 @@
   function fail(error, fatal, manual = false) {
     if (stopped) return;
     const message = String(error?.message || 'Could not run the app.').slice(0, 1000);
-    status.hidden = false;
-    status.setAttribute('role', 'alert');
-    status.textContent = message;
+    status.hidden = true;
+    errorNotice.textContent = message;
     control.postMessage({ error: message, infrastructure: !!error?.infrastructure, fatal, manual });
     if (fatal) {
       stopped = true;
@@ -292,6 +343,7 @@
       return;
     }
     busy = true;
+    if (manual) updates.textContent = '';
     let transaction = false;
     try {
       if (job.type === 'query') {
@@ -324,8 +376,17 @@
         const { saved } = await response(database, { command: 'commit' });
         if (saved) await save(saved);
       }
+      const focus = manual && !inspect && rememberFocus();
       root.replaceChildren(clean);
       status.hidden = true;
+      errorNotice.textContent = '';
+      if (focus) restoreFocus(focus);
+      if (manual) {
+        // Keep the live region mounted outside generated content. Announce
+        // only the validated action name, never form or database values.
+        const label = action.replace(/[_:.-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
+        updates.textContent = label.charAt(0).toUpperCase() + label.slice(1) + ' completed.';
+      }
       const text = visibleText();
       const actions = [...new Set(routes().map(r => r.action))];
       const state = { value, text, actions };
@@ -333,7 +394,7 @@
         try { state.accessibility = await inspect(root); }
         catch { throw infra('Accessibility checks could not run. Reload LaForge and try again.'); }
       }
-      control.postMessage({ manual, version: 2, state });
+      control.postMessage({ manual, version: 2, auditVersion: inspect ? 2 : 0, state });
     } catch (error) {
       if (transaction && !error.fatal && !error.infrastructure) {
         try { await response(database, { command: 'rollback' }); }

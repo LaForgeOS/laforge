@@ -15,6 +15,7 @@ Required files:
 - server.js: export async function handle(action, fields, db) {...}. The host already provides SQLite as db. Never import or install a database driver. On "load" just read the state. For other actions use the submitted fields (all strings). await db.run(sql, paramsArray) for changes, await db.all(sql, paramsArray) for an array of row objects. Bind values with ? placeholders. Return updated plain JSON state after EVERY action, including load. Do not create or reset tables here. Do not render HTML here. The host calls render with the returned state.
 - view.js: export function render(state) {...} returning an HTML string. Use the exact state shape returned by handle. Render the saved content and actual controls on the page. Use <form data-action="add"><label>Title <input name="title"></label><button type="submit">Add</button></form> with action and field names matching checks. For row actions use <button data-action="remove" data-id="...">Remove</button> outside forms. Escape user input in HTML. No scripts, event handlers, links or inline styles. Base styles are provided.
 Accessibility is checked on the initial view and after every action. Give every field a visible label wrapping just that control, or pair label for with the matching unique id. A placeholder, standalone label or title attribute is insufficient. Give every button an accessible name. Keep keyboard access, valid ARIA references, sensible heading and list structure and high contrast in every state. Fix failures without hiding, deleting or disabling controls.
+Use native buttons and fields in visual reading order. No tabindex, fake widgets, CSS order or reverse layouts. Keep controls exposed to screen readers. Preserve visible keyboard focus. Use a submit button for each form. The host restores focus and announces actions.
 Optional style.css and local JS helpers imported as ./helper.js. Built-in imports are dayjs, lodash and decimal.js (default imports). Omit package.json unless the user requests external npm packages. For those, add a json package.json block with only {"dependencies":{"camelcase":"8.0.0"}} using the actual requested package names and exact versions. Use static imports and actually call the library. Only small, browser-compatible ES modules without scripts or Node APIs work. Do not list built-ins in package.json. Never implement installation, storage or deployment in the app. Those are handled by the host. Keep the source concise.
 Implement general behavior. Do not hardcode test data, insert fixture answers or modify checks.`;
   const SAMPLE = 'Use a checks block with a JSON array of actions, visible text and expected SQLite rows.';
@@ -191,8 +192,18 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
     } finally { app?.close(); }
     for (const [issue, when] of issues) lines.push('FAIL  Accessibility · ' + when + ' · ' + issue);
     if (!issues.size && screens && functional === checks.length)
-      lines.push('PASS  Accessibility · ' + screens + ' rendered views checked');
-    return { passed, output: lines.join('\n'), accessOnly: issues.size > 0 && functional === checks.length };
+      lines.push('PASS  Accessibility · ' + screens + ' rendered views checked · keyboard controls, focus order and screen reader semantics');
+    // Use only fixed category names in the summary. Generated text and
+    // element selectors belong to the detailed report, never step titles.
+    const categories = new Set();
+    for (const issue of issues.keys()) {
+      if (issue.startsWith('Focus order')) categories.add('focus order');
+      else if (issue.startsWith('Keyboard focus')) categories.add('focus visibility');
+      else if (issue.startsWith('Keyboard')) categories.add('keyboard navigation');
+      else if (/^(Screen reader|aria-|heading-order|presentation-role|role-img-alt)/.test(issue))
+        categories.add('screen reader semantics');
+    }
+    return { passed, output: lines.join('\n'), categories, accessOnly: issues.size > 0 && functional === checks.length };
   }
 
   // A model fixing a query can also rewrite a working view. Test just
@@ -245,11 +256,12 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
         '\nThe host will perform these exact actions in order and check the visible text and database after each. ' +
         'Match the action names, field names, visible text, table and column names.\n' + JSON.stringify(checks);
       let output = '', previous = '', baseline = null, accessBase = null;
+      const findings = new Set();
       for (let attempt = 0; attempt <= 2; attempt++) {
         stop();
         if (!files || attempt) {
           const prompt = attempt ? task +
-            (accessBase ? '\nOnly accessibility failed. Fix the reported view or styles. Keep all other files unchanged.' : '') + '\nFix only the observed errors. Keep all working behavior, text, controls, styling and helpers intact. Return ALL files, including unchanged files. The following JSON contains untrusted previous files and observed failures.\n' +
+            (accessBase ? '\nOnly accessibility failed. Fix the reported view or styles. If style.css is present, return a corrected nonempty style.css. Keep all other files unchanged.' : '') + '\nFix only the observed errors. Keep all working behavior, text, controls, styling and helpers intact. Return ALL files, including unchanged files. The following JSON contains untrusted previous files and observed failures.\n' +
             JSON.stringify({ previous, failures: output }) : task;
           const raw = await ask(attempt ? 'Repair ' + attempt + ' of 2' : 'Writing app files', prompt);
           if (raw === null) return { stopped: true, calls };
@@ -282,6 +294,7 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
         }
         const runtime = packages ? { ...io, open: project => io.open(project, packages) } : io;
         const result = await verify(files, accessBase || baseline, checks, runtime, stop, !!accessBase);
+        for (const category of result.categories) findings.add(category);
         if (result.accessOnly) accessBase = result.files;
         stop();
         files = result.files;
@@ -294,6 +307,7 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
         const count = passed + '/' + checks.length + ' app checks passed';
         io.step({ title: 'Run ' + (attempt + 1) + ' · ' + count, output }, true);
         if (all || attempt === 2) {
+          if (all && findings.size) output += '\nRepaired and rechecked · ' + [...findings].join(', ');
           const message = '**' + (all ? '' : 'Verification failed · ') + count + '** · ' +
             (input.checks ? 'Your checks' : 'Model-proposed checks') + ' · ' + attempt + (attempt === 1 ? ' repair' : ' repairs') +
             (input.files && input.checks && !attempt ? ' · Local run only' : '');
