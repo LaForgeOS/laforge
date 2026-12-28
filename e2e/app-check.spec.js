@@ -58,7 +58,13 @@ test('a SQLite repair keeps the original view, styles and request through previe
   await app.getByRole('button',{name:'Add'}).click();
   await expect(app.getByText('Copper')).toBeVisible();
   await expect(app.getByText('No notes yet')).toHaveCount(0);
+  await expect(page.locator('.aw-runtime')).toHaveText('Saved on this device');
+  await page.getByRole('button',{name:'Close workbench'}).click();
+  await page.getByRole('button',{name:'Open app'}).click();
+  await expect(page.locator('.aw-runtime')).toHaveText('Restored from this device');
+  await expect(app.getByText('Copper')).toBeVisible();
   await page.getByRole('button',{name:'Reset database'}).click();
+  await page.getByRole('button',{name:'Reset saved data'}).click();
   await expect(app.getByRole('heading',{name:'Notebook'})).toBeVisible();
   await expect(app.getByText('No notes yet')).toBeVisible();
   await expect(app.getByText('Copper')).toHaveCount(0);

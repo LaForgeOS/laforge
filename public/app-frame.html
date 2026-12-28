@@ -49,7 +49,7 @@
   root.id = 'app';
   shadow.append(document.getElementById('base').content.cloneNode(true), root);
   const workers = [];
-  let control, program, database, busy = false, stopped = false;
+  let control, program, database, busy = false, stopped = false, persistent = false;
   const infra = message => Object.assign(new Error(message), { infrastructure: true });
   const actionName = /^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,63}$/;
   const names = s => new Set(s.split(' '));
@@ -61,7 +61,7 @@
 
   // Parse into a detached, inert template. None of its nodes ever enter
   // the page. Rebuild plain HTML controls from a finite vocabulary only.
-  function render(html) {
+  function cleanView(html) {
     if (typeof html !== 'string' || html.length > 60000) throw new Error('Expected up to 60,000 characters of HTML.');
     const template = document.createElement('template');
     template.innerHTML = html;
@@ -81,6 +81,9 @@
         const el = document.createElement(tag);
         for (const attr of node.attributes) {
           const { name, value } = attr;
+          // Generated forms often declare a method. Drop it entirely.
+          // Only the local data-action can run. URLs remain disallowed.
+          if (tag === 'form' && name === 'method' && /^(get|post)$/i.test(value)) continue;
           if (name === 'type') {
             if (!(tag === 'input' && inputs.has(value)) && !(tag === 'button' && (value === 'button' || value === 'submit')))
               throw new Error('Unsupported control type: ' + value);
@@ -100,7 +103,7 @@
       }
     }
     copy(template.content, clean, 0);
-    root.replaceChildren(clean);
+    return clean;
   }
 
   // innerText includes transparent text and click() can activate a button
@@ -262,6 +265,24 @@
     }
   }
 
+  // Only SQLite's control port returns bytes. The generated program
+  // receives neither the storage key nor this private acknowledgment port.
+  async function save(bytes) {
+    const { port1, port2 } = new MessageChannel();
+    try {
+      const saved = new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(infra('Could not confirm the database save. Reopen the app.')), 10000);
+        port1.onmessage = ({ data }) => {
+          clearTimeout(timer);
+          if (data.saved) resolve();
+          else reject(infra(data.error || 'Could not save the database on this device.'));
+        };
+      });
+      control.postMessage({ snapshot: bytes }, [port2, bytes.buffer]);
+      await saved;
+    } finally { port1.close(); }
+  }
+
   async function run(job) {
     const manual = job.type === 'manual';
     if (stopped) return;
@@ -270,6 +291,7 @@
       return;
     }
     busy = true;
+    let transaction = false;
     try {
       if (job.type === 'query') {
         const { rows } = await response(database, { sql: job.sql });
@@ -288,13 +310,29 @@
       }
       if (action === 'load') fields = {};
       if (JSON.stringify(fields).length > 50000) throw new Error('The submitted form is too large.');
+      if (persistent) {
+        await response(database, { command: 'begin' });
+        transaction = true;
+      }
       const { value, html } = await response(program, { action, fields });
-      render(html);
+      // Reject malformed output before committing. Keep the last good
+      // screen visible until the host has actually saved the new one.
+      const clean = cleanView(html);
+      if (transaction) {
+        transaction = false;
+        const { saved } = await response(database, { command: 'commit' });
+        if (saved) await save(saved);
+      }
+      root.replaceChildren(clean);
       status.hidden = true;
       const text = visibleText();
       const actions = [...new Set(routes().map(r => r.action))];
-      control.postMessage({ manual, state: { value, text, actions } });
+      control.postMessage({ manual, version: 2, state: { value, text, actions } });
     } catch (error) {
+      if (transaction && !error.fatal && !error.infrastructure) {
+        try { await response(database, { command: 'rollback' }); }
+        catch (err) { return fail(err, true, manual); }
+      }
       fail(error, !!(error.fatal || error.infrastructure), manual);
     } finally { busy = false; }
   }
@@ -302,7 +340,8 @@
   window.addEventListener('message', async e => {
     if (control || e.source !== window.parent || e.source === window || e.data?.type !== 'nice-app-open' || !e.ports[0]) return;
     control = e.ports[0];
-    const { files, assets } = e.data;
+    const { files, assets, packages, saved } = e.data;
+    persistent = e.data.persistent === true;
     try {
       if (files['style.css']) {
         const css = files['style.css'];
@@ -315,9 +354,10 @@
         shadow.insertBefore(style, root);
       }
       const rpc = new MessageChannel();
-      database = startWorker(assets.database, { schema: files['schema.sql'] }, rpc.port1);
-      await response(database);
-      program = startWorker(assets.program, { files }, rpc.port2);
+      database = startWorker(assets.database, { schema: files['schema.sql'], persistent, saved }, rpc.port1);
+      const ready = await response(database);
+      if (persistent && !ready.transactions) throw infra('Reload LaForge to update SQLite.');
+      program = startWorker(assets.program, { files, packages }, rpc.port2);
       await response(program);
       control.onmessage = event => run(event.data);
       await run({ action: 'load', fields: {} });

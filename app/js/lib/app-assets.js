@@ -4,13 +4,19 @@ const AppAssets = (() => {
   // BEGIN generated metadata
   const versions = Object.freeze({"dayjs":"1.11.23","lodash":"4.18.1","decimal.js":"10.6.0"});
   const sqlite = '1.17.0';
-  const hashes = {"program":"YdQlBRP/YPiLlKKHdtI8XH8UAt84rPUfyIvilpDS3xQ=","database":"aZqGXebuVB/YRWahDSVK3DZhAzurTAs2KewpnZeUSMI="};
+  const hashes = {"program":"Y06yuKKL9hPj+cB5Y09HZr4YRdaq8I3Tkg+Fa1cZLcU=","database":"79ehNOjwZjLQyl8kOlpa1ogHwbwrvtf/mQdj+CNb2Ko="};
+  const integrity = Object.freeze({"launch":"ZXIQXWqmcOc2j3IWj03Z3kHW/SxuzU7XhGe1TOBDGk8=","frame":"AICvcT4tmG8MwXW70KwECyz5zhygNaYKf0odjOUXvmQ="});
+  const frameVersion = "0080af713e2d986f";
+  const launchVersion = "6572105d6aa670e7";
   // END generated metadata
 
+  // Keep a published runtime path immutable. When changing its contract,
+  // bump the directory and keep serving previous versions for shared apps.
+  const base = './vendor/runtime/v2/';
   let pending;
   async function asset(name) {
     const hash = hashes[name];
-    const res = await fetch('./vendor/app-' + name + '.js?v=' + encodeURIComponent(hash), {
+    const res = await fetch(base + name + '.js?v=' + encodeURIComponent(hash), {
       mode: 'same-origin', credentials: 'omit', redirect: 'error', integrity: 'sha256-' + hash,
     });
     if (!res.ok) throw new Error('Could not load the ' + name + ' worker.');
@@ -26,6 +32,6 @@ const AppAssets = (() => {
     return pending;
   }
 
-  return { load, versions, sqlite };
+  return { load, versions, sqlite, integrity, frameVersion, launchVersion };
 })();
 if (typeof window !== 'undefined') window.AppAssets = AppAssets;

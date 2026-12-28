@@ -40,41 +40,46 @@ function resolve(from, specifier) {
     } else if (/^[\w.-]+$/.test(part)) parts.push(part);
     else throw new Error('Invalid module path: ' + specifier);
   }
-  const path = parts.join('/');
-  return path.endsWith('.js') ? path : path + '.js';
+  return parts.join('/');
 }
 
 // Parse all reachable imports before loading either entry point. Only static
-// imports from the file map or the bundled libraries can become module URLs.
+// imports from the project, installed files or bundled libraries can become
+// module URLs. Each package resolves relative paths inside its own root.
 // The browser supplies ES module semantics, including named and default exports.
-function link(files) {
+function link(files, installed = {}) {
   const urls = new Map();
   const pending = new Set();
   let budget = 2000000;
-  function compile(path) {
-    if (urls.has(path)) return urls.get(path);
-    if (pending.has(path)) throw new Error('Circular import of ' + path);
-    if (!Object.hasOwn(files, path) || typeof files[path] !== 'string') throw new Error('Missing file: ' + path);
-    pending.add(path);
-    const source = files[path];
+  function compile(path, owner = '') {
+    const root = owner ? installed[owner].files : files;
+    if (!/\.m?js$/.test(path)) path += '.js';
+    const label = owner ? 'npm:' + owner + '/' + path : path;
+    if (urls.has(label)) return urls.get(label);
+    if (pending.has(label)) throw new Error('Circular import of ' + label);
+    if (!Object.hasOwn(root, path) || typeof root[path] !== 'string') throw new Error('Missing file: ' + label);
+    pending.add(label);
+    const source = root[path];
     let ast;
     try { ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module' }); }
-    catch (err) { throw new Error(path + ': ' + err.message); }
-    simple(ast, { ImportExpression() { throw new Error(path + ': use static imports.'); } });
+    catch (err) { throw new Error(label + ': ' + err.message); }
+    simple(ast, { ImportExpression() { throw new Error(label + ': use static imports.'); } });
     let code = '', offset = 0;
     for (const node of ast.body) {
       if (!node.source) continue;
       const { value, start, end } = node.source;
-      const url = Object.hasOwn(packages, value) ? library(value) : compile(resolve(path, value));
+      const url = Object.hasOwn(packages, value) ? library(value)
+        : Object.hasOwn(installed, value) ? compile(installed[value].entry, value)
+        : compile(resolve(path, value), owner);
       code += source.slice(offset, start) + JSON.stringify(url);
       if (code.length > budget) throw new Error('The linked modules are too large.');
       offset = end;
     }
-    const url = dataURL(code + source.slice(offset)) + '#' + encodeURIComponent(path);
+    const url = dataURL(code + source.slice(offset)) + '#' + encodeURIComponent(label);
     budget -= url.length;
     if (budget < 0) throw new Error('The linked modules are too large.');
-    pending.delete(path);
-    urls.set(path, url);
+    pending.delete(label);
+    urls.set(label, url);
     return url;
   }
   return [compile('server.js'), compile('view.js')];
@@ -184,7 +189,7 @@ self.onmessage = ({ data, ports }) => {
   // Leave the message dispatch carrying the two ports before any user code runs.
   defer(async () => {
     try {
-      const [server, view] = link(data.files);
+      const [server, view] = link(data.files, data.packages);
       ({ handle } = await import(server));
       ({ render } = await import(view));
       if (typeof handle !== 'function' || typeof render !== 'function') {

@@ -43,24 +43,30 @@ const AppWorkbench = (() => {
     return new Blob([...local, ...directory, end.buffer], { type: 'application/zip' });
   }
 
-  function project(files, checks) {
+  function project(files, checks, packages) {
     const readme = `LaForge app source
 
 To open this copy, start a new NICE Chat. Choose Build and verify, then Full app.
 Paste the entire contents of project.md into the message box and send it.
 Review the checks and open the preview from the reply.
 
-The app runs in LaForge's isolated runtime. Each new preview starts with a
-temporary SQLite database initialized from schema.sql. The ZIP contains the
-source and checks only. Changes made to preview data are discarded.
+The app runs in LaForge's isolated runtime. Tests always use clean SQLite.
+Opening a verified app in a saved chat keeps data on that device. A new
+version starts a new database. This archive contains no saved data.
+Review the exact dependencies before allowing a new npm installation.
 
 view.js renders the interface. server.js handles actions.
 checks.json lists the acceptance checks. dependencies.json lists the versions
 provided by LaForge. After editing individual files outside LaForge, update
 their matching code blocks in project.md before sending it.
 `;
+    const locked = {};
+    for (const [name, pkg] of Object.entries(packages)) {
+      if (AppNpm.parse(files)[name] === pkg.version) locked[name] = { version: pkg.version, integrity: pkg.integrity };
+    }
     return zip({
       ...files,
+      ...(Object.keys(locked).length ? { 'npm-integrity.json': JSON.stringify(locked, null, 2) + '\n' } : {}),
       'checks.json': JSON.stringify(checks, null, 2) + '\n',
       'dependencies.json': JSON.stringify({ ...AppAssets.versions, 'sql.js': AppAssets.sqlite }, null, 2) + '\n',
       'project.md': AppCheck.draft(files, checks),
@@ -77,8 +83,9 @@ their matching code blocks in project.md before sending it.
     old.dialog.remove();
   }
 
-  function open({ files, checks = [], passed, title, onRevise }) {
+  function open({ files, checks = [], passed, title, onRevise, packages = {}, storageScope, active = () => true }) {
     AppCheck.source(files);
+    if (files['package.json'] !== undefined || Object.keys(packages).length) AppNpm.validate(files, packages);
     if (!Array.isArray(checks)) throw new Error('Expected a list of app checks.');
     close();
     const original = { ...files }, draft = { ...files };
@@ -97,9 +104,22 @@ their matching code blocks in project.md before sending it.
           <h2 id="nc-workbench-title" dir="auto"></h2>
           <span class="aw-status" role="status"></span>
         </div>
+        <button type="button" class="aw-deploy" aria-expanded="false" aria-controls="aw-publish">Deploy</button>
         <button type="button" class="aw-download" aria-label="Download project ZIP" title="Download project ZIP">${icon('arrow-left')}<span>Download ZIP</span></button>
         <button type="button" class="aw-close" aria-label="Close workbench" autofocus>${icon('x')}</button>
       </header>
+      <section class="aw-publish" id="aw-publish" aria-label="Deploy app" hidden>
+        <div class="aw-target">
+          <select aria-label="Cloudflare Pages environment">
+            <option value="preview">Pages preview</option>
+            <option value="production">Production site</option>
+          </select>
+          <button type="button" class="aw-review">Review deployment</button>
+          <button type="button" class="aw-check-status" hidden>Check status</button>
+        </div>
+        <p role="status" class="aw-result"></p>
+        <a class="aw-site" target="_blank" rel="noopener noreferrer" hidden></a>
+      </section>
       <div class="aw-switch" role="group" aria-label="Workspace">
         <button type="button" data-pane="preview" aria-pressed="true">${icon('play')}Preview</button>
         <button type="button" data-pane="files" aria-pressed="false">${icon('code')}Files</button>
@@ -134,7 +154,7 @@ their matching code blocks in project.md before sending it.
         <button type="button" class="aw-discard">Discard edits</button>
       </div>`;
     const find = selector => dialog.querySelector(selector);
-    const editor = find('textarea'), select = find('select'), mount = find('.aw-mount');
+    const editor = find('textarea'), select = find('.aw-files select'), mount = find('.aw-mount');
     const hint = find('.aw-hint'), error = find('.aw-error'), runtime = find('.aw-runtime');
     const status = find('.aw-status'), confirm = find('.aw-confirm'), revise = find('.aw-revise');
     const heading = find('h2');
@@ -145,7 +165,12 @@ their matching code blocks in project.md before sending it.
     for (const name of [...names, 'checks.json']) select.add(new Option(name, name));
     select.value = 'view.js';
 
-    let controller, session, previewed = original, loading = false;
+    const deploy = find('.aw-deploy'), publish = find('.aw-publish'), review = find('.aw-review');
+    const target = find('.aw-target select'), result = find('.aw-result'), site = find('.aw-site');
+    const statusButton = find('.aw-check-status'), life = new AbortController();
+    let controller, session, previewed = original, loading = false, databaseKey = null;
+    let storageMessage = '', busy = false, receipt = null, saving = false;
+    const packageList = Object.entries(packages).map(([name, pkg]) => name + '@' + pkg.version).join(', ');
     const changed = source => names.some(name => draft[name] !== source[name]);
     const stop = () => {
       controller?.abort();
@@ -153,7 +178,15 @@ their matching code blocks in project.md before sending it.
       session = null;
       mount.replaceChildren();
     };
-    const state = current = { dialog, stop };
+    const state = current = { dialog, stop() { life.abort(); stop(); } };
+    const isHere = () => current === state && !life.signal.aborted && active();
+    const deployable = () => passed === true && checks.length > 0 && !changed(original) && !changed(previewed);
+    const describe = () => {
+      result.textContent = (target.value === 'production'
+        ? 'Production replaces the entire connected site.'
+        : 'Anyone with the preview URL can open the app.') +
+        ' The source and packages will be public. Each visitor starts with a separate database in their browser. No saved data is uploaded.';
+    };
 
     function refresh() {
       const edited = changed(original), pending = changed(previewed);
@@ -163,14 +196,23 @@ their matching code blocks in project.md before sending it.
         : ok ? checks.length + (checks.length === 1 ? ' check passed' : ' checks passed')
         : checks.length ? 'Checks need attention' : 'No checks yet';
       runtime.textContent = loading ? 'Starting preview…' : !error.hidden ? 'Preview failed'
-        : pending ? 'Earlier version' : 'Temporary database';
-      find('.aw-apply').disabled = !pending;
-      find('.aw-reset').disabled = loading;
+        : pending ? 'Earlier version' : storageMessage || 'Temporary database';
+      find('.aw-apply').disabled = !pending || busy || saving;
+      find('.aw-reset').disabled = loading || busy || saving;
+      deploy.disabled = !deployable() || busy;
+      deploy.title = deployable() ? 'Publish with Cloudflare Pages' : 'Check the current files before deployment';
+      if (!deployable()) { publish.hidden = true; deploy.setAttribute('aria-expanded', 'false'); }
+      target.disabled = busy;
+      review.disabled = busy || !deployable() || !statusButton.hidden;
+      statusButton.disabled = busy;
+      revise.disabled = busy || saving;
+      editor.readOnly = busy || select.value === 'checks.json';
       find('.aw-file-note').textContent = editor.readOnly ? 'Read-only · Original checks'
-        : pending ? 'Applying edits resets the preview database.'
+        : pending ? 'Edited previews start with a temporary database.'
         : 'Changes stay in this window until you download or send them to chat.';
-      hint.textContent = canRevise ? 'Check & fix opens a draft in NICE Chat for review.'
-        : 'Download the ZIP to keep your files.';
+      hint.textContent = edited ? 'Check & fix verifies edits in a new database.'
+        : packageList ? 'Installed · ' + packageList
+        : canRevise ? 'Check & fix opens a draft in NICE Chat for review.' : 'Download the ZIP to keep your files.';
       for (const option of select.options) {
         const name = option.value;
         option.textContent = name + (draft[name] !== original[name] ? ' •' : '');
@@ -197,10 +239,27 @@ their matching code blocks in project.md before sending it.
       const { signal } = controller;
       previewed = { ...source };
       loading = true;
+      storageMessage = '';
+      saving = false;
+      databaseKey = null;
       error.hidden = true;
       refresh();
       try {
-        const opened = await AppRunner.open({ ...previewed }, { mount, signal });
+        if (storageScope && passed && names.every(name => original[name] === previewed[name])) {
+          const key = await AppData.key(original, packages, storageScope);
+          if (signal.aborted || !isHere()) return;
+          databaseKey = key;
+        }
+        const opened = await AppRunner.open({ ...previewed }, {
+          mount, signal, packages, storageKey: databaseKey,
+          onStorage(kind, message) {
+            if (signal.aborted || !isHere()) return;
+            saving = kind === 'saving';
+            storageMessage = message || 'Saved on this device';
+            if (kind === 'error') { error.hidden = false; error.textContent = message; }
+            refresh();
+          },
+        });
         if (signal.aborted) { opened.close(); return; }
         session = opened;
       } catch (e) {
@@ -246,14 +305,92 @@ their matching code blocks in project.md before sending it.
     };
     find('.aw-apply').onclick = () => {
       if (!valid()) return;
+      if (draft['package.json'] !== original['package.json']) {
+        hint.textContent = 'Use Check & fix to review and install changed dependencies.';
+        return;
+      }
       pane('preview');
       start(draft);
     };
-    find('.aw-reset').onclick = () => start(previewed);
+    find('.aw-reset').onclick = async () => {
+      if (databaseKey) {
+        const key = databaseKey;
+        const ok = await Confirm.ask({
+          title: 'Reset the saved database?',
+          message: 'This removes the data for this app version on this device. The source and other app versions stay unchanged.',
+          confirm: 'Reset saved data', danger: true, signal: life.signal,
+        });
+        if (!ok || !isHere() || key !== databaseKey) return;
+        stop();
+        loading = true;
+        refresh();
+        try { await AppData.clear(key); }
+        catch (e) {
+          loading = false;
+          error.textContent = e.message;
+          error.hidden = false;
+          refresh();
+          return;
+        }
+        if (!isHere()) return;
+      }
+      start(previewed);
+    };
+
+    deploy.onclick = () => {
+      publish.hidden = !publish.hidden;
+      deploy.setAttribute('aria-expanded', String(!publish.hidden));
+      if (!publish.hidden) {
+        if (!result.textContent) describe();
+        target.focus();
+      }
+    };
+    target.onchange = () => {
+      receipt = null;
+      statusButton.hidden = site.hidden = true;
+      describe();
+    };
+    async function submit(checkOnly) {
+      if (busy || !isHere() || !deployable() || (!checkOnly && !statusButton.hidden)) return;
+      busy = true;
+      refresh();
+      const options = { signal: life.signal, active: isHere };
+      const onStatus = text => { if (isHere()) result.textContent = text; };
+      try {
+        if (checkOnly) {
+          if (!receipt) return;
+          onStatus('Checking Cloudflare Pages…');
+          receipt = await AppPublish.status(receipt, options);
+        } else {
+          site.hidden = statusButton.hidden = true;
+          const environment = target.value;
+          const snapshot = structuredClone({ files: original, packages });
+          onStatus('Rechecking these files with a clean database…');
+          await AppCheck.recheck(snapshot.files, checks, snapshot.packages, options);
+          if (!isHere() || !deployable()) return;
+          receipt = await AppPublish.publish({ ...snapshot, ...options, environment, onStatus });
+        }
+        if (!isHere()) return;
+        if (!receipt) { onStatus('Canceled. No deployment was sent.'); return; }
+        const { project, live, url, status, deploymentId } = receipt;
+        onStatus(live ? project + ' · ' + receipt.environment + ' is live.' :
+          project + ' · ' + status + ' · ' + deploymentId);
+        statusButton.hidden = live || ['failure', 'canceled', 'skipped'].includes(status);
+        site.hidden = !live || !url;
+        if (!site.hidden) { site.href = url; site.textContent = url; }
+      } catch (e) {
+        if (isHere()) onStatus(e.message || 'Could not confirm deployment. Check Pages before trying again.');
+      } finally {
+        busy = false;
+        if (current === state) refresh();
+      }
+    }
+    review.onclick = () => submit(false);
+    statusButton.onclick = () => submit(true);
     find('.aw-download').onclick = async () => {
       if (!valid()) return;
       try {
-        if (await Utils.saveFile('laforge-app.zip', project(draft, checks))) hint.textContent = 'Project ZIP prepared with source, checks and instructions.';
+        if (await Utils.saveFile('laforge-app.zip', project(draft, checks, packages))) hint.textContent = 'Project ZIP prepared with source, checks and instructions.';
       } catch { hint.textContent = 'Could not download this project. Try again.'; }
     };
     revise.onclick = () => {

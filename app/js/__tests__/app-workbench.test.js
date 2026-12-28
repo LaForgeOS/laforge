@@ -19,8 +19,8 @@ const edit = text => {
   view('textarea').dispatchEvent(new Event('input'));
 };
 const select = name => {
-  view('select').value = name;
-  view('select').dispatchEvent(new Event('change'));
+  view('.aw-files select').value = name;
+  view('.aw-files select').dispatchEvent(new Event('change'));
 };
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
@@ -64,6 +64,48 @@ it('previews only on open and keeps edits separate from the chat and running app
   expect(onRevise).toHaveBeenCalledWith(edited);
   expect(AppRunner.open.mock.calls[2][1].signal.aborted).toBe(true);
   expect(document.querySelector('.nc-workbench')).toBeNull();
+});
+
+it('keeps deployment gated behind successful fresh checks on unchanged files', async () => {
+  vi.stubGlobal('AppPublish', { publish: vi.fn() });
+  const recheck = vi.spyOn(AppCheck, 'recheck').mockRejectedValue(new Error('Save check failed'));
+  show({ passed: false });
+  expect(view('.aw-deploy').disabled).toBe(true);
+  show();
+  await tick();
+  click('.aw-deploy');
+  expect(view('.aw-target select').value).toBe('preview');
+  click('.aw-review');
+  await tick();
+  expect(recheck).toHaveBeenCalledOnce();
+  expect(view('.aw-result').textContent).toBe('Save check failed');
+  expect(AppPublish.publish).not.toHaveBeenCalled();
+  edit('changed');
+  expect(view('.aw-publish').hidden).toBe(true);
+  expect(view('.aw-deploy').disabled).toBe(true);
+});
+
+it('checks a pending deployment without sending the snapshot twice', async () => {
+  const pending = { project:'sample', environment:'preview', status:'pending', deploymentId:'one' };
+  const url = 'https://one.sample.pages.dev';
+  vi.stubGlobal('AppPublish', {
+    publish: vi.fn().mockResolvedValue(pending),
+    status: vi.fn().mockResolvedValue({ ...pending, status:'success', live:true, url }),
+  });
+  vi.spyOn(AppCheck, 'recheck').mockResolvedValue();
+  show();
+  await tick();
+  click('.aw-deploy');
+  click('.aw-review');
+  click('.aw-review');
+  await tick();
+  expect(view('.aw-review').disabled).toBe(true);
+  expect(view('.aw-site').hidden).toBe(true);
+  click('.aw-check-status');
+  await tick();
+  expect(AppPublish.publish).toHaveBeenCalledOnce();
+  expect(AppPublish.status).toHaveBeenCalledOnce();
+  expect(view('.aw-site').href).toBe(url + '/');
 });
 
 it('retains edits on draft conflict and asks before discarding them', () => {

@@ -41,7 +41,15 @@ Choose **+ → Build and verify → Full app** to build a small interactive web 
 
 NICE freezes the acceptance checks before generating the files. Every attempt starts with a fresh in-memory SQLite database. The runner operates the app's rendered controls, checks the visible text and compares the exact rows returned by independent SELECT queries. At least one user action must change a database row. On a failure the model can repair the files twice against the same checks. If a repair changes the handler and other files, NICE tests the handler change alone first. When that passes, it keeps the original view, styles, schema and helpers. Open **Tokens and steps** to see the results. A pass covers only those inputs, text fragments and database queries.
 
-**Open app** starts a clean interactive preview. Edit the files, restart the preview or **Reset database** to discard the preview data. **Check & fix** prepares a new message with the original request, edited files and fixed checks. Review it before sending. To reuse a downloaded ZIP, paste its `project.md` into a Full app message. The ZIP contains source, checks and dependency versions. Preview data stays out of the archive.
+**Open app** runs the app. In a saved chat, a verified version keeps up to 8 MiB of SQLite data in this browser. Reopen that version on the same device to resume. **Reset database** clears its saved data after confirmation. Temporary chats, edited previews and verification runs use disposable databases. Each new version starts fresh. Clearing site data can erase your records.
+
+**Check & fix** prepares a new message with the original request, edited files and fixed checks. Review it before sending. To reuse a downloaded ZIP, paste its `project.md` into a Full app message. The ZIP contains source, checks and dependency metadata. Saved database records stay out of the archive.
+
+**Install npm packages** by requesting exact versions, such as “Use camelcase 8.0.0 to convert each title to a slug before saving.” You can also supply a fenced `json package.json` block containing `{"dependencies":{"camelcase":"8.0.0"}}`. Review the names and versions before approving. LaForge downloads public archives directly from registry.npmjs.org, checks SHA-512 integrity and saves the installed source with the project. Only install packages you trust with this app’s data. The runner accepts up to four small browser ES modules with a combined source and license limit of 160 KiB. Pin any required dependencies explicitly. There is no automatic dependency resolution, install script execution, native code or Node.js runtime.
+
+**Deploy** appears in the workbench. Connect a Cloudflare Pages project and enable deployment and status. Start with **Pages preview** and choose **Review deployment**. LaForge reruns the checks against a clean database and shows the destination and files for approval. A production deployment replaces the connected site. Wait for Pages to confirm success before sharing the link. If status is unclear, check the deployment before submitting again.
+
+The published site includes the source, installed packages, schema and any seed rows. Review them for private information and redistribution rights. Chat history, checks and saved records stay out of the deployment. Each visitor gets a separate local database for that app version and origin. Visitors need access to the pinned runtime files on laforgeos.com. This static deployment provides no shared server database or user authentication.
 
 You can supply your own checks in the request. For example, include this block with a request for a reading list that stores titles in a `books` table and accepts an `add` action.
 
@@ -59,9 +67,9 @@ An app can have up to 16 files and 80,000 characters of source, with up to eight
 - `schema.sql` creates tables and can insert seed data.
 - `server.js` exports `async function handle(action, fields, db)`. Use `db.run(sql, params)` for changes and `db.all(sql, params)` for reads. Return JSON state on every action, including `load`.
 - `view.js` exports `render(state)` returning an HTML string. Use named inputs in a `<form data-action="add">` or buttons like `<button data-action="remove" data-id="1">`. The host sanitizes output and handles interactions.
-- Optional files include `style.css` and local JavaScript modules. Static imports can use local modules, `lodash`, `dayjs` and `decimal.js`. Run `npm run build:workers` after changing the pinned packages or worker sources and `npm run build:workers -- --check` to verify the packaged assets.
+- Optional files include `style.css` and local JavaScript modules. Static imports can use local modules, `lodash`, `dayjs` and `decimal.js`. Run `npm run build:workers` after changing the pinned packages, workers, frame, storage, launcher or runner and `npm run build:workers -- --check` to verify the packaged assets.
 
-The handler and SQLite run in separate disposable browser workers inside a sandboxed frame. This mode has no server hosting, external database connections, arbitrary package installs or access to your connectors. Timeouts and size limits apply. Browser workers share device resources, so unusually large computations can still affect the tab. Keep secrets out of files, checks and prompts.
+The handler and SQLite run in separate disposable browser workers inside a sandboxed frame. Generated code and installed packages have no network access or connector credentials. The host handles installation, local storage and approved deployment. Timeouts and size limits apply. Browser workers share device resources, so unusually large computations can still affect the tab. Keep secrets out of files, checks and prompts.
 
 ## Getting started with Code
 

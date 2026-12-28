@@ -548,14 +548,40 @@ const ChatStore = (() => {
     return true;
   }
 
+  // Saved app data belongs only to the account and reply that opened it.
+  // Capture both before loading the workbench, even if sign-out follows
+  // immediately. Deletion stays synchronous like the other chat changes.
+  function _dropDatabases(chat, list) {
+    if (!chat || chat.temporary || !Array.isArray(list)) return;
+    const uid = _userId();
+    if (!uid) return;
+    const apps = list.filter(m => m?.role === 'assistant' && m.appBuild?.passed === true && m.appBuild.files);
+    if (!apps.length) return;
+    async function clear() {
+      if (typeof AppData === 'undefined') await LazyViews.load('AppWorkbench');
+      await Promise.all(apps.map(async ({ id, appBuild }) => {
+        const scope = JSON.stringify([uid, chat.id, id]);
+        await AppData.clear(await AppData.key(appBuild.files, appBuild.packages || {}, scope));
+      }));
+    }
+    _track(clear().catch(() => {
+      if (_userId() === uid) _tell({ title: 'App data may remain on this device', message: 'Could not clear the local database. Check site storage permissions.' });
+    }));
+  }
+
+  function _dropMessages(data, chat) {
+    _dropDatabases(chat, data.messages[chat.id]);
+    delete data.messages[chat.id];
+  }
+
   // A project goes with its chats and their messages.
   function deleteProject(id) {
     const data = _read();
     if (!data.projects.some(p => p.id === id)) return false;
     data.projects = data.projects.filter(p => p.id !== id);
-    const gone = data.chats.filter(c => c.project_id === id).map(c => c.id);
-    _dropDraftsOf([id, ...gone], data);
-    gone.forEach(cid => { delete data.messages[cid]; });
+    const gone = data.chats.filter(c => c.project_id === id);
+    _dropDraftsOf([id, ...gone.map(c => c.id)], data);
+    gone.forEach(c => _dropMessages(data, c));
     data.chats = data.chats.filter(c => c.project_id !== id);
     _write(data, { type: 'project', id, deleted: true });
     return true;
@@ -882,10 +908,11 @@ const ChatStore = (() => {
 
   function deleteChat(id) {
     const data = _read();
-    if (!data.chats.some(c => c.id === id)) return false;
+    const chat = data.chats.find(c => c.id === id);
+    if (!chat) return false;
     data.chats = data.chats.filter(c => c.id !== id);
     _dropDraftsOf([id], data);
-    delete data.messages[id];
+    _dropMessages(data, chat);
     _write(data, { type: 'chat', id, deleted: true });
     return true;
   }
@@ -1001,8 +1028,7 @@ const ChatStore = (() => {
       if (patch.status !== 'pending') _dropDraft(id);
     }
     if ('steps' in patch) { const st = _steps(patch.steps); if (st.length) m.steps = st; else delete m.steps; }
-    // Only source files and fixed checks persist. Preview data and the
-    // disposable SQLite database never become chat state.
+    // Preview data and saved SQLite databases never become chat state.
     if ('appBuild' in patch && m.role === 'assistant') {
       if (patch.appBuild) m.appBuild = patch.appBuild;
       else delete m.appBuild;
@@ -1052,11 +1078,13 @@ const ChatStore = (() => {
     m.text = String(text == null ? '' : text).trim();
     m.edited_at = _now();
     delete m.pages;
-    for (const x of list.slice(at + 1)) _dropDraft(x.id);
+    const removed = list.slice(at + 1);
+    for (const x of removed) _dropDraft(x.id);
     data.messages[chatId] = list.slice(0, at + 1);
     const chat = data.chats.find(c => c.id === chatId);
     if (chat) chat.updated_at = _now();
-    _noteGone(chat, list.slice(at + 1));
+    _noteGone(chat, removed);
+    _dropDatabases(chat, removed);
     _write(data, { type: 'message', chatId, id, edited: true });
     return m;
   }
@@ -1076,7 +1104,10 @@ const ChatStore = (() => {
     const list = data.messages[chatId];
     if (!list || !list.some(m => m.id === id)) return false;
     data.messages[chatId] = list.filter(m => m.id !== id);
-    _noteGone(data.chats.find(c => c.id === chatId), list.filter(m => m.id === id));
+    const chat = data.chats.find(c => c.id === chatId);
+    const removed = list.filter(m => m.id === id);
+    _noteGone(chat, removed);
+    _dropDatabases(chat, removed);
     _dropDraft(id);
     _write(data, { type: 'message', chatId, id, deleted: true });
     return true;
@@ -1318,7 +1349,7 @@ const ChatStore = (() => {
         const conductor = it.id === CONDUCTOR_ITEM;
         const local = conductor ? data.chats.find(c => c.conductor) : data.chats.find(c => c.id === it.id);
         if (it.deleted) {
-          if (local) { _dropDraftsOf([local.id], data); data.chats = data.chats.filter(c => c !== local); delete data.messages[local.id]; changed = true; }
+          if (local) { _dropDraftsOf([local.id], data); data.chats = data.chats.filter(c => c !== local); _dropMessages(data, local); changed = true; }
           continue;
         }
         const d = it.data;
