@@ -271,3 +271,47 @@ test('a legacy pass with an orphan label fails the last pre-deployment recheck',
   }, files);
   expect(error).toMatch(/Accessibility.*label.*Check & fix/);
 });
+
+test('audits focus styling, keyboard actions and screen reader structure without moving focus', async ({ page }) => {
+  const result = await page.evaluate(async project => {
+    const composer = document.createElement('textarea');
+    document.body.append(composer);
+    composer.focus();
+    const audit = async (html, css) => {
+      const app = await AppRunner.open({
+        ...project, 'view.js': 'export function render() { return ' + JSON.stringify(html) + '; }',
+        'style.css': css,
+      }, { audit: true });
+      try { return app.state.accessibility.join('\n'); } finally { app.close(); }
+    };
+    const form = '<form data-action="add"><label>Title<input name="title"></label><button>Add</button></form>';
+    const lost = await audit(form, 'form:focus-within input:focus { outline:0 } button:focus-visible {outline:none}');
+    const good = await audit(form + '<button hidden disabled>Hidden</button>',
+      'form { direction:rtl } :focus-visible {outline:none;box-shadow:0 0 0 3px navy}');
+    const dead = await audit(form.replace('<button>', '<button type="button">') +
+      '<span role="button">Cancel</span>', 'button {order:-1}');
+    const reader = await audit('<h1>Tickets</h1><h3>New</h3><div aria-hidden="true">' + form + '</div>', '');
+    return { lost, good, dead, reader, keptFocus: document.activeElement === composer };
+  }, files);
+  expect(result.keptFocus).toBe(true);
+  expect(result.good).toBe('');
+  expect(result.lost).toContain('no visible indicator on input');
+  expect(result.lost).toContain('no visible indicator on button');
+  expect(result.dead).toContain('Keyboard Enter cannot submit');
+  expect(result.dead).toContain('Keyboard users cannot operate span');
+  expect(result.dead).toContain('Focus order');
+  expect(result.reader).toContain('Screen reader access');
+  expect(result.reader).toContain('heading-order');
+});
+
+test('the publish recheck blocks CSS that silently reverses the keyboard sequence', async ({ page }) => {
+  const issue = await page.evaluate(async project => {
+    try {
+      await AppCheck.recheck({ ...project, 'style.css': 'form{flex-direction:row-reverse}' }, [{
+        action:'add', fields:{title:'Maple',category:'Home'}, text:'Maple',
+        sql:'SELECT title FROM notes', rows:[{ title:'Maple' }],
+      }], {}, { signal:new AbortController().signal, active:()=>true });
+    } catch (e) { return e.message; }
+  }, files);
+  expect(issue).toMatch(/Accessibility.*Focus order.*Check & fix/);
+});
