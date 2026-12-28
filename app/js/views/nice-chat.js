@@ -2232,7 +2232,7 @@ const NiceChatView = (() => {
       </div>
       <span>This message only · Up to 4 model calls</span>
     </div>` + (app
-      ? 'Describe a web app. Pin npm versions. Checks cover SQLite, keyboard access, focus order and screen reader semantics. Open the verified app to save data or deploy.'
+      ? 'Describe a web app. Pin npm versions. Checks cover SQLite, keyboard access, focus order, screen reader semantics and desktop and mobile screenshots. Open the verified app to save data or deploy.'
       : 'Describe a JavaScript function or paste a JS code block. Add optional checks on separate lines like <code>Check: add(1, 2) =&gt; 3</code>');
   }
   function _promptHTML(chat) {

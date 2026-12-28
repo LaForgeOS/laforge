@@ -128,3 +128,9 @@ describe('public/code-frame.html', () => {
     expect(JSON.parse(taken[1])).toEqual(expect.arrayContaining(['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'WebTransport', 'importScripts', 'Worker']));
   });
 });
+
+it('only permits in-memory image data in the audit frame and keeps the published frame closed', () => {
+  const audit = headerPolicy('/public/app-audit');
+  expect(audit).toContain('img-src data:;');
+  expect(audit.replace(' img-src data:;', '')).toBe(headerPolicy('/public/app-frame'));
+});

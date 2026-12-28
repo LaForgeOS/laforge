@@ -315,3 +315,26 @@ test('the publish recheck blocks CSS that silently reverses the keyboard sequenc
   }, files);
   expect(issue).toMatch(/Accessibility.*Focus order.*Check & fix/);
 });
+
+test('blocks a previously verified app when a mobile action disappears or controls overlap', async ({ page }) => {
+  const outcomes = await page.evaluate(async project => {
+    const check = async css => {
+      try {
+        await AppCheck.recheck({ ...project, 'style.css': css }, [{
+          action:'add', fields:{title:'Maple',category:'Home'}, text:'Maple',
+          sql:'SELECT title FROM notes', rows:[{ title:'Maple' }],
+        }], {}, { active: () => true, signal: new AbortController().signal });
+        return 'pass';
+      } catch (err) { return err.message; }
+    };
+    return [
+      await check('@media(max-width:500px){form{display:none}}'),
+      await check('form {position:relative} form button, form select {position:absolute;left:0;top:0}'),
+      await check('form { overflow-x:auto } form label {min-width:700px}'),
+    ];
+  }, files);
+  expect(outcomes[0]).toMatch(/Screenshot.*mobile.*hidden.*Check & fix/);
+  expect(outcomes[1]).toMatch(/Screenshot.*Overlapping controls.*Check & fix/);
+  expect(outcomes[2]).toBe('pass');
+  await expect(page.locator('.nc-app-frame')).toHaveCount(0);
+});

@@ -85,6 +85,100 @@ it('keeps deployment gated behind successful fresh checks on unchanged files', a
   expect(view('.aw-deploy').disabled).toBe(true);
 });
 
+const screenshots = {
+  desktop: 'data:image/png;base64,iVBORw0KGgoA', mobile: 'data:image/png;base64,iVBORw0KGgoB',
+  label: 'initial view',
+};
+
+it('compares the draft on demand without updating the running app, sharing captures or approving publication', async () => {
+  const onRevise = vi.fn();
+  const recheck = vi.spyOn(AppCheck, 'recheck').mockImplementation(async (_, __, ___, opts) => opts.onVisual(screenshots));
+  show({ onRevise });
+  await tick();
+  expect(recheck).not.toHaveBeenCalled();
+  edit('edited view');
+  click('.aw-compare');
+  await tick();
+  const [source, actions, installed, opts] = recheck.mock.calls[0];
+  expect(source).toEqual({ ...files, 'view.js': 'edited view' });
+  expect(actions).toEqual(checks);
+  expect(installed).toEqual({});
+  expect(opts.active()).toBe(true);
+  expect(opts.storageKey).toBeUndefined();
+  expect(view('.aw-layouts [role="status"]').textContent).toContain('initial view');
+  expect(view('.aw-shots img').src).toBe(screenshots.desktop);
+  const phone = view('.aw-shots button:last-child');
+  phone.click();
+  expect(view('.aw-detail img').src).toBe(screenshots.mobile);
+  expect(document.activeElement).toBe(view('.aw-detail'));
+  view('.aw-layouts').dispatchEvent(new Event('cancel', { cancelable:true }));
+  expect(document.activeElement).toBe(phone);
+  expect(view('.aw-detail img')).toBeNull();
+  click('.aw-layouts .aw-close');
+  expect(opts.signal.aborted).toBe(true);
+  expect(view('.aw-layouts')).toBeNull();
+  expect(document.activeElement).toBe(view('.aw-compare'));
+  expect(view('.aw-deploy').disabled).toBe(true);
+  expect(AppRunner.open).toHaveBeenCalledOnce();
+  expect(onRevise).not.toHaveBeenCalled();
+});
+
+it('clears stale comparisons and ignores callbacks from cancelled runs', async () => {
+  let finish;
+  const recheck = vi.spyOn(AppCheck, 'recheck').mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
+    .mockImplementationOnce(async (_, __, ___, opts) => opts.onVisual(screenshots));
+  show();
+  click('.aw-compare');
+  const opts = recheck.mock.calls[0][3];
+  click('.aw-layouts .aw-close');
+  expect(opts.signal.aborted).toBe(true);
+  opts.onVisual(screenshots);
+  finish();
+  await tick();
+  expect(view('.aw-layouts')).toBeNull();
+  click('.aw-compare');
+  await tick();
+  expect(view('.aw-shots img')).toBeTruthy();
+  edit('new edit');
+  expect(view('.aw-layouts')).toBeNull();
+  expect(recheck.mock.calls[1][3].signal.aborted).toBe(true);
+});
+
+it('presents the failing screenshot pair when the layout check identifies an exact view', async () => {
+  const message = 'Mobile control overlaps. Use Check & fix to repair this app.';
+  vi.spyOn(AppCheck, 'recheck').mockImplementation(async (_, __, ___, opts) => {
+    opts.onVisual({ ...screenshots, label: 'After add', error: true });
+    throw new Error(message);
+  });
+  show({ passed: false });
+  click('.aw-compare');
+  await tick();
+  expect(view('.aw-layouts [role="status"]').textContent).toBe('After add · ' + message);
+  expect(view('.aw-shots').hidden).toBe(false);
+  expect(view('.aw-shots img').src).toBe(screenshots.desktop);
+  expect(view('.aw-deploy').disabled).toBe(true);
+});
+
+it('shows failures as text and never presents an unverified comparison or remote image', async () => {
+  const message = 'FAIL  Visual · <img src=x> overlaps';
+  vi.spyOn(AppCheck, 'recheck')
+    .mockImplementationOnce(async (_, __, ___, opts) => { opts.onVisual(screenshots); throw new Error(message); })
+    .mockImplementationOnce(async (_, __, ___, opts) => opts.onVisual({ ...screenshots, desktop: 'https://example.org/a.png' }));
+  show();
+  click('.aw-compare');
+  await tick();
+  expect(view('.aw-layouts [role="status"]').textContent).toBe(message);
+  expect(view('.aw-shots').hidden).toBe(true);
+  expect(view('img')).toBeNull();
+  click('.aw-layouts .aw-close');
+  click('.aw-compare');
+  await tick();
+  expect(view('.aw-layouts [role="status"]').textContent).toContain('Could not display');
+  expect(view('img')).toBeNull();
+  show({ checks: [] });
+  expect(view('.aw-compare').hidden).toBe(true);
+});
+
 it('checks a pending deployment without sending the snapshot twice', async () => {
   const pending = { project:'sample', environment:'preview', status:'pending', deploymentId:'one' };
   const url = 'https://one.sample.pages.dev';

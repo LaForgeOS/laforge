@@ -25,7 +25,7 @@ const AppRunner = (() => {
     return copy;
   }
 
-  async function open(files, { mount, signal, packages, storageKey, onStorage, audit = false } = {}) {
+  async function open(files, { mount, signal, packages, storageKey, onStorage, audit = false, includeImages = false } = {}) {
     if (signal?.aborted) throw new DOMException('App cancelled.', 'AbortError');
     if (audit && (storageKey != null || mount)) throw infrastructure('Accessibility checks require a clean app.');
     const project = snapshot(files);
@@ -49,11 +49,17 @@ const AppRunner = (() => {
     frame.className = 'nc-app-frame';
     frame.setAttribute('sandbox', 'allow-scripts');
     frame.setAttribute('referrerpolicy', 'no-referrer');
+    function viewport(size) {
+      const mobile = size === 'mobile';
+      frame.style.width = mobile ? '390px' : '1280px';
+      frame.style.height = mobile ? '844px' : '800px';
+    }
     if (!mount) {
       // Keep layout for innerText, native controls and visibility checks.
       frame.tabIndex = -1;
       frame.setAttribute('aria-hidden', 'true');
-      frame.style.cssText = 'position:fixed;left:-12000px;top:0;width:1024px;height:768px;opacity:0;pointer-events:none';
+      frame.style.cssText = 'position:fixed;left:-12000px;top:0;width:1024px;height:768px;border:0;opacity:0;pointer-events:none';
+      if (audit) viewport('desktop');
     }
     const channel = new MessageChannel();
     const port = channel.port1;
@@ -90,10 +96,19 @@ const AppRunner = (() => {
         } finally { reply.close(); }
         return;
       }
+      if (audit && data.viewport && ports[0]) {
+        viewport(data.viewport);
+        // Flush iframe layout even in a background tab, where animation
+        // frames may be suspended indefinitely.
+        frame.getBoundingClientRect();
+        ports[0].postMessage(true);
+        ports[0].close();
+        return;
+      }
       if (data.state) {
         if ((store || Object.keys(installed).length) && data.version !== 2)
           return close(infrastructure('Reload LaForge to update the app runtime.'));
-        if (audit && (data.auditVersion !== 3 || !Array.isArray(data.state.accessibility)))
+        if (audit && (data.auditVersion !== 4 || !Array.isArray(data.state.accessibility) || !Array.isArray(data.state.visual?.issues)))
           return close(infrastructure('Accessibility checks are unavailable. Reload LaForge and try again.'));
         state = data.state;
       }
@@ -148,7 +163,7 @@ const AppRunner = (() => {
           frame.onerror = reject;
         });
         const origin = window.NiceDesktop?.isDesktop ? Utils.publicOrigin() : location.origin;
-        frame.src = origin + (audit ? '/public/app-audit.html?v=3' : '/public/app-frame.html?v=4');
+        frame.src = origin + (audit ? '/public/app-audit.html?v=4' : '/public/app-frame.html?v=5');
         (mount || document.body).appendChild(frame);
         Promise.all([loaded, Promise.resolve().then(() => AppAssets.load())]).then(([, assets]) => {
           if (closed) return;
@@ -156,7 +171,7 @@ const AppRunner = (() => {
           frame.onerror = null;
           const saved = store?.bytes;
           frame.contentWindow.postMessage({
-            type: 'nice-app-open', files: project, packages: installed, assets, persistent: !!store, saved,
+            type: 'nice-app-open', files: project, packages: installed, assets, includeImages: audit && includeImages, persistent: !!store, saved,
           }, '*', saved ? [channel.port2, saved.buffer] : [channel.port2]);
         }).catch(() => close(infrastructure('Could not load the isolated app runtime. Reload LaForge and try again.')));
       });

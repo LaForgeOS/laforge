@@ -75,7 +75,7 @@
   root.id = 'app';
   shadow.append(document.getElementById('base').content.cloneNode(true), root);
   const workers = [];
-  let control, program, database, busy = false, stopped = false, persistent = false;
+  let control, program, database, includeImages = false, busy = false, stopped = false, persistent = false;
   const infra = message => Object.assign(new Error(message), { infrastructure: true });
   const actionName = /^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,63}$/;
   const names = s => new Set(s.split(' '));
@@ -411,10 +411,10 @@
       const actions = [...new Set(routes().map(r => r.action))];
       const state = { value, text, actions };
       if (inspect) {
-        try { state.accessibility = await inspect(root); }
-        catch { throw infra('Accessibility checks could not run. Reload LaForge and try again.'); }
+        try { Object.assign(state, await inspect(root, includeImages)); }
+        catch { throw infra('Screenshot and accessibility checks could not run. Reload LaForge and try again.'); }
       }
-      control.postMessage({ manual, version: 2, auditVersion: inspect ? 3 : 0, state });
+      control.postMessage({ manual, version: 2, auditVersion: inspect ? 4 : 0, state });
     } catch (error) {
       if (transaction && !error.fatal && !error.infrastructure) {
         try { await response(database, { command: 'rollback' }); }
@@ -429,6 +429,7 @@
     control = e.ports[0];
     const { files, assets, packages, saved } = e.data;
     persistent = e.data.persistent === true;
+    includeImages = !!inspect && e.data.includeImages === true;
     try {
       if (files['style.css']) {
         const css = files['style.css'];
