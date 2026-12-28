@@ -21,7 +21,7 @@ const files = {
   }`,
 };
 
-test('native keyboard navigation, announcements and focus survive app renders', async ({ page, baseURL, browserName }) => {
+async function openPreview(page, baseURL) {
   const local = new URL(baseURL).origin;
   await page.route(url => url.origin !== local, route => route.abort());
   await page.routeWebSocket(/.*/, socket => socket.close());
@@ -35,7 +35,11 @@ test('native keyboard navigation, announcements and focus survive app renders', 
     mount.firstChild.style.cssText = 'width:100%;height:100%;border:none';
   }, files);
 
-  const app = page.frameLocator('.nc-app-frame');
+  return page.frameLocator('.nc-app-frame');
+}
+
+test('native keyboard navigation, announcements and focus survive app renders', async ({ page, baseURL, browserName }) => {
+  const app = await openPreview(page, baseURL);
   const title = app.getByRole('textbox', { name: 'Title' });
   const add = app.getByRole('button', { name: 'Add', exact: true });
   const status = app.getByRole('status');
@@ -73,15 +77,40 @@ test('native keyboard navigation, announcements and focus survive app renders', 
   await page.evaluate(() => window.preview.close());
 });
 
-test('repairs reversed focus order and a field hidden from screen readers in one pass', async ({ page, baseURL }) => {
+test('repeated saves announce separately and a newer error cancels pending success', async ({ page, baseURL }) => {
+  const app = await openPreview(page, baseURL);
+  const title = app.getByRole('textbox', { name: 'Title' });
+  const status = app.getByRole('status');
+  async function save(name) {
+    await title.fill(name);
+    await title.press('Enter');
+    await expect(app.getByText(name, { exact: true })).toBeVisible();
+  }
+  // VoiceOver suppressed the second identical message on the old node,
+  // even after an empty interval. Require a fresh, single live region.
+  await save('Oak');
+  await expect(status).toHaveText('Add completed.');
+  const first = await status.evaluateHandle(node => node);
+  await save('Pine');
+  await expect(status).toHaveText('Add completed.');
+  expect(await first.evaluate(node => node.isConnected)).toBe(false);
+  await first.dispose();
+  await expect(status).toHaveCount(1);
+  await save('Elm');
+  // A failed host action does not pass through the manual submit handler.
+  // Reporting the error itself must cancel the outstanding announcement.
+  await page.evaluate(() => window.preview.act('missing', {}).catch(() => {}));
+  await expect(app.getByRole('alert')).toContainText('No available button');
+  // Observe beyond the delayed success window using the frame's real
+  // clock. WebKit does not install Playwright's clock in an opaque frame.
+  await status.evaluate(() => new Promise(resolve => setTimeout(resolve, 600)));
+  await expect(status).toHaveText('');
+  await page.evaluate(() => window.preview.close());
+});
+
+async function repair(page, baseURL, broken, fixed) {
   const fence = (name, body) => '~~~' + name + '\n' + body + '\n~~~';
   const project = source => Object.entries(source).map(([name, code]) => fence(name, code)).join('\n');
-  const fixed = { ...files, 'style.css': 'form { display:flex; flex-direction:column }' };
-  const broken = {
-    ...fixed,
-    'view.js': fixed['view.js'].replace('<input name=', '<input aria-hidden="true" name='),
-    'style.css': 'form { display:flex; flex-direction:column-reverse }',
-  };
   const checks = [
     { action:'add', fields:{ title:'Maple' }, text:'Maple', sql:'SELECT title FROM tickets', rows:[{ title:'Maple' }] },
     { action:'load', text:'Maple', sql:'SELECT COUNT(*) AS n FROM tickets', rows:[{ n:1 }] },
@@ -94,15 +123,47 @@ test('repairs reversed focus order and a field hidden from screen readers in one
   const reply = page.locator('.nc-msg-assistant');
   await expect(reply).toContainText('2/2 app checks passed');
   await expect(reply).toContainText('1 repair');
-  await expect(reply).toContainText(/Repaired and rechecked · .*screen reader semantics.*focus order/);
   expect(calls).toHaveLength(1);
-  const prompt = JSON.stringify(calls[0].messages);
+  expect((await messages())[1].appBuild.files).toEqual(fixed);
+  return { reply, prompt: JSON.stringify(calls[0].messages) };
+}
+
+test('repairs reversed focus order and a field hidden from screen readers in one pass', async ({ page, baseURL }) => {
+  const fixed = { ...files, 'style.css': 'form { display:flex; flex-direction:column }' };
+  const broken = {
+    ...fixed,
+    'view.js': fixed['view.js'].replace('<input name=', '<input aria-hidden="true" name='),
+    'style.css': 'form { display:flex; flex-direction:column-reverse }',
+  };
+  const { reply, prompt } = await repair(page, baseURL, broken, fixed);
+  await expect(reply).toContainText(/Repaired and rechecked · .*screen reader semantics.*focus order/);
   expect(prompt).toMatch(/FAIL +Accessibility · initial view · [^·]*focus order/i);
   expect(prompt).toMatch(/FAIL +Accessibility · initial view · [^·]*screen reader/i);
-  expect((await messages())[1].appBuild.files).toEqual(fixed);
   await page.getByRole('button', { name: 'Open app' }).click();
   const app = page.frameLocator('.nc-app-frame');
   await expect(app.getByRole('textbox', { name: 'Title' })).toBeVisible();
   const tree = await app.locator('#app').ariaSnapshot();
   expect(tree).toMatch(/textbox "Title"[\s\S]*button "Cancel"[\s\S]*button "Add"/);
+});
+
+test('repairs an assertive form while preserving a separate live count', async ({ page, baseURL }) => {
+  const fixed = {
+    ...files,
+    'view.js': files['view.js'].replace('</form>', `</form><p aria-live="polite">Tickets saved: ' + state.rows.length + '</p>`),
+  };
+  const broken = {
+    ...fixed,
+    'view.js': fixed['view.js'].replace('<form ', '<form aria-live="assertive" '),
+  };
+  const { reply, prompt } = await repair(page, baseURL, broken, fixed);
+  expect(prompt).toMatch(/FAIL +Accessibility · initial view · Screen reader announcements/);
+  await expect(reply).toContainText('Repaired and rechecked · screen reader announcements');
+  await page.getByRole('button', { name: 'Open app' }).click();
+  const app = page.frameLocator('.nc-app-frame');
+  await expect(app.locator('form')).not.toHaveAttribute('aria-live');
+  const count = app.locator('p[aria-live="polite"]');
+  await expect(count).toHaveText('Tickets saved: 0');
+  await app.getByRole('textbox', { name: 'Title' }).fill('Elm');
+  await page.keyboard.press('Enter');
+  await expect(count).toHaveText('Tickets saved: 1');
 });

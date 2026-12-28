@@ -48,8 +48,28 @@
   // independent database checks.
   const inspect = null; // build:workers supplies this only in app-audit.html
   const status = document.getElementById('status');
-  const updates = document.getElementById('updates');
+  let updates = document.getElementById('updates');
   const errorNotice = document.getElementById('error');
+  // VoiceOver can coalesce clearing and refilling the same live region
+  // during a fast save, or interrupt it with the restored control's name.
+  // Separate the announcement from focus and cancel stale confirmations.
+  let announcement;
+  function clearAnnouncement() {
+    clearTimeout(announcement);
+    // A previously spoken string may be suppressed on the same AX node
+    // even when cleared for a full paint. Mount a fresh empty region first.
+    if (updates.textContent) {
+      const next = updates.cloneNode(false);
+      updates.replaceWith(next);
+      updates = next;
+    }
+  }
+  function announceAction(action) {
+    const label = action.replace(/[_:.-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
+    announcement = setTimeout(() => {
+      updates.textContent = label.charAt(0).toUpperCase() + label.slice(1) + ' completed.';
+    }, 350);
+  }
   const shadow = document.getElementById('host').attachShadow({ mode: 'open' });
   const root = document.createElement('div');
   root.id = 'app';
@@ -305,6 +325,7 @@
 
   function fail(error, fatal, manual = false) {
     if (stopped) return;
+    clearAnnouncement();
     const message = String(error?.message || 'Could not run the app.').slice(0, 1000);
     status.hidden = true;
     errorNotice.textContent = message;
@@ -343,7 +364,10 @@
       return;
     }
     busy = true;
-    if (manual) updates.textContent = '';
+    if (manual) {
+      clearAnnouncement();
+      errorNotice.textContent = '';
+    }
     let transaction = false;
     try {
       if (job.type === 'query') {
@@ -381,12 +405,8 @@
       status.hidden = true;
       errorNotice.textContent = '';
       if (focus) restoreFocus(focus);
-      if (manual) {
-        // Keep the live region mounted outside generated content. Announce
-        // only the validated action name, never form or database values.
-        const label = action.replace(/[_:.-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
-        updates.textContent = label.charAt(0).toUpperCase() + label.slice(1) + ' completed.';
-      }
+      // Only the validated action name, never form or database values.
+      if (manual) announceAction(action);
       const text = visibleText();
       const actions = [...new Set(routes().map(r => r.action))];
       const state = { value, text, actions };
@@ -394,7 +414,7 @@
         try { state.accessibility = await inspect(root); }
         catch { throw infra('Accessibility checks could not run. Reload LaForge and try again.'); }
       }
-      control.postMessage({ manual, version: 2, auditVersion: inspect ? 2 : 0, state });
+      control.postMessage({ manual, version: 2, auditVersion: inspect ? 3 : 0, state });
     } catch (error) {
       if (transaction && !error.fatal && !error.infrastructure) {
         try { await response(database, { command: 'rollback' }); }

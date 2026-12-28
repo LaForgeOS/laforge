@@ -155,6 +155,7 @@ function checkFocusStyles(root, stops, note) {
 function checkNavigation(root, note) {
   const stops = [];
   const forms = new Set();
+  const live = '[aria-live="polite" i],[aria-live="assertive" i],[role="status" i],[role="alert" i],[role="log" i]';
   const widgets = new Set('button link checkbox radio switch slider spinbutton textbox combobox menuitem tab treeitem'.split(' '));
   for (const el of root.querySelectorAll('input,button,select,textarea,summary,[role]')) {
     if (!el.getClientRects().length || getComputedStyle(el).visibility !== 'visible' || el.matches(':disabled')) continue;
@@ -165,6 +166,11 @@ function checkNavigation(root, note) {
       continue;
     }
     const target = el.localName + (el.name ? ' "' + el.name + '"' : '');
+    // The entire form is rebuilt after an action. Making its controls
+    // live competes with the runner's focused control and confirmation.
+    const region = el.closest(live);
+    if (region && region.getAttribute('aria-live')?.toLowerCase() !== 'off')
+      note('Screen reader announcements: remove live region attributes or status/alert roles around interactive controls. Keep forms outside live regions. The host already announces completed actions.');
     if (el.form && el.localName === 'input' && ['text','search','number'].includes(el.type))
       forms.add(el.form);
     if (el.closest('[aria-hidden="true" i]') || role === 'presentation' || role === 'none')
@@ -241,8 +247,28 @@ async function inspectAccessibility(root) {
 
   const inspect = inspectAccessibility; // build:workers supplies this only in app-audit.html
   const status = document.getElementById('status');
-  const updates = document.getElementById('updates');
+  let updates = document.getElementById('updates');
   const errorNotice = document.getElementById('error');
+  // VoiceOver can coalesce clearing and refilling the same live region
+  // during a fast save, or interrupt it with the restored control's name.
+  // Separate the announcement from focus and cancel stale confirmations.
+  let announcement;
+  function clearAnnouncement() {
+    clearTimeout(announcement);
+    // A previously spoken string may be suppressed on the same AX node
+    // even when cleared for a full paint. Mount a fresh empty region first.
+    if (updates.textContent) {
+      const next = updates.cloneNode(false);
+      updates.replaceWith(next);
+      updates = next;
+    }
+  }
+  function announceAction(action) {
+    const label = action.replace(/[_:.-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
+    announcement = setTimeout(() => {
+      updates.textContent = label.charAt(0).toUpperCase() + label.slice(1) + ' completed.';
+    }, 350);
+  }
   const shadow = document.getElementById('host').attachShadow({ mode: 'open' });
   const root = document.createElement('div');
   root.id = 'app';
@@ -498,6 +524,7 @@ async function inspectAccessibility(root) {
 
   function fail(error, fatal, manual = false) {
     if (stopped) return;
+    clearAnnouncement();
     const message = String(error?.message || 'Could not run the app.').slice(0, 1000);
     status.hidden = true;
     errorNotice.textContent = message;
@@ -536,7 +563,10 @@ async function inspectAccessibility(root) {
       return;
     }
     busy = true;
-    if (manual) updates.textContent = '';
+    if (manual) {
+      clearAnnouncement();
+      errorNotice.textContent = '';
+    }
     let transaction = false;
     try {
       if (job.type === 'query') {
@@ -574,12 +604,8 @@ async function inspectAccessibility(root) {
       status.hidden = true;
       errorNotice.textContent = '';
       if (focus) restoreFocus(focus);
-      if (manual) {
-        // Keep the live region mounted outside generated content. Announce
-        // only the validated action name, never form or database values.
-        const label = action.replace(/[_:.-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
-        updates.textContent = label.charAt(0).toUpperCase() + label.slice(1) + ' completed.';
-      }
+      // Only the validated action name, never form or database values.
+      if (manual) announceAction(action);
       const text = visibleText();
       const actions = [...new Set(routes().map(r => r.action))];
       const state = { value, text, actions };
@@ -587,7 +613,7 @@ async function inspectAccessibility(root) {
         try { state.accessibility = await inspect(root); }
         catch { throw infra('Accessibility checks could not run. Reload LaForge and try again.'); }
       }
-      control.postMessage({ manual, version: 2, auditVersion: inspect ? 2 : 0, state });
+      control.postMessage({ manual, version: 2, auditVersion: inspect ? 3 : 0, state });
     } catch (error) {
       if (transaction && !error.fatal && !error.infrastructure) {
         try { await response(database, { command: 'rollback' }); }

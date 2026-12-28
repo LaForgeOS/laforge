@@ -93,6 +93,7 @@ function checkFocusStyles(root, stops, note) {
 function checkNavigation(root, note) {
   const stops = [];
   const forms = new Set();
+  const live = '[aria-live="polite" i],[aria-live="assertive" i],[role="status" i],[role="alert" i],[role="log" i]';
   const widgets = new Set('button link checkbox radio switch slider spinbutton textbox combobox menuitem tab treeitem'.split(' '));
   for (const el of root.querySelectorAll('input,button,select,textarea,summary,[role]')) {
     if (!el.getClientRects().length || getComputedStyle(el).visibility !== 'visible' || el.matches(':disabled')) continue;
@@ -103,6 +104,11 @@ function checkNavigation(root, note) {
       continue;
     }
     const target = el.localName + (el.name ? ' "' + el.name + '"' : '');
+    // The entire form is rebuilt after an action. Making its controls
+    // live competes with the runner's focused control and confirmation.
+    const region = el.closest(live);
+    if (region && region.getAttribute('aria-live')?.toLowerCase() !== 'off')
+      note('Screen reader announcements: remove live region attributes or status/alert roles around interactive controls. Keep forms outside live regions. The host already announces completed actions.');
     if (el.form && el.localName === 'input' && ['text','search','number'].includes(el.type))
       forms.add(el.form);
     if (el.closest('[aria-hidden="true" i]') || role === 'presentation' || role === 'none')

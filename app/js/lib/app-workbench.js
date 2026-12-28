@@ -127,7 +127,7 @@ their matching code blocks in project.md before sending it.
       <div class="aw-body">
         <section class="aw-preview" aria-label="App preview">
           <div class="aw-bar">
-            <span class="aw-runtime" role="status"></span>
+            <span class="aw-runtime"></span>
             <button type="button" class="aw-reset" title="Restart the preview with a fresh database">${icon('refresh')}Reset database</button>
           </div>
           <div class="aw-window">
@@ -188,15 +188,21 @@ their matching code blocks in project.md before sending it.
         ' The source and packages will be public. Each visitor starts with a separate database in their browser. No saved data is uploaded.';
     };
 
+    // The frame announces completed actions. Keep storage progress readable
+    // without speaking over it or re-announcing unchanged live regions.
+    function updateText(node, text) {
+      if (node.textContent !== text) node.textContent = text;
+    }
+
     function refresh() {
       const edited = changed(original), pending = changed(previewed);
       const ok = !edited && passed === true && checks.length > 0;
-      status.dataset.passed = String(ok);
-      status.textContent = edited ? 'Edited · Recheck needed'
+      if (status.dataset.passed !== String(ok)) status.dataset.passed = String(ok);
+      updateText(status, edited ? 'Edited · Recheck needed'
         : ok ? checks.length + (checks.length === 1 ? ' check passed' : ' checks passed')
-        : checks.length ? 'Checks need attention' : 'No checks yet';
-      runtime.textContent = loading ? 'Starting preview…' : !error.hidden ? 'Preview failed'
-        : pending ? 'Earlier version' : storageMessage || 'Temporary database';
+        : checks.length ? 'Checks need attention' : 'No checks yet');
+      updateText(runtime, loading ? 'Starting preview…' : !error.hidden ? 'Preview failed'
+        : pending ? 'Earlier version' : storageMessage || 'Temporary database');
       find('.aw-apply').disabled = !pending || busy || saving;
       find('.aw-reset').disabled = loading || busy || saving;
       deploy.disabled = !deployable() || busy;
@@ -210,9 +216,9 @@ their matching code blocks in project.md before sending it.
       find('.aw-file-note').textContent = editor.readOnly ? 'Read-only · Original checks'
         : pending ? 'Edited previews start with a temporary database.'
         : 'Changes stay in this window until you download or send them to chat.';
-      hint.textContent = edited ? 'Check & fix verifies edits in a new database.'
+      updateText(hint, edited ? 'Check & fix verifies edits in a new database.'
         : packageList ? 'Installed · ' + packageList
-        : canRevise ? 'Check & fix opens a draft in NICE Chat for review.' : 'Download the ZIP to keep your files.';
+        : canRevise ? 'Check & fix opens a draft in NICE Chat for review.' : 'Download the ZIP to keep your files.');
       for (const option of select.options) {
         const name = option.value;
         option.textContent = name + (draft[name] !== original[name] ? ' •' : '');

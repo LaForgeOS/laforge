@@ -54,11 +54,28 @@ test('a SQLite repair keeps the original view, styles and request through previe
   await expect(app.getByRole('heading',{name:'Notebook'})).toHaveCSS('color', 'rgb(0, 128, 128)');
   await expect(app.getByText('No notes yet')).toBeVisible();
   await expect(app.locator('p').filter({hasText:'Maple'})).toHaveCount(0);
+  await expect(page.locator('.aw-runtime')).toHaveText('Saved on this device');
+  await expect(page.locator('.aw-runtime')).not.toHaveAttribute('role');
+  await expect(page.locator('.aw-runtime')).not.toHaveAttribute('aria-live');
+  await expect(page.locator('.aw-error')).toHaveAttribute('role', 'alert');
+  // An unchanged textContent assignment still mutates the live region.
+  const parentUpdates = await page.locator('.nc-workbench').evaluateHandle(dialog => {
+    const changes = [];
+    const observer = new MutationObserver(records => changes.push(...records.map(r => r.target.textContent)));
+    for (const node of dialog.querySelectorAll('[role="status"],[role="alert"],[aria-live]'))
+      observer.observe(node, { childList:true, characterData:true, subtree:true });
+    return { observer, changes };
+  });
   await app.getByLabel('Name').fill('Copper');
   await app.getByRole('button',{name:'Add'}).click();
   await expect(app.getByText('Copper')).toBeVisible();
   await expect(app.getByText('No notes yet')).toHaveCount(0);
   await expect(page.locator('.aw-runtime')).toHaveText('Saved on this device');
+  expect(await parentUpdates.evaluate(({ observer, changes }) => {
+    observer.disconnect();
+    return changes;
+  })).toEqual([]);
+  await parentUpdates.dispose();
   await page.getByRole('button',{name:'Close workbench'}).click();
   await page.getByRole('button',{name:'Open app'}).click();
   await expect(page.locator('.aw-runtime')).toHaveText('Restored from this device');
