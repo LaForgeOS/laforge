@@ -9516,6 +9516,7 @@ dialog.nc-workbench .aw-files textarea:focus-visible { box-shadow:inset 0 0 0 2p
 }
 .nc-workbench :is(.aw-foot, .aw-confirm) { border-top:1px solid var(--border); }
 .nc-workbench :is(.aw-foot, .aw-confirm) p { margin:0; flex:1; color:var(--text-muted); font-size:var(--text-sm); }
+.nc-workbench .aw-compare { border-color:var(--border-hi, var(--border)); min-height:42px; }
 .nc-workbench :is(.aw-revise, .aw-keep) {
   padding:10px 16px; border-radius:12px; font-size:var(--text-base); font-weight:var(--fw-bold);
   background:var(--accent); color:var(--bg);
@@ -9550,6 +9551,47 @@ dialog.nc-workbench .aw-files textarea:focus-visible { box-shadow:inset 0 0 0 2p
 @media (max-height:520px) {
   .nc-workbench :is(.aw-head, .aw-bar, .aw-foot) { padding-block:2px; }
   .nc-workbench .aw-file-note { display:none; }
+}
+
+/* The two screenshots sit side by side when there's room.
+   The full-size view can scroll on either axis, including by keyboard. */
+.nc-workbench .aw-layouts {
+  position:fixed; inset:0; margin:auto; padding:0; width:min(1380px, 100vw - 32px);
+  max-width:none; max-height:calc(100dvh - 32px); overflow:auto; overscroll-behavior:contain;
+  border:1px solid var(--border-hi, var(--border)); border-radius:18px; background:var(--bg); color:var(--text);
+}
+.nc-workbench .aw-layouts::backdrop { background:rgba(0,0,0,.58); }
+.nc-workbench .aw-layouts .aw-head { justify-content:space-between; position:sticky; top:0; background:var(--bg); }
+.nc-workbench .aw-description { padding:12px 20px; overflow-wrap:anywhere; }
+.nc-workbench .aw-description p { margin:0 0 4px; font-weight:var(--fw-medium); }
+.nc-workbench .aw-description span { color:var(--text-muted); font-size:var(--text-sm); }
+.nc-workbench .aw-shots {
+  padding:0 16px 16px; display:grid; align-items:start;
+  grid-template-columns:minmax(0, 3.31fr) minmax(164px, 1fr); gap:8px;
+}
+.nc-workbench .aw-shots button {
+  display:flex; flex-direction:column; align-items:flex-start; padding:8px; min-width:0;
+  border:1px solid var(--border); background:var(--bg2); cursor:zoom-in;
+}
+.nc-workbench .aw-shots button:hover:enabled { border-color:var(--accent); }
+.nc-workbench .aw-shots img { display:block; width:100%; height:auto; border-radius:5px; }
+.nc-workbench .aw-back { margin:4px 12px; }
+.nc-workbench .aw-detail {
+  overflow:auto; max-height:max(160px, 100dvh - 164px); background:var(--bg2);
+  border-top:1px solid var(--border);
+}
+.nc-workbench .aw-detail:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.nc-workbench .aw-detail img { display:block; margin:auto; max-width:none; }
+@media (max-width:700px) {
+  .nc-workbench .aw-shots { grid-template-columns:minmax(0,1fr); padding:0 8px 8px; }
+  .nc-workbench .aw-shots button:last-child { width:min(100%, 300px); justify-self:center; }
+  .nc-workbench .aw-description { padding:10px 12px; }
+  .nc-workbench .aw-foot { flex-wrap:wrap; justify-content:flex-end; }
+  .nc-workbench .aw-foot .aw-hint { flex-basis:100%; }
+}
+@media (max-width:380px) {
+  .nc-workbench .aw-foot button { padding-inline:9px; }
+  .nc-workbench .aw-foot .icon { display:none; }
 }
 
 /* Workbench deployment review. The final file confirmation is separate. */

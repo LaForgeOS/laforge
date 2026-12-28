@@ -315,3 +315,59 @@ test('the publish recheck blocks CSS that silently reverses the keyboard sequenc
   }, files);
   expect(issue).toMatch(/Accessibility.*Focus order.*Check & fix/);
 });
+
+test('blocks a previously verified app when a mobile action disappears or controls overlap', async ({ page }) => {
+  const outcomes = await page.evaluate(async project => {
+    const check = async css => {
+      try {
+        await AppCheck.recheck({ ...project, 'style.css': css }, [{
+          action:'add', fields:{title:'Maple',category:'Home'}, text:'Maple',
+          sql:'SELECT title FROM notes', rows:[{ title:'Maple' }],
+        }], {}, { active: () => true, signal: new AbortController().signal });
+        return 'pass';
+      } catch (err) { return err.message; }
+    };
+    return [
+      await check('@media(max-width:500px){form{display:none}}'),
+      await check('form {position:relative} form button, form select {position:absolute;left:0;top:0}'),
+      await check('form { overflow-x:auto } form label {min-width:700px}'),
+    ];
+  }, files);
+  expect(outcomes[0]).toMatch(/Screenshot.*mobile.*hidden.*Check & fix/);
+  expect(outcomes[1]).toMatch(/Screenshot.*Overlapping controls.*Check & fix/);
+  expect(outcomes[2]).toBe('pass');
+  await expect(page.locator('.nc-app-frame')).toHaveCount(0);
+});
+
+test('waits for a delayed viewport change before capture and restores desktop before each action', async ({ page }) => {
+  const outcome = await page.evaluate(async project => {
+    // Simulate cross-process resize delivery after the port acknowledgement.
+    const delayed = document.createElement('style');
+    delayed.textContent = '.nc-app-frame { width:1280px !important; height:800px !important }';
+    document.head.appendChild(delayed);
+    const observer = new MutationObserver(() => {
+      const f = document.querySelector('.nc-app-frame');
+      if (!f) return;
+      const { width, height } = f.style;
+      setTimeout(() => {
+        delayed.textContent = '.nc-app-frame { width:' + width + ' !important; height:' + height + ' !important }';
+      }, 75);
+    });
+    observer.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['style'] });
+    let app;
+    try {
+      app = await AppRunner.open({ ...project, 'style.css': '@media(max-width:500px){form{display:none}}' }, { audit: true });
+      const mobile = app.state.visual.issues;
+      const restored = document.querySelector('.nc-app-frame').clientWidth;
+      const after = await app.act('add', {title:'Green',category:'Home'});
+      return { mobile, restored, text:after.text };
+    } finally {
+      observer.disconnect();
+      app?.close();
+      delayed.remove();
+    }
+  }, files);
+  expect(outcome.restored).toBe(1280);
+  expect(outcome.mobile.join(' ')).toContain('mobile 390×844');
+  expect(outcome.text).toContain('Green');
+});

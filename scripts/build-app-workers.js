@@ -86,13 +86,16 @@ const upstream = read(axePath + 'axe.min.js').replace(/\r\n/g, '\n');
 const uriCheck = '"data:"===u.substr(0,5)||"javascript:"===u.substr(0,11)';
 if (upstream.split(uriCheck).length !== 2) throw new Error('Review axe getFriendlyUriEnd before bundling.');
 const engine = upstream.replace(uriCheck, '/^(?:data|javascript|vbscript):/i.test(u.trimStart())');
-const audit = read('scripts/app-workers/accessibility.js');
+const audit = ['accessibility', 'visual-capture', 'visual-inspect', 'visual']
+  .map(name => read('scripts/app-workers/' + name + '.js')).join('\n');
 const template = read('public/app-frame.html');
 if (!template.includes('const inspect = null;') || !template.includes('<script>') || /<\/script/i.test(engine + audit))
   throw new Error('Check the accessibility frame template.');
 emit('public/app-audit.html', template
+  // Rasterize only in-memory SVG images. No external image loads.
+  .replace("connect-src 'none';", "connect-src 'none'; img-src data:;")
   .replace('<script>', () => '<script>\n' + engine + '\n</script>\n<script>')
-  .replace('const inspect = null;', () => audit + '\n  const inspect = inspectAccessibility;'));
+  .replace('const inspect = null;', () => audit + '\n  const inspect = inspectView;'));
 emit('public/axe.LICENSE.txt', 'axe-core@' + versions['axe-core'] +
   ' (MPL 2.0). Source: https://registry.npmjs.org/axe-core/-/axe-core-' + versions['axe-core'] +
   '.tgz\nLaForge modifies getFriendlyUriEnd in https://github.com/LaForgeOS/laforge/blob/main/scripts/build-app-workers.js\n\n' +

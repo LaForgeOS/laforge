@@ -146,6 +146,7 @@ their matching code blocks in project.md before sending it.
       </div>
       <footer class="aw-foot">
         <p class="aw-hint" role="status"></p>
+        <button type="button" class="aw-compare" aria-haspopup="dialog" title="Recheck these files on this device with a fresh database">${icon('monitor')}Check layouts</button>
         <button type="button" class="aw-revise" title="Prepare a chat draft with these files and checks">${icon('check')}Check &amp; fix</button>
       </footer>
       <div class="aw-confirm" hidden>
@@ -157,7 +158,8 @@ their matching code blocks in project.md before sending it.
     const editor = find('textarea'), select = find('.aw-files select'), mount = find('.aw-mount');
     const hint = find('.aw-hint'), error = find('.aw-error'), runtime = find('.aw-runtime');
     const status = find('.aw-status'), confirm = find('.aw-confirm'), revise = find('.aw-revise');
-    const heading = find('h2');
+    const heading = find('h2'), compare = find('.aw-compare');
+    compare.hidden = !checks.length;
     heading.textContent = title || 'App workbench';
     heading.title = heading.textContent;
     const canRevise = typeof onRevise === 'function';
@@ -178,7 +180,8 @@ their matching code blocks in project.md before sending it.
       session = null;
       mount.replaceChildren();
     };
-    const state = current = { dialog, stop() { life.abort(); stop(); } };
+    let closeComparison;
+    const state = current = { dialog, stop() { life.abort(); closeComparison?.(); stop(); } };
     const isHere = () => current === state && !life.signal.aborted && active();
     const deployable = () => passed === true && checks.length > 0 && !changed(original) && !changed(previewed);
     const describe = () => {
@@ -211,6 +214,7 @@ their matching code blocks in project.md before sending it.
       target.disabled = busy;
       review.disabled = busy || !deployable() || !statusButton.hidden;
       statusButton.disabled = busy;
+      compare.disabled = busy;
       revise.disabled = busy || saving;
       editor.readOnly = busy || select.value === 'checks.json';
       find('.aw-file-note').textContent = editor.readOnly ? 'Read-only · Original checks'
@@ -238,6 +242,105 @@ their matching code blocks in project.md before sending it.
       dialog.dataset.pane = name;
       for (const b of dialog.querySelectorAll('.aw-switch button')) b.setAttribute('aria-pressed', String(b.dataset.pane === name));
     }
+
+    // A separate clean run of the draft, never a capture of the user's live
+    // database. The screenshots live only for this dialog's lifetime.
+    compare.onclick = async () => {
+      if (busy || !isHere() || closeComparison || !checks.length) return;
+      const local = new AbortController(), { signal } = local;
+      const snapshot = { ...draft };
+      const fresh = () => !signal.aborted && isHere() && !changed(snapshot);
+      const panel = document.createElement('dialog');
+      panel.className = 'aw-layouts';
+      panel.setAttribute('aria-labelledby', 'aw-layouts-title');
+      panel.innerHTML = `
+        <header class="aw-head">
+          <h2 id="aw-layouts-title">Layout comparison</h2>
+          <button type="button" class="aw-close" aria-label="Close comparison" autofocus>${icon('x')}</button>
+        </header>
+        <div class="aw-description">
+          <p role="status">Checking desktop and mobile layouts…</p>
+          <span>These checks use your current files and a fresh database. Screenshots stay on this device.</span>
+        </div>
+        <div class="aw-shots" hidden></div>
+        <button type="button" class="aw-back" hidden>${icon('arrow-left')}Back to comparison</button>
+        <div class="aw-detail" role="region" tabindex="0" hidden></div>`;
+      const note = panel.querySelector('[role="status"]'), shots = panel.querySelector('.aw-shots');
+      const detail = panel.querySelector('.aw-detail'), back = panel.querySelector('.aw-back');
+      const description = panel.querySelector('.aw-description'), title = panel.querySelector('h2');
+      const dismiss = panel.querySelector('.aw-close');
+      const done = closeComparison = () => {
+        if (signal.aborted) return;
+        local.abort();
+        closeComparison = null;
+        panel.close?.();
+        panel.remove();
+        shots.replaceChildren();
+        detail.replaceChildren();
+        if (isHere()) compare.focus();
+      };
+      dismiss.onclick = done;
+      panel.onclose = done;
+      panel.oncancel = e => {
+        e.preventDefault();
+        if (detail.hidden) done(); else back.click();
+      };
+      dialog.appendChild(panel);
+      if (panel.showModal) panel.showModal(); else panel.setAttribute('open', '');
+      dismiss.focus();
+      try {
+        if (snapshot['package.json'] !== original['package.json'])
+          throw new Error('Use Check & fix to review and install changed dependencies.');
+        let capture, failure;
+        try {
+          await AppCheck.recheck(snapshot, checks, packages, {
+            active: fresh, signal, onVisual: pair => { if (fresh()) capture = pair; },
+          });
+        } catch (e) {
+          // Only an explicit failing pair identifies the screen that failed.
+          // Never show a passing initial view for a later failed check.
+          if (!capture?.error) throw e;
+          failure = e.message || 'Layout check failed. Use Check & fix to repair this app.';
+        }
+        if (!fresh()) return;
+        for (const [device, size] of [['Desktop', '1280 × 800'], ['Mobile', '390 × 844']]) {
+          const src = capture?.[device.toLowerCase()];
+          if (typeof src !== 'string' || !src.startsWith('data:image/png;base64,'))
+            throw new Error('Could not display both screenshots. Try checking layouts again.');
+          const button = document.createElement('button'), image = document.createElement('img');
+          button.type = 'button';
+          button.setAttribute('aria-label', 'Inspect ' + device.toLowerCase() + ' screenshot');
+          button.textContent = device + ' · ' + size;
+          image.alt = device + ' screenshot, ' + size;
+          image.src = src;
+          button.appendChild(image);
+          button.onclick = () => {
+            shots.hidden = description.hidden = true;
+            title.textContent = button.textContent;
+            detail.setAttribute('aria-label', image.alt + ' at full size');
+            detail.replaceChildren(image.cloneNode());
+            back.hidden = detail.hidden = false;
+            detail.scrollTop = detail.scrollLeft = 0;
+            detail.focus();
+            back.onclick = () => {
+              detail.replaceChildren();
+              back.hidden = detail.hidden = true;
+              shots.hidden = description.hidden = false;
+              title.textContent = 'Layout comparison';
+              button.focus();
+            };
+          };
+          shots.appendChild(button);
+        }
+        await Promise.all([...shots.querySelectorAll('img')].map(image => image.decode?.()));
+        if (!fresh()) return;
+        shots.hidden = false;
+        note.textContent = failure ? capture.label + ' · ' + failure
+          : 'Checks passed · ' + capture.label + '. Select a screenshot to inspect it at full size.';
+      } catch (e) {
+        if (fresh()) note.textContent = e.message || 'Could not check layouts. Please try again.';
+      }
+    };
 
     async function start(source) {
       stop();
@@ -302,6 +405,7 @@ their matching code blocks in project.md before sending it.
     select.onchange = chooseFile;
     editor.oninput = () => {
       if (editor.readOnly) return;
+      closeComparison?.();
       draft[select.value] = editor.value;
       refresh();
     };

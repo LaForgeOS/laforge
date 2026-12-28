@@ -16,6 +16,7 @@ Required files:
 - view.js: export function render(state) {...} returning an HTML string. Use the exact state shape returned by handle. Render the saved content and actual controls on the page. Use <form data-action="add"><label>Title <input name="title"></label><button type="submit">Add</button></form> with action and field names matching checks. For row actions use <button data-action="remove" data-id="...">Remove</button> outside forms. Escape user input in HTML. No scripts, event handlers, links or inline styles. Base styles are provided.
 Accessibility is checked on the initial view and after every action. Give every field a visible label wrapping just that control, or pair label for with the matching unique id. A placeholder, standalone label or title attribute is insufficient. Give every button an accessible name. Keep keyboard access, valid ARIA references, sensible heading and list structure and high contrast in every state. Fix failures without hiding, deleting or disabling controls.
 Use native buttons and fields in visual reading order. No tabindex, fake widgets, CSS order or reverse layouts. Keep controls exposed to screen readers. Preserve visible keyboard focus. Use a submit button for each form. Keep interactive controls outside live regions. The host restores focus and announces actions.
+Screenshots are checked at 1280×800 and 390×844 after each render. Use fluid widths and wrap content. Keep text and controls visible, legible and separate at both sizes. Avoid fixed minimum widths, clipping or hiding content to fit.
 Optional style.css and local JS helpers imported as ./helper.js. Built-in imports are dayjs, lodash and decimal.js (default imports). Omit package.json unless the user requests external npm packages. For those, add a json package.json block with only {"dependencies":{"camelcase":"8.0.0"}} using the actual requested package names and exact versions. Use static imports and actually call the library. Only small, browser-compatible ES modules without scripts or Node APIs work. Do not list built-ins in package.json. Never implement installation, storage or deployment in the app. Those are handled by the host. Keep the source concise.
 Implement general behavior. Do not hardcode test data, insert fixture answers or modify checks.`;
   const SAMPLE = 'Use a checks block with a JSON array of actions, visible text and expected SQLite rows.';
@@ -134,15 +135,26 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
   async function test(files, checks, io, stop) {
     const lines = [];
     let app, passed = 0, wrote = false, functional = 0, screens = 0;
-    const issues = new Map();
+    const issues = new Map(), layouts = new Map();
     function inspect(screen, when) {
       if (!Array.isArray(screen?.accessibility))
         throw Object.assign(new Error('Accessibility checks unavailable. Reload LaForge.'), { infrastructure: true });
+      if (!Array.isArray(screen.visual?.issues))
+        throw Object.assign(new Error('Screenshot checks unavailable. Reload LaForge.'), { infrastructure: true });
       screens++;
+      // On demand, retain just the initial pair or the first failing one.
+      // These never enter a model request, chat history, ZIP or deployment.
+      if (io.onVisual && (screens === 1 || (!layouts.size && screen.visual.issues.length))) {
+        const { desktop, mobile } = screen.visual;
+        io.onVisual({ desktop, mobile, label: screens === 1 ? 'Initial view' : 'After ' + when });
+      }
+      for (const message of screen.visual.issues) {
+        if (layouts.size < 8 && !layouts.has(message)) layouts.set(message, when);
+      }
       for (const message of screen.accessibility) {
         if (issues.size < 8 && !issues.has(message)) issues.set(message, when);
       }
-      return screen.accessibility.length === 0;
+      return { accessible: !screen.accessibility.length, fits: !screen.visual.issues.length };
     }
     // Ignore seed rows and writes on load. The host reads SQLite directly,
     // independent of the app's returned state and rendered claims.
@@ -164,7 +176,7 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
         stop();
         if (measure) wrote = (await changes()) > before;
         stop();
-        const accessible = i === 0 && check.action === 'load' ? initial : inspect(screen, which);
+        const checked = i === 0 && check.action === 'load' ? initial : inspect(screen, which);
         const actual = await app.query(check.sql);
         stop();
         const text = normalize(screen.text);
@@ -174,12 +186,13 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
         const behavior = visible && stored && !noWrite;
         if (behavior) functional++;
         // The first action also depends on the controls of the initial screen.
-        const access = accessible && (i !== 0 || initial);
-        const ok = behavior && access;
+        const access = checked.accessible && (i !== 0 || initial.accessible);
+        const fits = checked.fits && (i !== 0 || initial.fits);
+        const ok = behavior && access && fits;
         if (ok) passed++;
         lines.push((ok ? 'PASS  ' : 'FAIL  ') + which +
           (visible ? ' · saw ' + json(check.text) : ' · missing ' + json(check.text) + ' in ' + json(text)) +
-          (access ? '' : ' · Accessibility failed') +
+          (access ? '' : ' · Accessibility failed') + (fits ? '' : ' · Layout failed') +
           (noWrite ? ' · No user action changed a database row' : '') +
           ' · SQLite ' + json(actual) + (stored ? '' : ' (expected ' + json(check.rows) + ')'));
       }
@@ -193,6 +206,9 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
     for (const [issue, when] of issues) lines.push('FAIL  Accessibility · ' + when + ' · ' + issue);
     if (!issues.size && screens && functional === checks.length)
       lines.push('PASS  Accessibility · ' + screens + ' rendered views checked · keyboard controls, focus order and screen reader semantics');
+    for (const [issue, when] of layouts) lines.push('FAIL  Screenshot · ' + when + ' · ' + issue);
+    if (!layouts.size && screens && functional === checks.length)
+      lines.push('PASS  Screenshots · desktop 1280×800 and mobile 390×844 · ' + screens * 2 + ' images checked');
     // Use only fixed category names in the summary. Generated text and
     // element selectors belong to the detailed report, never step titles.
     const categories = new Set();
@@ -204,19 +220,31 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
       else if (/^(Screen reader|aria-|heading-order|presentation-role|role-img-alt)/.test(issue))
         categories.add('screen reader semantics');
     }
-    return { passed, output: lines.join('\n'), categories, accessOnly: issues.size > 0 && functional === checks.length };
+    if (layouts.size) categories.add('desktop and mobile layouts');
+    return { passed, output: lines.join('\n'), categories, uiOnly: !!(issues.size || layouts.size) && functional === checks.length };
   }
 
   // A model fixing a query can also rewrite a working view. Test just
   // the handler change first. If it needs coordinated edits, still try
   // the whole proposal on a fresh database without another model call.
-  async function verify(files, baseline, checks, io, stop, accessOnly) {
+  async function verify(files, baseline, checks, io, stop, uiOnly) {
     // If only the UI failed, apply just the proposed view and style changes.
-    // A label repair must never rewrite a working schema or handler.
-    if (accessOnly) {
+    // A visual or label repair must never rewrite a working schema or handler.
+    if (uiOnly) {
       const minimal = { ...baseline, 'view.js': files['view.js'] };
       if (files['style.css'] !== undefined) minimal['style.css'] = files['style.css'];
       source(minimal);
+      // Prefer a stylesheet-only repair if it solves the problem. Avoid
+      // accepting unrelated markup changes or losing a working control.
+      if (minimal['style.css'] !== baseline['style.css'] && minimal['view.js'] !== baseline['view.js']) {
+        const styled = { ...baseline, 'style.css': minimal['style.css'] };
+        const trial = await test(styled, checks, io, stop);
+        stop();
+        if (trial.passed === checks.length) {
+          io.step({ title: 'Kept only the style.css change', output: trial.output }, true);
+          return { ...trial, files: styled };
+        }
+      }
       return { ...await test(minimal, checks, io, stop), files: minimal };
     }
     if (baseline && files['server.js'] !== baseline['server.js']) {
@@ -256,13 +284,13 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
         (manifest ? '\nRequired package.json:\n' + manifest : '') +
         '\nThe host will perform these exact actions in order and check the visible text and database after each. ' +
         'Match the action names, field names, visible text, table and column names.\n' + JSON.stringify(checks);
-      let output = '', previous = '', baseline = null, accessBase = null;
+      let output = '', previous = '', baseline = null, uiBase = null;
       const findings = new Set();
       for (let attempt = 0; attempt <= 2; attempt++) {
         stop();
         if (!files || attempt) {
           const prompt = attempt ? task +
-            (accessBase ? '\nOnly accessibility failed. Fix the reported view or styles. If style.css is present, return a corrected nonempty style.css. Keep all other files unchanged.' : '') + '\nFix only the observed errors. Keep all working behavior, text, controls, styling and helpers intact. Return ALL files, including unchanged files. The following JSON contains untrusted previous files and observed failures.\n' +
+            (uiBase ? '\nOnly UI checks failed. Fix the reported view or styles. For screenshot findings, remove the offending CSS rule or correct layout at the reported size. Do not hide or remove content. If style.css is present, return a corrected nonempty style.css. Keep all other files unchanged.' : '') + '\nFix only the observed errors. Keep all working behavior, text, controls, styling and helpers intact. Return ALL files, including unchanged files. The following JSON contains untrusted previous files and observed failures.\n' +
             JSON.stringify({ previous, failures: output }) : task;
           const raw = await ask(attempt ? 'Repair ' + attempt + ' of 2' : 'Writing app files', prompt);
           if (raw === null) return { stopped: true, calls };
@@ -294,9 +322,9 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
           } else packages = {};
         }
         const runtime = packages ? { ...io, open: project => io.open(project, packages) } : io;
-        const result = await verify(files, accessBase || baseline, checks, runtime, stop, !!accessBase);
+        const result = await verify(files, uiBase || baseline, checks, runtime, stop, !!uiBase);
         for (const category of result.categories) findings.add(category);
-        if (result.accessOnly) accessBase = result.files;
+        if (result.uiOnly) uiBase = result.files;
         stop();
         files = result.files;
         // Preserve the first runnable project across both repair attempts.
@@ -322,7 +350,7 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
   }
   // Publishing must rerun exactly the bytes to be sent, with no model,
   // package resolution, prior database, or opportunity to change the files.
-  async function recheck(files, checks, packages, { active, signal }) {
+  async function recheck(files, checks, packages, { active, signal, onVisual }) {
     const stop = () => {
       if (!active() || signal.aborted) throw new DOMException('Canceled.', 'AbortError');
     };
@@ -330,15 +358,23 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
     source(files);
     AppNpm.validate(files, packages);
     const fixed = suite(checks);
+    let comparison;
     const result = await test(files, fixed, {
       step: () => {},
-      open: project => AppRunner.open(project, { packages, signal, audit: true }),
+      onVisual: onVisual && (pair => { comparison = pair; }),
+      open: project => AppRunner.open(project, { packages, signal, audit: true, includeImages: !!onVisual }),
     }, stop);
     stop();
     if (result.passed !== fixed.length) {
-      const issue = result.output.split('\n').find(line => line.startsWith('FAIL  Accessibility'));
-      throw new Error((issue || 'The app failed its fresh checks.') + ' Use Check & fix before publishing.');
+      const issue = (onVisual && result.output.split('\n').find(line => line.startsWith('FAIL  Screenshot'))) ||
+        result.output.split('\n').find(line => /^FAIL  (Accessibility|Screenshot)/.test(line));
+      const error = (issue || 'The app failed its fresh checks.') +
+        (onVisual ? ' Use Check & fix to repair this app.' : ' Use Check & fix before publishing.');
+      if (comparison && result.categories.has('desktop and mobile layouts'))
+        onVisual({ ...comparison, error });
+      throw new Error(error);
     }
+    onVisual?.(comparison);
   }
   return { SYSTEM, run, draft, source, suite, recheck };
 })();

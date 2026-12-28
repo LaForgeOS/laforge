@@ -26,10 +26,10 @@ const changes = 'SELECT total_changes() AS n';
 function session({ text = 'Maple', actual = rows, writeOn = 'add' } = {}) {
   let total = 7; // Schema setup may have already changed rows.
   return {
-    state: { text, accessibility: [] },
+    state: { text, accessibility: [], visual: { issues: [] } },
     act: vi.fn(async action => {
       if (action === writeOn) total++;
-      return { text, accessibility: [] };
+      return { text, accessibility: [], visual: { issues: [] } };
     }),
     query: vi.fn(async sql => sql === changes ? [{ n: total }] : actual),
     close: vi.fn(),
@@ -291,5 +291,34 @@ describe('AppCheck interruptions', () => {
     expect(result.calls.map(call => call.id)).toEqual([1, 2, 3, 4]);
     expect(io.open).toHaveBeenCalledOnce();
     expect(io.send).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('AppCheck visual inspection', () => {
+  it('rejects missing screenshot evidence without asking a model to fix the runtime', async () => {
+    const { io } = harness();
+    const app = session();
+    delete app.state.visual;
+    io.open.mockResolvedValueOnce(app);
+    const result = await AppCheck.run(source + '\n' + fixed, io);
+    expect(result).toMatchObject({ error: true, calls: [] });
+    expect(result.text).toContain('Screenshot checks unavailable');
+    expect(app.close).toHaveBeenCalledOnce();
+    expect(io.send).not.toHaveBeenCalled();
+  });
+
+  it('sends only diagnostic text and keeps the tested database code during UI repairs', async () => {
+    const app = session();
+    app.state.visual = { issues: ['mobile 390×844 · Horizontal overflow'], desktop: 'private-png', mobile: 'private-png' };
+    const css = 'form { flex-wrap:wrap }';
+    const proposed = { ...files, 'view.js': 'export function render() { return ""; }', 'style.css': css, 'server.js': 'throw Error("unrelated")' };
+    const { io } = harness(Object.entries(proposed).map(([k, v]) => block(k, v)).join('\n'));
+    io.open.mockResolvedValueOnce(app);
+    const result = await AppCheck.run(source + '\n' + fixed, io);
+    expect(io.send.mock.calls[0][0]).toContain('Screenshot · initial view · mobile 390×844 · Horizontal overflow');
+    expect(JSON.stringify([result, io.send.mock.calls, io.step.mock.calls])).not.toContain('private-png');
+    expect(result.appBuild.files).toEqual({ ...files, 'style.css': css });
+    expect(result.text).toContain('6 images checked');
+    expect(result.text).toContain('Repaired and rechecked · desktop and mobile layouts');
   });
 });
