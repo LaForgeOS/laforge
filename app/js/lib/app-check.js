@@ -9,12 +9,12 @@ Return just a JSON object {"title":"...","checks":[...]}.
 Each check is one step in the SAME database session. Use the exact keys shown here:
 {"action":"add","fields":{"title":"Orchid"},"text":"Orchid","sql":"SELECT title FROM notes ORDER BY id","rows":[{"title":"Orchid"}]}
 Use a nonempty action name, input field names and string values, a short literal expected substring of visible page text, one plain SQLite SELECT from a real table, and exact expected rows as an array of objects. Include at least one form submission that saves data. Follow it with another action or a "load" to verify the saved data. No placeholders, dynamic dates, markdown, SQL mutations, comments or implementation. Derive expectations from requirements even if existing code is wrong.`;
-  const RULES = `Return complete files in individual fenced blocks. Start each with three backticks, the language, a space and the exact filename, e.g. \`\`\`sql schema.sql. Close each with three backticks on its own line. No prose, tests or manifests.
+  const RULES = `Return complete files in individual fenced blocks. Start each with three backticks, the language, a space and the exact filename, e.g. \`\`\`sql schema.sql. Close each with three backticks on its own line. No prose or tests.
 Required files:
 - schema.sql: SQLite CREATE TABLE statements for a new empty database. Use INTEGER PRIMARY KEY for ids.
-- server.js: export async function handle(action, fields, db) {...}. On "load" just read the state. For other actions use the submitted fields (all strings). await db.run(sql, paramsArray) for changes, await db.all(sql, paramsArray) for an array of row objects. Bind values with ? placeholders. Return updated plain JSON state after EVERY action, including load. Do not create or reset tables here.
+- server.js: export async function handle(action, fields, db) {...}. The host already provides SQLite as db. Never import or install a database driver. On "load" just read the state. For other actions use the submitted fields (all strings). await db.run(sql, paramsArray) for changes, await db.all(sql, paramsArray) for an array of row objects. Bind values with ? placeholders. Return updated plain JSON state after EVERY action, including load. Do not create or reset tables here. Do not render HTML here. The host calls render with the returned state.
 - view.js: export function render(state) {...} returning an HTML string. Use the exact state shape returned by handle. Render the saved content and actual controls on the page. Use <form data-action="add"><input name="title"><button type="submit">Add</button></form> with action and field names matching checks. For row actions use <button data-action="remove" data-id="...">Remove</button> outside forms. Escape user input in HTML. No scripts, event handlers, links or inline styles. Base styles are provided.
-Optional style.css and local JS helpers imported as ./helper.js. Only installed libraries are dayjs, lodash and decimal.js (use default imports). Use an appropriate dependency when requested. Keep the source concise.
+Optional style.css and local JS helpers imported as ./helper.js. Built-in imports are dayjs, lodash and decimal.js (default imports). Omit package.json unless the user requests external npm packages. For those, add a json package.json block with only {"dependencies":{"camelcase":"8.0.0"}} using the actual requested package names and exact versions. Use static imports and actually call the library. Only small, browser-compatible ES modules without scripts or Node APIs work. Do not list built-ins in package.json. Never implement installation, storage or deployment in the app. Those are handled by the host. Keep the source concise.
 Implement general behavior. Do not hardcode test data, insert fixture answers or modify checks.`;
   const SAMPLE = 'Use a checks block with a JSON array of actions, visible text and expected SQLite rows.';
   const REQUIRED = ['schema.sql', 'server.js', 'view.js'];
@@ -52,8 +52,8 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
     if (!plain(files) || Object.keys(files).length > 16 || JSON.stringify(files).length > 80000)
       throw new Error('Keep your app under 80,000 characters and 16 files.');
     for (const [path, body] of Object.entries(files)) {
-      if (!/^(?:schema\.sql|style\.css|(?:[\w-]+\/){0,3}[\w-]+\.js)$/.test(path) || path.length > 100 ||
-          typeof body !== 'string' || !body.trim()) throw new Error('Expected a nonempty schema.sql, style.css or JavaScript module with a relative path.');
+      if (!/^(?:schema\.sql|package\.json|style\.css|(?:[\w-]+\/){0,3}[\w-]+\.js)$/.test(path) || path.length > 100 ||
+          typeof body !== 'string' || !body.trim()) throw new Error('Expected a nonempty schema.sql, package.json, style.css or JavaScript module with a relative path.');
     }
     // In addition to valid project paths, require names safe to unpack on
     // Windows and on case-insensitive filesystems.
@@ -62,12 +62,13 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
         paths.some(path => /(^|\/)(con|prn|aux|nul|com\d|lpt\d)(\.|\/|$)/.test(path))) {
       throw new Error('Choose distinct, portable file names for this project.');
     }
+    if (Object.hasOwn(files, 'package.json')) AppNpm.parse(files);
     const missing = REQUIRED.filter(k => !Object.hasOwn(files, k));
     if (missing.length) throw new Error('Missing files: ' + missing.join(', ') + '.');
     return files;
   }
 
-  function read(text, candidate = false) {
+  function read(text, candidate = false, manifest) {
     if (text.length > 110000) throw new Error('That project is too large to check.');
     const files = {};
     const blocks = Markdown.fences(text);
@@ -87,6 +88,7 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
         continue;
       }
       let path = label;
+      if (candidate && /^json$/i.test(label)) path = 'package.json';
       if (candidate && /^(?:js|javascript|sql|css)?$/i.test(label)) {
         // A model may put the path on the preceding heading or first comment.
         const match = (before.trim().split('\n').pop() || '').match(/([\w-]+\.(?:sql|js|css))[`*: ]*$/i)
@@ -99,8 +101,21 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
     }
     request = (request + text.slice(at)).trim();
     if (!candidate && /^\s*check\s*:/im.test(request)) throw new Error(SAMPLE);
+    // Permit a user-supplied manifest before the first code exists.
+    // Never change the selected dependency set in an automatic repair.
+    if (candidate && manifest !== undefined) {
+      if (Object.hasOwn(files, 'package.json') &&
+          !ProgramCheck.equal(AppNpm.parse(files), AppNpm.parse({ 'package.json': manifest })))
+        throw new Error('Keep the exact package versions from the request.');
+      files['package.json'] = manifest;
+    }
+    const pins = files['package.json'];
+    if (!candidate && pins !== undefined && Object.keys(files).length === 1) {
+      AppNpm.parse(files);
+      return { files: null, checks, request, manifest: pins };
+    }
     if (candidate || Object.keys(files).length) source(files);
-    return { files: Object.keys(files).length ? files : null, checks, request };
+    return { files: Object.keys(files).length ? files : null, checks, request, manifest: pins };
   }
 
   function draft(files, checks, requirements = '') {
@@ -181,7 +196,8 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
     try {
       stop();
       const input = read(text);
-      let { files, checks } = input;
+      let { files, checks, manifest } = input;
+      let packages;
       let title = 'Web app';
       if (!checks) {
         const raw = await ask('Planning app checks', PLAN + '\nUser request:\n' + text);
@@ -196,6 +212,7 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
       }
       io.step({ title: 'Fixed app checks', output: JSON.stringify(checks, null, 2) }, true);
       const task = RULES + '\nRequirements:\n' + input.request +
+        (manifest ? '\nRequired package.json:\n' + manifest : '') +
         '\nThe host will perform these exact actions in order and check the visible text and database after each. ' +
         'Match the action names, field names, visible text, table and column names.\n' + JSON.stringify(checks);
       let output = '', previous = '', baseline = null;
@@ -206,7 +223,11 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
             JSON.stringify({ previous, failures: output }) : task;
           const raw = await ask(attempt ? 'Repair ' + attempt + ' of 2' : 'Writing app files', prompt);
           if (raw === null) return { stopped: true, calls };
-          try { files = read(raw, true).files; }
+          try {
+            files = read(raw, true, manifest).files;
+            if (baseline && manifest === undefined && files['package.json'] !== undefined)
+              throw new Error('Do not add npm packages during a repair.');
+          }
           catch (e) {
             output = 'Project format error. ' + e.message;
             previous = short(raw, 30000);
@@ -216,7 +237,21 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
           }
         }
         stop();
-        const result = await verify(files, baseline, checks, io, stop);
+        if (files['package.json'] !== undefined && !packages) {
+          manifest = files['package.json'];
+          const pins = AppNpm.parse(files);
+          const names = Object.entries(pins).map(([name, version]) => name + '@' + version).join(', ');
+          if (names) {
+            io.step({ title: 'Review npm packages · ' + names }, false);
+            packages = await io.install(files, names);
+            stop();
+            if (!packages) throw new Error('Installation canceled. No app ran with these packages.');
+            AppNpm.validate(files, packages);
+            io.step({ title: 'Installed ' + names, output: Object.values(packages).map(p => p.integrity).join('\n') }, true);
+          } else packages = {};
+        }
+        const runtime = packages ? { ...io, open: project => io.open(project, packages) } : io;
+        const result = await verify(files, baseline, checks, runtime, stop);
         stop();
         files = result.files;
         // Preserve the first runnable project across both repair attempts.
@@ -231,7 +266,7 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
           const message = '**' + (all ? '' : 'Verification failed · ') + count + '** · ' +
             (input.checks ? 'Your checks' : 'Model-proposed checks') + ' · ' + attempt + (attempt === 1 ? ' repair' : ' repairs') +
             (input.files && input.checks && !attempt ? ' · Local run only' : '');
-          return { calls, appBuild: { files, checks, title, requirements: input.request, passed: all },
+          return { calls, appBuild: { files, checks, title, ...(packages ? { packages } : {}), requirements: input.request, passed: all },
             text: message + '\n\n' + ProgramCheck.fence('text', output) };
         }
       }
@@ -239,6 +274,23 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
       return !io.active() ? { stopped: true, calls } : { error: true, calls, text: e.message || 'Could not verify the app.' };
     }
   }
-  return { SYSTEM, run, draft, source, suite };
+  // Publishing must rerun exactly the bytes to be sent, with no model,
+  // package resolution, prior database, or opportunity to change the files.
+  async function recheck(files, checks, packages, { active, signal }) {
+    const stop = () => {
+      if (!active() || signal.aborted) throw new DOMException('Canceled.', 'AbortError');
+    };
+    stop();
+    source(files);
+    AppNpm.validate(files, packages);
+    const fixed = suite(checks);
+    const result = await test(files, fixed, {
+      step: () => {},
+      open: project => AppRunner.open(project, { packages, signal }),
+    }, stop);
+    stop();
+    if (result.passed !== fixed.length) throw new Error('The app failed its fresh checks. Use Check & fix before publishing.');
+  }
+  return { SYSTEM, run, draft, source, suite, recheck };
 })();
 if (typeof window !== 'undefined') window.AppCheck = AppCheck;

@@ -1467,7 +1467,7 @@ const NiceChatView = (() => {
     return `<button class="nc-app-card" data-act="open-app" type="button" data-id="${_attr(m.id)}" aria-label="Open app">
       ${Utils.icon('code', 'icon-sm')}
       <span><strong>${_esc(String(build.title || 'Web app'))}</strong>
-      <small>${Object.keys(build.files || {}).length} files · SQLite · Fresh database on open</small></span>
+      <small>${Object.keys(build.files || {}).length} files · SQLite${Object.keys(build.packages || {}).length ? ' · npm' : ''}</small></span>
       <span>Open app ${Utils.icon('play', 'icon-xs')}</span></button>`;
   }
   async function _openApp(chatId, id) {
@@ -1481,6 +1481,10 @@ const NiceChatView = (() => {
       const checks = AppCheck.suite(build.checks);
       AppWorkbench.open({
         files: { ...files }, checks, title: String(build.title || 'Web app'), passed: build.passed === true,
+        packages: build.packages,
+        storageScope: uid && !ChatStore.chat(chatId)?.temporary ? JSON.stringify([uid, chatId, id]) : null,
+        active: () => _route?.id === chatId && uid === _uid() &&
+          ChatStore.messages(chatId).some(m => m.id === id && m.appBuild === build),
         onRevise: edits => {
           const input = _el?.querySelector('#nc-input');
           if (!input || _route?.id !== chatId || uid !== _uid()) return false;
@@ -2228,7 +2232,7 @@ const NiceChatView = (() => {
       </div>
       <span>This message only · Up to 4 model calls</span>
     </div>` + (app
-      ? 'Describe a web app. NICE will build its files, test forms and check a temporary SQLite database. Includes Day.js, Lodash and Decimal.js.'
+      ? 'Describe a web app. Request npm packages by exact version. Tests use fresh SQLite. Open the verified app to save data or deploy.'
       : 'Describe a JavaScript function or paste a JS code block. Add optional checks on separate lines like <code>Check: add(1, 2) =&gt; 3</code>');
   }
   function _promptHTML(chat) {
@@ -3947,7 +3951,16 @@ const NiceChatView = (() => {
         },
       ).send(prompt),
       check: (code, name, args) => CodeRunner.check(code, name, args, abort.signal),
-      open: files => AppRunner.open(files, { signal: abort.signal }),
+      open: (files, packages) => AppRunner.open(files, { signal: abort.signal, packages }),
+      install: async (files, names) => {
+        const here = () => active() && _route?.id === chatId;
+        if (!here() || !await Confirm.ask({
+          title: 'Install npm packages for this app?',
+          message: names + '\n\nLaForge sends these names and versions to registry.npmjs.org and checks the downloaded archives. Package code runs only inside the isolated app. It can read this app’s data. Install only packages you trust.',
+          signal: abort.signal, confirm: 'Install packages', cancel: 'Cancel', unasked: true,
+        }) || !here()) return null;
+        return AppNpm.install(files, { signal: abort.signal });
+      },
       step: (line, done) => {
         if (!active()) return;
         const entry = { ...line, kind: line.kind === 'examples' ? 'examples' : 'program' };

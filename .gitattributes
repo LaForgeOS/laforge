@@ -4,3 +4,6 @@ app/vendor/app-program.js text eol=lf
 app/vendor/app-database.js text eol=lf
 app/vendor/app-workers.LICENSE text eol=lf
 app/js/lib/app-assets.js text eol=lf
+app/vendor/runtime/** text eol=lf
+public/app-launch.js text eol=lf
+public/app-frame.html text eol=lf

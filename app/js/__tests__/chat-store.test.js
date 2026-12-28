@@ -120,6 +120,101 @@ describe('ChatStore', () => {
     expect(ChatStore.deleteProject(p.id)).toBe(false);
   });
 
+  describe('saved app databases', () => {
+    const files = { 'schema.sql': 'CREATE TABLE demo (id INTEGER)' };
+    const packages = { sample: { version: '1.0.0' } };
+    function reply(chat, build = {}) {
+      const message = ChatStore.addMessage(chat.id, { role: 'assistant', text: 'App' });
+      return ChatStore.updateMessage(chat.id, message.id, { appBuild: { passed: true, files, ...build } });
+    }
+    function storage() {
+      const key = vi.fn(async (files, packages, scope) => scope);
+      const clear = vi.fn(async () => {});
+      const load = vi.fn(async () => {
+        await Promise.resolve();
+        vi.stubGlobal('AppData', { key, clear });
+      });
+      vi.stubGlobal('AppData', undefined);
+      vi.stubGlobal('LazyViews', { load });
+      return { key, clear, load };
+    }
+
+    it('clears only deleted projects and chats under the account that initiated deletion', async () => {
+      const { key, clear, load } = storage();
+      try {
+        const project = ChatStore.createProject('Apps');
+        const a = ChatStore.createChat({ projectId: project.id });
+        const b = ChatStore.createChat({ projectId: project.id });
+        const c = ChatStore.createChat();
+        const one = reply(a, { packages }), two = reply(b), three = reply(c);
+        expect(ChatStore.deleteProject(project.id)).toBe(true);
+        State.set('user', { id: 'u2' });
+        await ChatStore.pending();
+        expect(load).toHaveBeenCalledWith('AppWorkbench');
+        const first = JSON.stringify(['u1', a.id, one.id]);
+        const second = JSON.stringify(['u1', b.id, two.id]);
+        expect(key).toHaveBeenCalledWith(files, packages, first);
+        expect(key).toHaveBeenCalledWith(files, {}, second);
+        expect(clear.mock.calls).toEqual([[first], [second]]);
+        State.set('user', { id: 'u1' });
+        expect(ChatStore.deleteChat(c.id)).toBe(true);
+        await ChatStore.pending();
+        expect(clear).toHaveBeenLastCalledWith(JSON.stringify(['u1', c.id, three.id]));
+      } finally { vi.unstubAllGlobals(); }
+    });
+
+    it('leaves archives alone and skips the workbench for chats without persistent apps', async () => {
+      const { load } = storage();
+      try {
+        const saved = ChatStore.createChat();
+        reply(saved);
+        ChatStore.archiveChat(saved.id);
+        const failed = ChatStore.createChat();
+        reply(failed, { passed: false });
+        ChatStore.deleteChat(failed.id);
+        const temporary = ChatStore.createChat({ temporary: true });
+        reply(temporary);
+        ChatStore.deleteChat(temporary.id);
+        State.set('user', null);
+        const guest = ChatStore.createChat();
+        reply(guest);
+        ChatStore.deleteChat(guest.id);
+        await ChatStore.pending();
+        expect(load).not.toHaveBeenCalled();
+      } finally { vi.unstubAllGlobals(); }
+    });
+
+    it('clears removed replies, edited-away turns and chats deleted on another device', async () => {
+      const { clear } = storage();
+      try {
+        const c = ChatStore.createChat();
+        const one = reply(c), two = reply(c);
+        const message = ChatStore.addMessage(c.id, { role: 'user', text: 'Build' });
+        const three = reply(c);
+        ChatStore.removeMessage(c.id, two.id);
+        ChatStore.rewriteMessage(c.id, message.id, 'Build again');
+        await ChatStore.pending();
+        expect(clear.mock.calls).toEqual([two, three].map(m => [JSON.stringify(['u1', c.id, m.id])]));
+        ChatStore.applySync([{ kind: 'chat', id: c.id, deleted: true }]);
+        await ChatStore.pending();
+        expect(clear).toHaveBeenLastCalledWith(JSON.stringify(['u1', c.id, one.id]));
+      } finally { vi.unstubAllGlobals(); }
+    });
+
+    it('allows normal deletion and reports a storage failure', async () => {
+      const { clear } = storage();
+      try {
+        clear.mockRejectedValueOnce(new Error('storage blocked'));
+        const c = ChatStore.createChat();
+        reply(c);
+        expect(ChatStore.deleteChat(c.id)).toBe(true);
+        await ChatStore.pending();
+        expect(ChatStore.chat(c.id)).toBeNull();
+        expect(Notify.send).toHaveBeenCalledWith(expect.objectContaining({ title: expect.stringContaining('App data may remain') }));
+      } finally { vi.unstubAllGlobals(); }
+    });
+  });
+
   it('takes along what was typed in a deleted chat or project and not sent', () => {
     const p = ChatStore.createProject('Launch');
     const [a, b, c] = [p.id, null, null].map(projectId => ChatStore.createChat({ projectId }));

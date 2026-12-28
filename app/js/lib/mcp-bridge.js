@@ -328,8 +328,21 @@ const McpBridge = (() => {
       cancel: 'Deny', danger: production, unasked: true, signal,
     });
     if (!ok || signal.aborted || !active() || _uid() !== uid || JSON.stringify(input) !== json) return false;
-    _deployments.set(input, { connectionId, json, uid, ticket: data.ticket, signal });
+    _deployments.set(input, { connectionId, json, uid, ticket: data.ticket, project: data.project, signal });
     return true;
+  }
+
+  // Workbench actions target one connected project. Use the same one-use
+  // review grant and executor as chat, without changing the tools registered
+  // in a concurrently running conversation.
+  async function invokePages(connectionId, tool, input, active) {
+    const allowConnection = (id, name) => id === connectionId && name === tool &&
+      (name === 'cf_pages_deploy' || name === 'cf_pages_status') && active() &&
+      State.get('mcp_connections')?.some(c => c.id === id && c.catalog_id === 'cf-pages' &&
+        c.status === 'connected' && toolsOn(c).includes(name));
+    const project = _deployments.get(input)?.project;
+    const result = await _createExecutor(connectionId, tool)(input, { toolContext: { allowConnection } });
+    return { project, result };
   }
 
   function _createExecutor(connectionId, toolName, ownInput = false) {
@@ -450,5 +463,5 @@ const McpBridge = (() => {
     State.on('mcp_connections', _restoreDefs);
   }
 
-  return { loadTools, unloadTools, getToolIds, discoverTools, reviewDeployment, watchAccount, failed, tryAgain, FAILED, toolsOn, setEnabledTools, ENABLED_MAX };
+  return { loadTools, unloadTools, getToolIds, discoverTools, reviewDeployment, invokePages, watchAccount, failed, tryAgain, FAILED, toolsOn, setEnabledTools, ENABLED_MAX };
 })();

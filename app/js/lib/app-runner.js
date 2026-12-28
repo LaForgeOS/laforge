@@ -1,4 +1,5 @@
-/* A disposable app per preview or test pass. Only this session's port can
+/* Fresh by default. Only a mounted app with a host storage key can
+   restore its own local database. Only this session's port can
    return its state. The host sends one action or SELECT at a time and
    keeps assertions outside the app, including its database. */
 const AppRunner = (() => {
@@ -12,8 +13,8 @@ const AppRunner = (() => {
     const copy = Object.create(null);
     let size = 0;
     for (const [name, text] of entries) {
-      if (name.length > 120 || !/^(?:schema\.sql|style\.css|(?:[\w-]+\/)*[\w-][\w.-]*\.js)$/.test(name) || typeof text !== 'string')
-        throw new Error('Use only JavaScript source files, schema.sql and optional style.css.');
+      if (name.length > 120 || !/^(?:package\.json|schema\.sql|style\.css|(?:[\w-]+\/)*[\w-][\w.-]*\.js)$/.test(name) || typeof text !== 'string')
+        throw new Error('Use JavaScript, schema.sql, style.css and package.json files only.');
       size += text.length;
       if (entries.length > 24 || size > 256000) throw new Error('Use up to 24 files and 256,000 characters.');
       copy[name] = text;
@@ -24,9 +25,24 @@ const AppRunner = (() => {
     return copy;
   }
 
-  async function open(files, { mount, signal } = {}) {
+  async function open(files, { mount, signal, packages, storageKey, onStorage } = {}) {
     if (signal?.aborted) throw new DOMException('App cancelled.', 'AbortError');
     const project = snapshot(files);
+    const installed = packages ? structuredClone(packages) : {};
+    const report = (status, message) => {
+      if (!signal?.aborted) onStorage?.(status, message);
+    };
+    let store;
+    if (storageKey != null) {
+      if (!mount) throw infrastructure('Only an interactive preview can open a saved database.');
+      try { store = await AppData.attach(storageKey, project, installed); }
+      catch (error) {
+        report('error', error.message);
+        throw infrastructure(error.message);
+      }
+      if (signal?.aborted) throw new DOMException('App cancelled.', 'AbortError');
+    }
+    const restored = !!store?.bytes;
     const frame = document.createElement('iframe');
     frame.title = 'App preview';
     frame.className = 'nc-app-frame';
@@ -58,9 +74,26 @@ const AppRunner = (() => {
 
     // A mounted preview can also submit with the user's own click. Such
     // updates refresh state but never satisfy a pending host request.
-    port.onmessage = ({ data }) => {
+    port.onmessage = async ({ data, ports }) => {
       if (closed || !data) return;
-      if (data.state) state = data.state;
+      if (data.snapshot && store && ports[0]) {
+        const reply = ports[0];
+        try {
+          report('saving', 'Saving on this device…');
+          await store.save(data.snapshot);
+          reply.postMessage({ saved: true });
+          if (!closed) report('saved', 'Saved on this device');
+        } catch (error) {
+          reply.postMessage({ error: error.message });
+          if (!closed) report('error', error.message);
+        } finally { reply.close(); }
+        return;
+      }
+      if (data.state) {
+        if ((store || Object.keys(installed).length) && data.version !== 2)
+          return close(infrastructure('Reload LaForge to update the app runtime.'));
+        state = data.state;
+      }
       const failure = data.error && (data.infrastructure ? infrastructure(data.error) : new Error(data.error));
       if (data.fatal) return close(failure || infrastructure('The app stopped.'), !!(mount && state));
       if (data.manual || !pending) return;
@@ -112,15 +145,19 @@ const AppRunner = (() => {
           frame.onerror = reject;
         });
         const origin = window.NiceDesktop?.isDesktop ? Utils.publicOrigin() : location.origin;
-        frame.src = origin + '/public/app-frame.html?v=1';
+        frame.src = origin + '/public/app-frame.html?v=2';
         (mount || document.body).appendChild(frame);
         Promise.all([loaded, Promise.resolve().then(() => AppAssets.load())]).then(([, assets]) => {
           if (closed) return;
           frame.onload = null;
           frame.onerror = null;
-          frame.contentWindow.postMessage({ type: 'nice-app-open', files: project, assets }, '*', [channel.port2]);
+          const saved = store?.bytes;
+          frame.contentWindow.postMessage({
+            type: 'nice-app-open', files: project, packages: installed, assets, persistent: !!store, saved,
+          }, '*', saved ? [channel.port2, saved.buffer] : [channel.port2]);
         }).catch(() => close(infrastructure('Could not load the isolated app runtime. Reload LaForge and try again.')));
       });
+      if (store) report(restored ? 'restored' : 'ready', restored ? 'Restored from this device' : 'Saved on this device');
       return session;
     } catch (error) {
       close();

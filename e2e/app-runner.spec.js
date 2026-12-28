@@ -115,9 +115,11 @@ test('a mounted preview responds to real clicks and displays errors inside the s
     document.body.appendChild(mount);
     window.preview = await AppRunner.open(project, { mount });
     mount.firstChild.style.cssText = 'width:100%;height:100%;border:none';
-  }, { ...files, 'style.css': 'h1 {color:rgb(150, 51, 11)}' });
+  }, { ...files, 'view.js': files['view.js'].replace('<form ', '<form method="POST" '),
+    'style.css': 'h1 {color:rgb(150, 51, 11)}' });
   const iframe = page.frameLocator('#preview-test iframe');
   await expect(iframe.getByRole('heading')).toHaveCSS('color', 'rgb(150, 51, 11)');
+  await expect(iframe.locator('form')).not.toHaveAttribute('method');
   await iframe.getByLabel('Title').fill('New note');
   await iframe.getByRole('button', { name: 'Add' }).click();
   await expect(iframe.getByText('New note')).toBeVisible();
@@ -147,7 +149,7 @@ test('keeps execution opaque and rejects active HTML before insertion', async ({
     const blocked = [];
     for (const html of [
       '<script>self.postMessage("fake")</script>', '<img src="/preview-canary.png">', '<svg onload="alert(1)"></svg>',
-      '<button onclick="alert(1)">BAD</button>', '<form action="/preview-canary"><button>BAD</button></form>',
+      '<button onclick="alert(1)">BAD</button>', '<form method="POST" action="/preview-canary"><button>BAD</button></form>',
       '<a href="/preview-canary">BAD</a>', '<div style="display:none">BAD</div>', '<input type="file">',
     ]) {
       try { await app.act('show', { html }); } catch (e) { blocked.push(e.message); }

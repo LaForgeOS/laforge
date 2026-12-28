@@ -1,5 +1,6 @@
 // A separate worker owns SQLite. No generated JavaScript runs here. Both
-// ports reach only this preview's in-memory database, discarded on close.
+// ports reach only this preview's in-memory database. The trusted frame
+// alone controls transactions and can snapshot a persistent preview.
 import initSqlJs from 'sql.js/dist/sql-wasm-inline.js';
 
 function errorText(err) {
@@ -75,28 +76,65 @@ function query(db, method, sql, params) {
   }
 }
 
+function configure(db) {
+  db.run('PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; PRAGMA max_page_count=2048; PRAGMA hard_heap_limit=16777216;');
+}
+
 self.onmessage = async ({ data, ports: [control, rpc] }) => {
   self.onmessage = null;
   let db;
   try {
     const SQL = await initSqlJs();
-    db = new SQL.Database();
-    db.run('PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; PRAGMA max_page_count=2048; PRAGMA hard_heap_limit=16777216;');
+    db = new SQL.Database(data.saved || undefined);
+    configure(db);
   } catch (err) {
     control.postMessage({ error: 'SQLite unavailable: ' + errorText(err).slice(0, 960), infrastructure: true });
     return;
   }
-  try { initialize(db, data.schema); }
-  catch (err) { control.postMessage({ error: 'schema.sql: ' + errorText(err).slice(0, 980) }); return; }
+  const persistent = data.persistent === true;
+  let fresh = !data.saved;
+  if (fresh) {
+    try { initialize(db, data.schema); }
+    catch (err) { control.postMessage({ error: 'schema.sql: ' + errorText(err).slice(0, 980) }); return; }
+  }
 
-  // A dedicated read-only port keeps verification independent of the app.
-  control.onmessage = ({ data: { sql } }) => {
-    try { control.postMessage({ rows: query(db, 'all', sql, []) }); }
-    catch (err) { control.postMessage({ error: errorText(err) }); }
+  // Only the frame receives this control port. Verification uses SELECT
+  // only. Interactive persistent actions commit after view validation,
+  // so a broken handler or invalid view cannot leak writes to a later save.
+  // total_changes() includes writes performed by INSTEAD OF triggers.
+  const changes = () => db.exec('SELECT total_changes()')[0].values[0][0];
+  let before = null;
+  control.onmessage = ({ data: { sql, command } }) => {
+    try {
+      if (!command) return control.postMessage({ rows: query(db, 'all', sql, []) });
+      if (!persistent) throw new Error('This is a temporary database.');
+      if (command === 'begin' && before === null) {
+        db.run('BEGIN');
+        before = changes();
+      } else if (command === 'rollback' && before !== null) {
+        db.run('ROLLBACK');
+        before = null;
+      } else if (command === 'commit' && before !== null) {
+        const dirty = fresh || changes() !== before;
+        db.run('COMMIT');
+        before = null;
+        if (dirty) {
+          // sql.js export reopens the connection and resets its pragmas.
+          const saved = db.export();
+          configure(db);
+          fresh = false;
+          return control.postMessage({ saved }, [saved.buffer]);
+        }
+      } else throw new Error('Invalid database transaction.');
+      control.postMessage({ done: true });
+    } catch (err) { control.postMessage({ error: errorText(err), infrastructure: !!command }); }
   };
   rpc.onmessage = ({ data: { id, method, sql, params } }) => {
-    try { rpc.postMessage({ id, value: query(db, method, sql, params) }); }
-    catch (err) { rpc.postMessage({ id, error: errorText(err) }); }
+    try {
+      if (persistent && before === null) throw new Error('Database action ended.');
+      const value = query(db, method, sql, params);
+      rpc.postMessage({ id, value });
+    } catch (err) { rpc.postMessage({ id, error: errorText(err) }); }
   };
-  control.postMessage({ ready: true });
+  control.postMessage({ ready: true, transactions: persistent });
 };
