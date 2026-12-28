@@ -5,9 +5,9 @@ const AppAssets = (() => {
   const versions = Object.freeze({"dayjs":"1.11.23","lodash":"4.18.1","decimal.js":"10.6.0"});
   const sqlite = '1.17.0';
   const hashes = {"program":"Y06yuKKL9hPj+cB5Y09HZr4YRdaq8I3Tkg+Fa1cZLcU=","database":"79ehNOjwZjLQyl8kOlpa1ogHwbwrvtf/mQdj+CNb2Ko="};
-  const integrity = Object.freeze({"launch":"ti4gnR9w6Rsfg0xvCniQxaOqNI14SzHZCziJe1t03oM=","frame":"iN0C6lKJQZfE+vK78G4ktle8gR8YIzV8l7NBZyaA5go="});
+  const integrity = Object.freeze({"launch":"/jX5XqqbCmIoO7llWdNOUsKNljmazBLTCNYH2BIDYYU=","frame":"iN0C6lKJQZfE+vK78G4ktle8gR8YIzV8l7NBZyaA5go="});
   const frameVersion = "88dd02ea52894197";
-  const launchVersion = "b62e209d1f70e91b";
+  const launchVersion = "fe35f95eaa9b0a62";
   // END generated metadata
 
   // Keep a published runtime path immutable. When changing its contract,

@@ -13,8 +13,18 @@ async function inspectView(root, includeImages) {
       });
     } finally { channel.port1.close(); }
   }
+  // In a separate renderer process the parent's layout flush and message
+  // can arrive before our new viewport. A background frame may also miss
+  // resize events. Check actual dimensions, including after restoration.
+  async function waitForViewport(width, height) {
+    const until = performance.now() + 2500;
+    while (innerWidth !== width || innerHeight !== height) {
+      if (performance.now() >= until) throw new Error('Viewport unavailable.');
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+  }
   async function inspectAt(size, width, height) {
-    if (innerWidth !== width || innerHeight !== height) throw new Error('Viewport unavailable.');
+    await waitForViewport(width, height);
     const label = size + ' ' + width + '×' + height;
     const canvas = await captureAppPixels(root);
     try {
@@ -40,6 +50,7 @@ async function inspectView(root, includeImages) {
   await resize('mobile');
   const mobile = await inspectAt('mobile', 390, 844);
   await resize('desktop');
+  await waitForViewport(1280, 800);
   if ([...desktop].some(action => !mobile.has(action)))
     visual.issues.push('mobile 390×844 · A desktop action is hidden. Keep every action available at narrow widths.');
   return { visual, accessibility: [...accessibility] };

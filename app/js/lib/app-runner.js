@@ -59,7 +59,13 @@ const AppRunner = (() => {
       frame.tabIndex = -1;
       frame.setAttribute('aria-hidden', 'true');
       frame.style.cssText = 'position:fixed;left:-12000px;top:0;width:1024px;height:768px;border:0;opacity:0;pointer-events:none';
-      if (audit) viewport('desktop');
+      if (audit) {
+        // Offscreen cross-process frames can throttle each resize by a
+        // second. Keep the transparent, noninteractive frame behind chat.
+        frame.style.left = '0';
+        frame.style.zIndex = '-1';
+        viewport('desktop');
+      }
     }
     const channel = new MessageChannel();
     const port = channel.port1;
