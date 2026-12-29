@@ -108,6 +108,9 @@ test('reloading unrelated chats keeps the draft, deleting the card closes the pr
   const { open, add } = await board(page);
   await open();
   await add('Private', 'Normal');
+  // Narrow screens show only one workbench pane at a time.
+  const files = page.getByRole('group', { name: 'Workspace' }).getByRole('button', { name: 'Files' });
+  if (await files.isVisible()) await files.click();
   const editor = page.locator('.nc-workbench textarea');
   await editor.fill('draft');
   await page.evaluate(() => {
