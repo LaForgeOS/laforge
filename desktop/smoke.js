@@ -2,6 +2,7 @@
    With LAFORGE_SMOKE_OUT set to a file path, the packaged app opens its
    window as usual, then checks that:
      - the page loaded inside the desktop app, on this platform;
+     - full-app verification and Open app work offline with SQLite;
      - keys can be stored encrypted (safeStorage);
      - Code's terminal can start a shell (node-pty);
      - Code can run a command in a folder (code-host, cmd.exe on Windows);
@@ -130,9 +131,57 @@ const PAGE_WAIT_MS = 30000;
 
 const pageUp = (page) => !!(page && page.desktop && page.platform === process.platform && page.scripts === true && page.view === true);
 
+// Runs in the packaged page. Use both frames: the verifier audits the UI,
+// then Open app mounts a new, independent copy. No model or saved app data.
+async function offlineAppProbe() {
+  const files = {
+    'schema.sql': 'CREATE TABLE notes(title TEXT);',
+    'server.js': `export async function handle(action, fields, db) {
+      if (action === 'add') await db.run('INSERT INTO notes VALUES (?)', [fields.title]);
+      return db.all('SELECT title FROM notes');
+    }`,
+    'view.js': `import _ from 'lodash';
+      export function render(notes) {
+        return '<h1>Notes</h1>' + (notes.length ? '<p>' + _.escape(notes[0].title) + '</p>' :
+          '<form data-action="add"><label for="title">Title</label><input id="title" name="title"><button>Add</button></form>');
+      }`,
+  };
+  const sql = 'SELECT title FROM notes';
+  const title = 'Maple & <A>';
+  await AppCheck.recheck(files, [{ action: 'add', fields: { title }, text: title, sql, rows: [{ title }] }], {}, {
+    active: () => true, signal: new AbortController().signal,
+  });
+  const mount = document.createElement('div');
+  document.body.appendChild(mount);
+  let preview;
+  try {
+    preview = await AppRunner.open(files, { mount });
+    if (!mount.querySelector('iframe[sandbox="allow-scripts"]')) return 'missing isolated preview';
+    if ((await preview.query(sql)).length) return 'preview reused verification data';
+    const view = await preview.act('add', { title: 'Birch' });
+    const rows = await preview.query(sql);
+    return view.text.includes('Birch') && rows.length === 1 && rows[0].title === 'Birch' ? 'ok' : 'preview save failed';
+  } finally { preview?.close(); mount.remove(); }
+}
+
+async function offlineAppCheck(contents) {
+  // Only the smoke-test session, and only during the probe. Even a cached
+  // response from the website must not count as a bundled frame.
+  const { webRequest } = contents.session;
+  let externalFrame = false;
+  webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] }, (details, reply) => {
+    if (details.resourceType === 'subFrame') externalFrame = true;
+    reply({ cancel: true });
+  });
+  try {
+    const result = await withTimeout(contents.executeJavaScript('(' + offlineAppProbe.toString() + ')()'), 30000, 'offline app');
+    return externalFrame ? 'external frame requested' : result;
+  } finally { webRequest.onBeforeRequest(null); }
+}
+
 /** Whether everything the check found is as a working release has it. */
 function passed(found) {
-  return !!(found && pageUp(found.page)
+  return !!(found && pageUp(found.page) && found.offlineApp === 'ok'
     && found.encryption === true && found.terminal === 'ok' && found.code === 'ok' && found.computer === 'ok' && found.updates === 'ok' && found.locked === 'ok');
 }
 
@@ -163,6 +212,10 @@ module.exports = function smoke(win, outFile) {
   win.webContents.once('did-finish-load', async () => {
     try {
       found.page = await pageCheck(win);
+      note();
+      found.offlineApp = pageUp(found.page)
+        ? await offlineAppCheck(win.webContents).catch((e) => 'failed: ' + e.message)
+        : 'page unavailable';
       note();
       // The key store can stop to ask (a Keychain prompt nobody is there to
       // answer): that is a failure with a name, not a wait for the limit.

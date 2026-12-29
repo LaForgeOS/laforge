@@ -2,12 +2,66 @@
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
 import path from 'path';
+import { readFileSync } from 'fs';
+import { fileURLToPath } from 'url';
 
 const require = createRequire(import.meta.url);
 const { EventEmitter } = require('events');
 const { resolveAppRequest, CSP, ORIGIN, cspFor, isAppPage, replacesAppPage, stopWhenPageGoes, fileHeaders, drivenFromOutside, DRIVING_SWITCHES } = require('../app-protocol.js');
 
 const ROOT = path.resolve('/repo');
+
+describe('offline full app frames', () => {
+  const root = fileURLToPath(new URL('../../', import.meta.url));
+  const host = 'nice://sandbox';
+  it.each(['app-audit', 'app-frame'])('serves %s only as an isolated child of the main page', name => {
+    const url = host + '/public/' + name + '.html?v=4';
+    const hit = resolveAppRequest(url, root);
+    expect(hit.file).toBe(path.join(root, 'public', name + '.html'));
+    expect(hit.mime).toBe('text/html; charset=utf-8');
+    expect(hit.isDocument).toBe(true);
+    expect(isAppPage(url)).toBe(false);
+    const html = readFileSync(hit.file, 'utf8');
+    const policy = cspFor(html, hit);
+    const rules = policy.split('; ');
+    expect(rules).toEqual(expect.arrayContaining([
+      "default-src 'none'", "connect-src 'none'", "base-uri 'none'", "form-action 'none'",
+      'worker-src data:', 'sandbox allow-scripts', 'frame-ancestors nice://app',
+    ]));
+    expect(rules.includes('img-src data:')).toBe(name === 'app-audit');
+    const scripts = rules.find(d => d.startsWith('script-src '));
+    expect(scripts).toContain("'wasm-unsafe-eval'");
+    expect(scripts).not.toMatch(/'unsafe-inline'|'unsafe-eval'|'self'|https?:/);
+    const tags = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+    expect(tags.length).toBeGreaterThan(0);
+    for (const [, code] of tags) {
+      const digest = require('crypto').createHash('sha256').update(code.replace(/\r\n?/g, '\n')).digest('base64');
+      expect(scripts).toContain("'sha256-" + digest + "'");
+    }
+    // The same filenames on the privileged host never get the child policy.
+    const onMain = resolveAppRequest(url.replace(host, ORIGIN), root);
+    expect(cspFor(html, onMain)).toContain("frame-ancestors 'none'");
+  });
+
+  it('does not expose other files or the desktop bridge on the sandbox host', () => {
+    for (const url of [
+      host + '/', host + '/app/', host + '/app/index.html', host + '/app/js/lib/utils.js',
+      host + '/public/app-launch.js', host + '/public/code-frame.html',
+      host + '/public/app-frame.html/extra', host + '/public/%61pp-audit.html',
+      host + '/public/app-frame.html%2f..%2fapp-audit.html',
+      'nice://sandbox:443/public/app-audit.html', 'nice://user@sandbox/public/app-frame.html',
+      'nice://sandbox.example/public/app-frame.html', 'https://sandbox/public/app-audit.html',
+    ]) {
+      expect(resolveAppRequest(url, root), url).toBeNull();
+      expect(isAppPage(url), url).toBe(false);
+    }
+    const rules = CSP.split('; ');
+    expect(rules.find(d => d.startsWith('frame-src '))).toBe(
+      'frame-src https: nice://sandbox/public/app-frame.html nice://sandbox/public/app-audit.html');
+    expect(rules).toContain("worker-src 'self' blob:");
+    expect(rules).toContain("frame-ancestors 'none'");
+  });
+});
 
 describe('nice:// maps to the served folders only', () => {
   it('serves app, public and assets files with their types', () => {

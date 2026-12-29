@@ -226,6 +226,30 @@ describe('NiceChatView', () => {
     expect(calls).toEqual([]);
   });
 
+  it('lets a desktop guest verify only self-contained app messages without a model', async () => {
+    State.set('user', null);
+    const run = vi.fn(async () => ({ text: 'Local run only', calls: [] }));
+    vi.stubGlobal('NiceDesktop', { isDesktop: true });
+    vi.stubGlobal('AppCheck', { canRunLocally: text => text === 'files and checks', run });
+    try {
+      mount('/');
+      el.querySelector('#nc-verify').click();
+      el.querySelector('[data-act="verify-app"]').click();
+      type('Write an app');
+      send();
+      expect(AuthModal.open).toHaveBeenCalledOnce();
+      expect(run).not.toHaveBeenCalled();
+      type('files and checks');
+      send();
+      await settle();
+      expect(AuthModal.open).toHaveBeenCalledOnce();
+      expect(run).toHaveBeenCalledWith('files and checks', expect.objectContaining({ localOnly: true, send: undefined }));
+      expect(calls).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   // The page goes with a quit (or a reload): what was typed and not sent
   // is kept on this device, by account and by place, until it is sent.
   it('keeps a message typed and not sent across a quit, for its account only', async () => {

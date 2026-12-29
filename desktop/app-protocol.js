@@ -16,6 +16,9 @@ const path = require('path');
 const SCHEME = 'nice';
 const HOST = 'app';
 const ORIGIN = `${SCHEME}://${HOST}`;
+// Keep app previews off NICE's privileged origin, even when offline.
+const FRAME_HOST = 'sandbox';
+const FRAMES = ['/public/app-frame.html', '/public/app-audit.html'];
 const SERVED_DIRS = ['app', 'public', 'assets'];
 
 const MIME = {
@@ -58,7 +61,7 @@ const MODEL_HOSTS = ['https://huggingface.co', 'https://*.hf.co', 'https://cdn.j
    is not eval: it lets WebAssembly compile, for the models that run on the
    device, and nothing else. Styles may be inline (style attributes are
    everywhere). */
-function cspFor(html) {
+function scriptHashes(html) {
   const hashes = [];
   if (typeof html === 'string') {
     const re = /<script>([\s\S]*?)<\/script>/g;
@@ -67,6 +70,29 @@ function cspFor(html) {
     // \n: a file checked out with Windows line ends (\r\n) must hash the same.
     while ((m = re.exec(html))) hashes.push("'sha256-" + crypto.createHash('sha256').update(m[1].replace(/\r\n?/g, '\n'), 'utf8').digest('base64') + "'");
   }
+  return hashes;
+}
+
+// The sandbox documents have a different policy from the main window.
+// Only their packaged scripts can start the pinned, networkless workers.
+function frameCsp(html, audit) {
+  return [
+    "default-src 'none'",
+    ["script-src 'wasm-unsafe-eval' data:", ...scriptHashes(html)].join(' '),
+    'worker-src data:',
+    "style-src 'unsafe-inline'",
+    "connect-src 'none'",
+    ...(audit ? ['img-src data:'] : []),
+    "base-uri 'none'",
+    "form-action 'none'",
+    'sandbox allow-scripts',
+    'frame-ancestors ' + ORIGIN,
+  ].join('; ');
+}
+
+function cspFor(html, hit) {
+  if (hit?.sandbox) return frameCsp(html, hit.audit);
+  const hashes = scriptHashes(html);
   const api = API_HOSTS.map(h => 'https://' + h).join(' ');
   const ws = API_HOSTS.map(h => 'wss://' + h).join(' ');
   return [
@@ -80,7 +106,7 @@ function cspFor(html) {
     // The preview panel's browser shows outside sites. A different origin
     // cannot reach this page, and the frame has no popups or top navigation.
     // Agent HTML renders in a fully sandboxed srcdoc.
-    "frame-src https:",
+    ['frame-src https:', ...FRAMES.map(file => SCHEME + '://' + FRAME_HOST + file)].join(' '),
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",
@@ -98,7 +124,14 @@ const CSP = cspFor('');
 function resolveAppRequest(url, root) {
   let u;
   try { u = new URL(url); } catch { return null; }
-  if (u.protocol !== SCHEME + ':' || u.host !== HOST) return null;
+  if (u.protocol !== SCHEME + ':' || u.username || u.password) return null;
+  if (u.host === FRAME_HOST) {
+    // Never serve scripts, arbitrary public files or the app on this host.
+    if (!FRAMES.includes(u.pathname)) return null;
+    return { file: path.join(root, u.pathname), mime: MIME['.html'], isDocument: true,
+      sandbox: true, audit: u.pathname === '/public/app-audit.html' };
+  }
+  if (u.host !== HOST) return null;
   let pathname;
   try { pathname = decodeURIComponent(u.pathname); } catch { return null; }
   if (pathname.includes('\0') || pathname.includes('\\')) return null;

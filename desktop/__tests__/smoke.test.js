@@ -24,7 +24,7 @@ afterAll(() => {
 
 const UP = { title: 'LaForge', desktop: true, platform: process.platform, app: true, scripts: true, view: true };
 
-function run({ encryption = async () => true, page = async () => UP } = {}) {
+function run({ encryption = async () => true, page = async () => UP, offline = async () => 'ok' } = {}) {
   const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'nice-smoke-')), 'out.json');
   const exit = vi.fn();
   const fakes = {
@@ -42,8 +42,13 @@ function run({ encryption = async () => true, page = async () => UP } = {}) {
   Module._load = function (request, ...rest) { return Object.prototype.hasOwnProperty.call(fakes, request) ? fakes[request] : load.call(this, request, ...rest); };
   let smoke;
   try { smoke = require('../smoke.js'); } finally { Module._load = load; }
-  let loaded;
-  const win = { webContents: { once: (_e, fn) => { loaded = fn; }, executeJavaScript: (code) => page(code) } };
+  let loaded, filter;
+  const onBeforeRequest = vi.fn((_urls, fn) => { filter = fn; });
+  const win = { webContents: {
+    once: (_e, fn) => { loaded = fn; },
+    session: { webRequest: { onBeforeRequest } },
+    executeJavaScript: (code) => code === smoke.PAGE_PROBE ? page(code) : offline(code, filter),
+  } };
   // Its own requires (node-pty, computer-host) happen while it runs.
   Module._load = function (request, ...rest) { return Object.prototype.hasOwnProperty.call(fakes, request) ? fakes[request] : load.call(this, request, ...rest); };
   smoke(win, out);
@@ -52,7 +57,7 @@ function run({ encryption = async () => true, page = async () => UP } = {}) {
   // Put back too early, the check goes on to start a real shell, and one
   // that is still starting when the tests end is left behind for good.
   const restore = () => { Module._load = load; if (running) throw new Error('The check is still running'); };
-  return { out, exit, finished, smoke, restore };
+  return { out, exit, finished, smoke, restore, onBeforeRequest };
 }
 
 afterEach(() => { vi.useRealTimers(); });
@@ -115,10 +120,37 @@ describe('the start-up check', () => {
     t.restore();
     expect(t.smoke.PAGE_PROBE).toMatch(/typeof Router !== "undefined"/);
     expect(t.smoke.PAGE_PROBE).toMatch(/app-view/);
-    const all = { page: UP, encryption: true, terminal: 'ok', code: 'ok', computer: 'ok', updates: 'ok', locked: 'ok' };
+    const all = { page: UP, offlineApp: 'ok', encryption: true, terminal: 'ok', code: 'ok', computer: 'ok', updates: 'ok', locked: 'ok' };
     expect(t.smoke.passed(all)).toBe(true);
     for (const key of Object.keys(all)) expect(t.smoke.passed({ ...all, [key]: key === 'page' ? { ...UP, view: false } : 'failed' })).toBe(false);
     expect(t.smoke.passed(null)).toBe(false);
+  });
+
+  it('blocks web requests during the offline probe and rejects even a working public frame', async () => {
+    vi.useFakeTimers();
+    const reply = vi.fn();
+    const t = run({ offline: async (_code, filter) => {
+      filter({ resourceType: 'subFrame' }, reply);
+      return 'ok';
+    } });
+    try {
+      await t.finished;
+      expect(t.onBeforeRequest).toHaveBeenCalledWith({ urls: ['http://*/*', 'https://*/*'] }, expect.any(Function));
+      expect(reply).toHaveBeenCalledWith({ cancel: true });
+      expect(t.onBeforeRequest).toHaveBeenLastCalledWith(null);
+      expect(JSON.parse(fs.readFileSync(t.out, 'utf8'))).toMatchObject({ offlineApp: 'external frame requested', ok: false });
+    } finally { t.restore(); }
+  });
+
+  it('reports a stalled offline verifier, removes the network filter and continues the other checks', async () => {
+    vi.useFakeTimers();
+    const t = run({ offline: () => new Promise(() => {}) });
+    try {
+      await vi.advanceTimersByTimeAsync(31000);
+      await t.finished;
+      expect(t.onBeforeRequest).toHaveBeenLastCalledWith(null);
+      expect(JSON.parse(fs.readFileSync(t.out, 'utf8'))).toMatchObject({ offlineApp: 'offline app timed out', terminal: 'ok', ok: false });
+    } finally { t.restore(); }
   });
 
   it('does not pass on a key store that says anything but yes', async () => {

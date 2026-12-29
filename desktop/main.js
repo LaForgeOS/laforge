@@ -149,7 +149,7 @@ function serveApp() {
     if (!hit) return notFound();
     try {
       const body = await fs.promises.readFile(hit.file);
-      const csp = hit.isDocument ? AppProtocol.cspFor(body.toString('utf8')) : AppProtocol.CSP;
+      const csp = hit.isDocument ? AppProtocol.cspFor(body.toString('utf8'), hit) : AppProtocol.CSP;
       return new Response(body, { headers: AppProtocol.fileHeaders(hit.mime, csp) });
     } catch {
       return notFound();

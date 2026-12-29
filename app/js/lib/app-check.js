@@ -265,6 +265,16 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
     return { ...await test(files, checks, io, stop), files };
   }
 
+  // A guest can check a complete project without a model or registry.
+  function selfContained({ files, checks, manifest }) {
+    return !!(files && checks && (manifest === undefined || !Object.keys(AppNpm.parse(files)).length));
+  }
+
+  function canRunLocally(text) {
+    try { return selfContained(read(text)); }
+    catch { return false; }
+  }
+
   function run(text, io) {
     return ProgramCheck.runBuild(io, () => execute(text, io));
   }
@@ -274,6 +284,8 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
     try {
       stop();
       const input = read(text);
+      if (io.localOnly && !selfContained(input))
+        throw new Error('For a local check, include the app files and checks and use only built-in packages.');
       let { files, checks, manifest } = input;
       let packages;
       let title = 'Web app';
@@ -344,13 +356,14 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
         const all = passed === checks.length;
         const count = passed + '/' + checks.length + ' app checks passed';
         io.step({ title: 'Run ' + (attempt + 1) + ' · ' + count, output }, true);
-        if (all || attempt === 2) {
+        if (all || attempt === 2 || io.localOnly) {
           if (all && findings.size) output += '\nRepaired and rechecked · ' + [...findings].join(', ');
           const message = '**' + (all ? '' : 'Verification failed · ') + count + '** · ' +
             (input.checks ? 'Your checks' : 'Model-proposed checks') + ' · ' + attempt + (attempt === 1 ? ' repair' : ' repairs') +
             (input.files && input.checks && !attempt ? ' · Local run only' : '');
           return { calls, appBuild: { files, checks, title, ...(packages ? { packages } : {}), requirements: input.request, passed: all },
-            text: message + '\n\n' + ProgramCheck.fence('text', output) };
+            text: message + '\n\n' + ProgramCheck.fence('text', output) +
+              (!all && io.localOnly ? '\n\nSelect a local model to make automatic repairs offline.' : '') };
         }
       }
     } catch (e) {
@@ -391,6 +404,6 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
     }
     onVisual?.(comparison);
   }
-  return { SYSTEM, run, draft, source, suite, recheck };
+  return { SYSTEM, run, draft, source, suite, recheck, canRunLocally };
 })();
 if (typeof window !== 'undefined') window.AppCheck = AppCheck;

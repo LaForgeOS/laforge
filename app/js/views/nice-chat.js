@@ -3270,8 +3270,12 @@ const NiceChatView = (() => {
     if (!text && !files.length) return;
     if (files.some(f => f.reading)) { _tell('Still reading files', 'Send again in a moment.'); return; }
     const model = _pickedModel();
-    // NICE's own models need a sign-in; the text stays in the box for after.
-    if (!_onKey(model) && !_signedIn()) {
+    let chatId = _route.kind === 'chat' ? _route.id : null;
+    const here = chatId ? ChatStore.chat(chatId) : null;
+    const verify = !_isConductor(here) && _verifyDraft.get(_dk(place));
+    // A complete desktop app can run without ever sending to the selected model.
+    if (!_onKey(model) && !_signedIn() &&
+        !(verify === 'app' && window.NiceDesktop?.isDesktop && window.AppCheck?.canRunLocally(text))) {
       if (typeof AuthModal !== 'undefined' && AuthModal.open) AuthModal.open('Sign in to chat with ' + _label(model));
       return;
     }
@@ -3279,9 +3283,6 @@ const NiceChatView = (() => {
     // A model that can't read a file says so before anything goes out.
     const cant = _unreadable(model, files);
     if (cant) { _tell(`${_label(model)} can't read ${cant}`, 'Pick a model that can, or remove the file.'); return; }
-    let chatId = _route.kind === 'chat' ? _route.id : null;
-    const here = chatId ? ChatStore.chat(chatId) : null;
-    const verify = !_isConductor(here) && _verifyDraft.get(_dk(place));
     if (verify && (files.length || _browserOn() || _imageOn(here) || _browseOn(here) || _researchOn(here))) {
       _tell('Build and verify uses text only', 'Remove files and turn off Image, Research, Web search or browser access to continue.');
       return;
@@ -4033,9 +4034,10 @@ const NiceChatView = (() => {
     const steps = [];
     if (asked.verify === 'app' && typeof AppCheck === 'undefined') await LazyViews.load('AppWorkbench');
     const checker = asked.verify === 'app' ? AppCheck : ProgramCheck;
+    const localOnly = asked.verify === 'app' && !_signedIn() && !_onKey(model);
     return checker.run(asked.text, {
-      active, signal: abort.signal,
-      send: prompt => AgentExecutor.converse(
+      active, signal: abort.signal, localOnly,
+      send: localOnly ? undefined : prompt => AgentExecutor.converse(
         { id: null, name: 'NICE', config: { llm_engine: model, system_prompt: checker.SYSTEM } },
         {
           tools: [], webSearch: false, maxSteps: 1, shouldStop: () => !active(),
