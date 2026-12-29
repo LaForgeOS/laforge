@@ -87,14 +87,193 @@ describe('AppCheck inputs', () => {
     expect(() => AppCheck.suite([load])).toThrow();
   });
 
-  it('needs a save followed by another check in a proposed plan', async () => {
+  it('rejects a missing follow-up before execution and stops after one plan revision', async () => {
     for (const proposed of [[add], [load, add]]) {
-      const { io } = harness(JSON.stringify({ checks: proposed }));
+      const invalid = JSON.stringify({ checks: proposed });
+      const { io } = harness(invalid, invalid);
       const result = await AppCheck.run(request, io);
-      expect(result).toMatchObject({ error: true, calls: [{ id: 1 }] });
+      expect(result).toMatchObject({ error: true, calls: [{ id: 1 }, { id: 2 }] });
+      expect(result.text).toContain('save and a follow-up');
+      expect(io.send.mock.calls[1][0]).toContain('save and a follow-up');
       expect(io.open).not.toHaveBeenCalled();
-      expect(io.send).toHaveBeenCalledTimes(1);
+      expect(io.send).toHaveBeenCalledTimes(2);
     }
+  });
+});
+
+describe('AppCheck generated check validation', () => {
+  const sql = 'SELECT title FROM notes ORDER BY id';
+  const ordered = 'List each title in the order I added it.';
+  const makePlan = items => JSON.stringify({ checks: items.map(c => ({ ...c, sql })) });
+  const simple = makePlan([add, load]);
+
+  function notebook(display = values => values.join(' ')) {
+    const values = [];
+    const app = session();
+    app.act.mockImplementation(async (action, fields) => {
+      if (action === 'add') values.push(fields.title);
+      return { ...app.state, text: display(values, action) };
+    });
+    app.query.mockImplementation(async query => query === changes ? [{ n: values.length }] : values.map(title => ({ title })));
+    return app;
+  }
+
+  it('derives literal text and all rows before generation, including a held-out save and load', async () => {
+    const second = { ...add, fields: { title: 'Oak' }, text: 'Maple, Oak', rows: [{ title: 'Oak' }] };
+    const bad = makePlan([{ ...add, text: 'Add note titled Maple' }, load, second, { ...second, action: 'load', fields: {} }]);
+    const { io } = harness(bad, source);
+    io.open.mockResolvedValueOnce(notebook());
+    const result = await AppCheck.run(ordered, io);
+    const fixed = result.appBuild.checks;
+    expect(result.appBuild.passed).toBe(true);
+    expect(fixed.map(c => c.text).slice(0, 4)).toEqual(['Maple', 'Maple', 'Oak', 'Oak']);
+    const extra = fixed[4].fields.title;
+    for (const char of ['&', '<', '>', '"', "'"]) expect(extra).toContain(char);
+    for (const c of fixed.slice(4)) {
+      expect(c.rows).toEqual([...rows, { title: 'Oak' }, { title: extra }]);
+      expect(c.visibleColumn).toBe('title');
+    }
+    expect(io.send.mock.calls[1][0]).not.toContain(JSON.stringify(extra));
+    expect(io.send.mock.calls[1][0]).not.toContain('Add note titled Maple');
+    expect(JSON.parse(io.step.mock.calls.find(([s]) => s.title === 'Fixed app checks')[0].output)).toEqual(fixed);
+
+    // Check & fix and project.md replay the serialized suite without new planning.
+    const replay = harness();
+    replay.io.localOnly = true;
+    replay.io.open.mockResolvedValueOnce(notebook());
+    const imported = await AppCheck.run(AppCheck.draft(files, fixed), replay.io);
+    expect(imported.appBuild).toMatchObject({ checks: fixed, passed: true });
+    expect(replay.io.send).not.toHaveBeenCalled();
+  });
+
+  it('checks a camel-case title field and normalizes numeric-looking titles as strings', async () => {
+    const first = { ...add, fields: { bookTitle: '1984' }, rows: [{ title: 1984 }], text: '1984' };
+    const { io } = harness(makePlan([first, { ...load, rows: first.rows }]), source);
+    const app = notebook();
+    const act = app.act;
+    app.act = (action, fields) => act(action, { title: fields.bookTitle });
+    io.open.mockResolvedValueOnce(app);
+    const result = await AppCheck.run(ordered, io);
+    expect(result.appBuild.passed).toBe(true);
+    expect(result.appBuild.checks[0].rows).toEqual([{ title: '1984' }]);
+    expect(result.appBuild.checks[2].fields.bookTitle).toContain('&');
+  });
+
+  it('leaves single-record plans intact even when their SQL orders by id', async () => {
+    const { io } = harness(simple, source);
+    const result = await AppCheck.run('Save my profile title and show it on reload.', io);
+    expect(result.appBuild.checks).toHaveLength(2);
+    expect(result.appBuild.passed).toBe(true);
+  });
+
+  function badList(read = sql) {
+    const server = "export async function handle(action, fields, db) { if (action === 'add') {" +
+      " await db.run('INSERT INTO notes VALUES (?)', [fields.title]); } else if (action === 'load') {" +
+      " return await db.all('" + read + "'); } }";
+    return source.replace(files['server.js'], server);
+  }
+
+  function fallThrough() {
+    const app = notebook();
+    app.act.mockRejectedValueOnce(new Error('Expected plain JSON data with finite numbers.'));
+    return app;
+  }
+
+  it('discards a local correction that still fails and supplies the original files to model repair', async () => {
+    const { io } = harness(simple, badList(), source);
+    const incomplete = notebook(values => values.at(-1));
+    io.open.mockResolvedValueOnce(fallThrough()).mockResolvedValueOnce(incomplete).mockResolvedValueOnce(notebook());
+    const result = await AppCheck.run(ordered, io);
+    expect(result.appBuild.files).toEqual(files);
+    expect(io.open).toHaveBeenCalledTimes(3);
+    expect(io.send.mock.calls[2][0]).toContain('else if');
+    expect(io.send.mock.calls[2][0]).toContain('A missing return gives undefined');
+    expect(io.step.mock.calls.some(([step]) => step.title.startsWith('Discarded local repair'))).toBe(true);
+    expect(result.text).not.toContain('1 local repair');
+  });
+
+  it('does not lift another query or auto-edit user source', async () => {
+    const { io } = harness(simple, badList('SELECT title FROM other'), source);
+    io.open.mockResolvedValueOnce(fallThrough()).mockResolvedValueOnce(notebook());
+    await AppCheck.run(ordered, io);
+    expect(io.open).toHaveBeenCalledTimes(2);
+    const local = harness();
+    local.io.localOnly = true;
+    local.io.open.mockResolvedValueOnce(fallThrough());
+    const supplied = await AppCheck.run(badList() + '\n' + fixed, local.io);
+    expect(supplied.appBuild.passed).toBe(false);
+    expect(supplied.appBuild.files['server.js']).toContain('else if');
+    expect(local.io.open).toHaveBeenCalledTimes(1);
+    expect(local.io.send).not.toHaveBeenCalled();
+  });
+
+  it('keeps the planned table binding explicit after a mismatched schema fails', async () => {
+    const titlePlan = simple.replaceAll('FROM notes', 'FROM entries');
+    const { io } = harness(titlePlan, source.replaceAll('notes', 'books'), source.replaceAll('notes', 'entries'));
+    const missing = notebook();
+    const original = missing.query;
+    missing.query = async q => {
+      if (q.includes('FROM entries')) throw new Error('no such table: entries');
+      return original(q);
+    };
+    io.open.mockResolvedValueOnce(missing).mockResolvedValueOnce(notebook());
+    const result = await AppCheck.run('List my books in insertion order.', io);
+    expect(result.appBuild.passed).toBe(true);
+    expect(io.send.mock.calls).toHaveLength(3);
+    for (const [prompt] of io.send.mock.calls.slice(1)) {
+      expect(prompt).toContain('CREATE TABLE entries (id INTEGER PRIMARY KEY, title TEXT NOT NULL)');
+      expect(prompt).toContain('INSERT INTO entries (title) VALUES (?)');
+      expect(prompt).toContain('_.escape(row.title)');
+      expect(prompt).not.toContain('data-action="remove"');
+    }
+    const repair = io.send.mock.calls[2][0];
+    expect(repair.lastIndexOf('CREATE TABLE entries')).toBeGreaterThan(repair.indexOf('no such table: entries'));
+    expect(result.appBuild.checks.every(c => c.sql === 'SELECT title FROM entries ORDER BY id')).toBe(true);
+  });
+
+  it('requires a grounded first row and an ordered projection before accepting an insertion-order plan', async () => {
+    for (const invalid of [makePlan([{ ...add, rows: [{ title: 'wrong' }] }, load]), plan]) {
+      const { io } = harness(invalid, simple, source);
+      io.open.mockResolvedValueOnce(notebook());
+      const result = await AppCheck.run(ordered, io);
+      expect(result.appBuild.checks).toHaveLength(4);
+      expect(result.appBuild.passed).toBe(true);
+      expect(io.send).toHaveBeenCalledTimes(3);
+      expect(io.open).toHaveBeenCalledOnce();
+    }
+  });
+
+  it.each(['add', 'load'])('fails a reversed list after %s even if the database is right', async action => {
+    const { io } = harness(simple, source, source);
+    const bad = notebook((values, step) => (step === action ? values.slice().reverse() : values).join(' '));
+    io.open.mockResolvedValueOnce(bad).mockResolvedValueOnce(notebook());
+    const result = await AppCheck.run(ordered, io);
+    expect(result.text).toContain('1 repair');
+    expect(io.send.mock.calls[2][0]).toContain('literally in row order');
+    expect(result.appBuild.passed).toBe(true);
+    expect(bad.close).toHaveBeenCalledOnce();
+  });
+
+  it.each(['bad json', JSON.stringify({ checks: [add, { ...load, rows: [] }] }),
+    JSON.stringify({ checks: [add, { ...load, fields: { title: 'Maple' } }] })])(
+    'replans once within four requests and never executes the rejected plan (%#)', async bad => {
+      const { io } = harness(bad, plan, source, source);
+      io.open.mockImplementation(async () => session({ actual: [] }));
+      const result = await AppCheck.run(request, io);
+      expect(result.calls.map(c => c.id)).toEqual([1, 2, 3, 4]);
+      expect(io.send).toHaveBeenCalledTimes(4);
+      expect(io.open).toHaveBeenCalledTimes(2);
+      expect(result.appBuild).toMatchObject({ checks, passed: false });
+      expect(result.text).toContain('1 repair');
+    });
+
+  it('rejects malformed ordered comparisons and keeps explicit checks unchanged', async () => {
+    expect(() => AppCheck.suite([{ ...add, visibleColumn: 'missing' }])).toThrow(/visible text column/);
+    const explicit = checks.map(c => ({ ...c, sql }));
+    const { io } = harness();
+    const result = await AppCheck.run(AppCheck.draft(files, explicit, ordered), io);
+    expect(result.appBuild.checks).toEqual(explicit);
+    expect(io.send).not.toHaveBeenCalled();
   });
 });
 

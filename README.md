@@ -41,7 +41,11 @@ Choose **+ → Build and verify → Full app** to build a small interactive web 
 
 **Working offline on Mac and Windows.** Desktop includes both the verifier and the interactive preview, SQLite, Lodash, Day.js and Decimal.js. To run without a model, paste a complete project with its checks into a Full app message. If the checks pass, you can choose **Open app** and use the app without visiting the website. For generation or automatic repairs while offline, select a running local model. Download new npm dependencies before disconnecting. A saved project can reopen with the packages it already contains. Deployment requires a connection.
 
-NICE freezes the acceptance checks before generating the files. Every attempt starts with a fresh in-memory SQLite database. The runner operates the app's rendered controls, checks the visible text and compares the exact rows returned by independent SELECT queries. At least one user action must change a database row. On a failure the model can repair the files twice against the same checks. If a repair changes the handler and other files, NICE tests the handler change alone first. When that passes, it keeps the original view, styles, schema and helpers. Open **Tokens and steps** to see the results. A pass covers only those inputs, text fragments and database queries.
+NICE validates the model's proposed checks before generating files. It can ask for one revised plan if the original is invalid. For a simple list that saves a single text field in insertion order, NICE derives the expected rows from the submitted values and adds a separate entry containing quotes, an ampersand and angle brackets. It checks the literal text of every entry in order on save and reload. These checks travel with the saved app and its ZIP. Your own checks stay as supplied.
+
+NICE freezes the checks before writing code. Every attempt starts with a fresh in-memory SQLite database. The runner operates the app's rendered controls, checks the visible text and compares the exact rows returned by independent SELECT queries. At least one user action must change a database row. The model can repair the files up to twice against the same checks, within four model calls including planning. If a repair changes the handler and other files, NICE tests the handler change alone first. When that passes, it keeps the original view, styles, schema and helpers. Open **Tokens and steps** to see the results. A pass covers only those inputs, text fragments and database queries.
+
+For newly generated text lists, NICE can also correct two common errors locally. It can move an existing read and return outside a load-only branch so that a save returns the updated rows, or add a missing Lodash import for text escaping. It keeps a local edit only after every check passes again on an empty database. These edits use no additional model calls.
 
 **Accessibility checks** inspect the first rendered view and every tested action, even when the first check starts by filling a form. A visible label must activate its control. For example, use `<label>Title <input name="title"></label>` or a label whose `for` matches a unique control `id`. The isolated verifier uses local axe-core rules and browser label associations to check field and button names, ARIA references, text contrast and other markup. Failures enter the same repair loop as incorrect text or database rows. When only accessibility fails, the repair can change the view and styles while preserving the handler, schema and installed packages. Publication requires another clean run, including for older saved apps.
 
@@ -73,6 +77,8 @@ You can supply your own checks in the request. For example, include this block w
 ]
 ```
 ````
+
+To require every expected title to appear on screen in row order, add `"visibleColumn":"title"` to a check with a nonempty `rows` array of titles. The ordinary `text` and SQLite checks still apply.
 
 An app can have up to 16 files and 80,000 characters of source, with up to eight supplied checks. To submit your own files, put each in a fenced block labeled with its language and filename, such as `js server.js`.
 
