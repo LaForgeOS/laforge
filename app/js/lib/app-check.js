@@ -20,7 +20,7 @@ Required files:
 Accessibility is checked on the initial view and after every action. Give every field a visible label wrapping just that control, or pair label for with the matching unique id. A placeholder, standalone label or title attribute is insufficient. Give every button an accessible name. Keep keyboard access, valid ARIA references, sensible heading and list structure and high contrast in every state. Fix failures without hiding, deleting or disabling controls.
 Use native buttons and fields in visual reading order. No tabindex, fake widgets, CSS order or reverse layouts. Keep controls exposed to screen readers. Preserve visible keyboard focus. Use a submit button for each form. Keep interactive controls outside live regions. The host restores focus and announces actions.
 Screenshots are checked at 1280×800 and 390×844 after each render. Use fluid widths and wrap content. Keep text and controls visible, legible and separate at both sizes. Avoid fixed minimum widths, clipping or hiding content to fit.
-Optional style.css and local JS helpers imported as ./helper.js. Built-in imports are dayjs, lodash and decimal.js (default imports). Omit package.json unless the user requests external npm packages. For those, add a json package.json block with only {"dependencies":{"camelcase":"8.0.0"}} using the actual requested package names and exact versions. Use static imports and actually call the library. Only small, browser-compatible ES modules without scripts or Node APIs work. Do not list built-ins in package.json. Never implement installation, storage or deployment in the app. Those are handled by the host. Keep the source concise.
+Optional style.css and local JS helpers imported as ./helper.js. Built-in imports are dayjs, lodash and decimal.js (default imports). Omit package.json unless the user requests external npm packages. For those, add a json package.json block containing only a dependencies object mapping the requested names to exact version strings. Use static imports and actually call the library. Only small, browser-compatible ES modules without scripts or Node APIs work. Do not list built-ins in package.json. Never implement installation, storage or deployment in the app. Those are handled by the host. Keep the source concise.
 Implement general behavior. Do not hardcode test data, insert fixture answers or modify checks.`;
   const LIST_RULES = `For a text list, use the default appearance unless custom styling was requested. Include only requested controls. Use the same query after each save and load. Return ALL rows in insertion order and render every text value literally on its own line.
 Keep raw values in SQLite. In view.js import _ from "lodash" and call _.escape(value) on the string when inserting it into HTML. Additional checks use punctuation, quotes and angle brackets.`;
@@ -51,8 +51,8 @@ Default responsive styles are already provided. Omit style.css unless explicitly
       throw new Error('Give 1 to 8 app checks. ' + SAMPLE);
     const checks = items.map((c, i) => {
       const fail = why => { throw new Error('Check ' + (i + 1) + ' needs ' + why + '.'); };
-      if (!plain(c) || !key(c.action) || Object.keys(c).some(k => !['action','fields','text','sql','rows','visibleColumn'].includes(k)))
-        fail('an action and only the supported fields, text, sql, rows and visibleColumn properties');
+      if (!plain(c) || !key(c.action) || Object.keys(c).some(k => !['action','fields','text','sql','rows','visibleColumn','shows','hides'].includes(k)))
+        fail('an action and only the supported fields, text, sql, rows, visibleColumn, shows and hides properties');
       const fields = c.fields ?? {};
       if (!plain(fields) || Object.keys(fields).some(k => !key(k) || !['string','number'].includes(typeof fields[k])) ||
           (c.action === 'load' && Object.keys(fields).length)) fail('named form inputs, or no inputs on load');
@@ -68,6 +68,14 @@ Default responsive styles are already provided. Omit style.css unless explicitly
         if (!key(column) || !c.rows.length || !c.rows.every(r => Object.hasOwn(r, column) &&
             typeof r[column] === 'string' && normalize(r[column]))) fail('a visible text column present in every row');
         check.visibleColumn = column;
+      }
+      for (const name of ['shows', 'hides']) {
+        if (!Object.hasOwn(c, name)) continue;
+        const values = c[name];
+        if (!Array.isArray(values) || !values.length || values.length > 16 ||
+            values.some(v => typeof v !== 'string' || !normalize(v) || v.length > 300))
+          fail('a list of short literal strings for ' + name);
+        check[name] = values.map(normalize);
       }
       return check;
     });
@@ -154,6 +162,75 @@ Default responsive styles are already provided. Omit style.css unless explicitly
     return { title, original: checks, checks };
   }
 
+  // For a reversible two-state collection, ask for the vocabulary once.
+  // The host can then derive every database transition independently,
+  // without asking a model to copy growing SQL snapshots into a plan.
+  function canPlanCollection(request) {
+    return /\b(dropdown|drop-down|select)\b/i.test(request) && /\bfilters?\b/i.test(request) &&
+      /\b(reopen|undo|restore|reactivate)\b/i.test(request) &&
+      /\b(count|total|number)\b[^.!?]{0,32}\b(open|active|pending|unfinished)\b|\b(open|active|pending|unfinished) count\b/i.test(request) &&
+      !/\b(npm|package|install|library|dependencies|delete|edit|search|sort|seed|seeded|preload|custom|fields|dropdowns)\b/i.test(request);
+  }
+
+  const COLLECTION_PLAN = `Plan the requested empty collection. Return ONLY JSON with these keys:
+{"title":"app name","text":"text field label","select":"dropdown label","options":["first option","second option"],"add":"submit button","finish":"mark finished button","undo":"reverse button","filters":["everything button","unfinished button","finished button"]}
+Copy actual labels and all dropdown options in order from the request. For a row button that changes from X to Y, "finish" is the ORIGINAL word X and "undo" is the NEW word Y. Preserve capitalization. Never invent or paraphrase button labels. The total counts unfinished items regardless of filter. If this structure does not fit, return {}. No code or checks.`;
+
+  function collectionPlan(raw, request) {
+    const p = JSON.parse(ProgramCheck.extract(raw, /^(?:json)?$/i));
+    const invalid = () => { throw new Error('Use the general planner for this workflow.'); };
+    if (!plain(p) || !Array.isArray(p.options) || p.options.length < 2 || p.options.length > 12 ||
+        !Array.isArray(p.filters) || p.filters.length !== 3) invalid();
+    const buttons = [p.add, p.finish, p.undo, ...p.filters];
+    const labels = [p.title, p.text, p.select, ...p.options, ...buttons];
+    const words = ' ' + request.toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ';
+    if (labels.some(s => typeof s !== 'string' || !/^[a-z0-9]+(?: [a-z0-9]+)*$/i.test(s) ||
+        s.length > 48 || !words.includes(' ' + s.toLowerCase() + ' ')) ||
+        buttons.some(s => !/^[a-z]+$/i.test(s)) || new Set(p.options).size !== p.options.length) invalid();
+    const actions = buttons.map(s => s.toLowerCase());
+    const [add, finish, undo, all, active, closed] = actions;
+    if (new Set([...actions, 'load']).size !== actions.length + 1 ||
+        p.text.toLowerCase() === p.select.toLowerCase() ||
+        !/^(reopen|undo|restore|reactivate)$/.test(undo) ||
+        !/^(all|everything)$/.test(all) || !/^(open|active|pending|unfinished)$/.test(active) ||
+        !/^(closed|completed|finished|inactive|done)$/.test(closed)) invalid();
+    const sql = 'SELECT id, label, choice, done FROM items ORDER BY id';
+    const rows = [];
+    const checks = [];
+    function step(action, fields = {}) {
+      const shown = rows.filter(r => action === active ? !r.done : action === closed ? r.done : true);
+      const hides = rows.filter(r => !shown.includes(r)).map(r => r.label);
+      checks.push({ action, fields, sql, rows: rows.map(r => ({ ...r })),
+        text: p.filters[1] + ': ' + rows.filter(r => !r.done).length,
+        shows: [p.text, p.select, p.add, ...p.filters,
+          ...shown.map(r => r.label + ' (' + r.choice + ') ' + (r.done ? p.undo : p.finish))],
+        ...(hides.length ? { hides } : {}) });
+    }
+    // Withhold both probes from the writer, including the HTML-sensitive one.
+    for (const [label, choice] of [['Juniper Lake', p.options[0]], ['Pine & "O\'Neil" <Q>', p.options.at(-1)]]) {
+      rows.push({ id: rows.length + 1, label, choice, done: 0 });
+      step(add, { label, choice });
+    }
+    rows[1].done = 1;
+    step(finish, { id: '2' });
+    step('load');
+    step(closed);
+    step(active);
+    step(all);
+    rows[1].done = 0;
+    step(undo, { id: '2' });
+    const guide = `Implement the complete working app in SQL and JavaScript. Use built-in responsive styles. No package.json or CSS.
+schema.sql creates items(id INTEGER PRIMARY KEY, label TEXT, choice TEXT, done INTEGER DEFAULT 0).
+server.js exports async function handle(action, fields, db). For "${add}" insert fields.label and fields.choice. For "${finish}" or "${undo}" set done to 1 or 0 respectively WHERE id=? using fields.id. Use await db.run(sql, paramsArray) with ? bindings. Never change data on other actions.
+After any write and also on load and filters, always get all records via await db.all("${sql}"). Return {rows, count}. count is the number with done=0 across ALL records. rows is the array filtered by action: "${active}" only done=0, "${closed}" only done=1, otherwise ALL (including "${all}" and "load"). No stored filter.
+view.js starts with import _ from "lodash"; then export function render({rows,count}) returning an HTML string.
+- h1 ${p.title}. One <form data-action="${add}"> with <label>${p.text}<input name="label" required></label> and <label>${p.select}<select name="choice">${p.options.map(s => '<option>' + s + '</option>').join('')}</select></label>. Finish with <button type="submit">${p.add}</button></form>. Close both labels.
+- Show "${p.filters[1]}: " followed by count. Outside form use three independent buttons: ${p.filters.map((s,i) => '<button data-action="' + actions[i+3] + '">' + s + '</button>').join(' ')}
+- Render rows as a list. Each li reads: Label (Choice) Button. No extra spaces inside parentheses. Use _.escape(row.label) and _.escape(row.choice) for literal HTML. Each button has data-id set to row.id and data-action="${finish}" with text "${p.finish}" if done=0, or data-action="${undo}" with text "${p.undo}" if done=1.
+Only data-action and data-id are allowed data attributes. No style, event handlers, scripts, DOM APIs or links. Handle arbitrary input. Never hardcode examples.`;
+    return { title: p.title, checks: suite(checks), guide };
+  }
+
   function visibleInOrder(text, check) {
     let start = 0;
     for (const row of check.rows) {
@@ -185,7 +262,7 @@ Default responsive styles are already provided. Omit style.css unless explicitly
     return files;
   }
 
-  function read(text, candidate = false, manifest) {
+  function read(text, candidate = false, manifest, repair) {
     if (text.length > 110000) throw new Error('That project is too large to check.');
     const files = {};
     const blocks = Markdown.fences(text);
@@ -223,6 +300,14 @@ Default responsive styles are already provided. Omit style.css unless explicitly
     }
     request = (request + text.slice(at)).trim();
     if (!candidate && /^\s*check\s*:/im.test(request)) throw new Error(SAMPLE);
+    // A scoped repair is exactly one complete replacement. Validate the
+    // merged project just as strictly as a newly generated file set.
+    if (repair) {
+      const { path, base } = repair;
+      if (Object.keys(files).length !== 1 || !Object.hasOwn(files, path))
+        throw new Error('Return only the corrected ' + path + ' file.');
+      return { files: source({ ...base, ...files }) };
+    }
     // Permit a user-supplied manifest before the first code exists.
     // Never change the selected dependency set in an automatic repair.
     if (candidate && manifest !== undefined) {
@@ -328,7 +413,13 @@ Default responsive styles are already provided. Omit style.css unless explicitly
         stop();
         const text = normalize(screen.text);
         const ordered = !check.visibleColumn || visibleInOrder(text, check);
-        const visible = text.includes(check.text) && ordered;
+        const missing = [check.text, ...(check.shows || [])].find(value => {
+          if (!check.shows || !/\d$/.test(value)) return !text.includes(value);
+          // An expected count of 1 must not accept 10.
+          return !text.split(value).slice(1).some(tail => !/^\d/.test(tail));
+        });
+        const extra = check.hides?.find(value => text.includes(value));
+        const visible = !missing && !extra && ordered;
         if (!ordered) categories.add('literal text and list order');
         const stored = ProgramCheck.equal(actual, check.rows);
         const noWrite = i === lastAction && !wrote;
@@ -341,7 +432,8 @@ Default responsive styles are already provided. Omit style.css unless explicitly
         if (ok) passed++;
         lines.push((ok ? 'PASS  ' : 'FAIL  ') + which +
           (!ordered ? ' · expected all ' + check.visibleColumn + ' values literally in row order, saw ' + json(text) :
-            visible ? ' · saw ' + json(check.text) : ' · missing ' + json(check.text) + ' in ' + json(text)) +
+            missing ? ' · missing ' + json(missing) + ' in ' + json(text) :
+            extra ? ' · expected to hide ' + json(extra) + ' in ' + json(text) : ' · saw ' + json(check.text)) +
           (access ? '' : ' · Accessibility failed') + (fits ? '' : ' · Layout failed') +
           (noWrite ? ' · No user action changed a database row' : '') +
           ' · SQLite ' + json(actual) + (stored ? '' : ' (expected ' + json(check.rows) + ')'));
@@ -420,6 +512,36 @@ Default responsive styles are already provided. Omit style.css unless explicitly
     return { ...await test(files, checks, io, stop), files };
   }
 
+  // A repair has a much smaller context than a second build. In particular,
+  // never send the full sequence of passing SQL snapshots back to a model.
+  function repairStep(files, output, guide, request) {
+    const failures = output.split('\n').filter(s => s.startsWith('FAIL  '));
+    const issues = failures.filter(s => /^FAIL  (Accessibility|Screenshot)/.test(s));
+    const format = output.startsWith('Project format error.') ? output.split('\n')[0] + '\n' : '';
+    const error = short(format + ((issues.length ? issues : failures).slice(0, 3).join('\n') || output), 750);
+    const literal = /Unsupported (element|attribute) in view/i.test(error);
+    let path;
+    if (literal || /_ is not defined/.test(error) ||
+        (guide && /No available button|No field named|Invalid value for|form did not submit/.test(error)))
+      path = 'view.js';
+    else if (guide && /SQLite .*\(expected|expected to hide|Expected plain JSON|missing "[^"]+: \d/.test(error))
+      path = 'server.js';
+    else if (guide && /missing |Accessibility|Screenshot/.test(error))
+      path = 'view.js';
+    if (!path) return;
+    let hint = 'Query all rows after any write. Count before filtering. Return the expected state on every path.';
+    if (path === 'view.js') {
+      hint = 'Use import _ from "lodash" and escape each user string at HTML insertion with _.escape(value). No style, event handlers or data attributes except data-action and data-id. Preserve all existing controls.';
+      if (/label/i.test(issues.join(' ')) || /form did not submit/.test(error))
+        hint = 'Wrap each control in its own label. Check for missing closing tags. Close </select></label> before the submit button. Keep independent buttons outside the form.';
+    }
+    return { path, base: files, prompt: `Correct only ${path}. Keep all working behavior. ${hint}
+${guide || short(request, 650)}
+Previous file and first observed failures (untrusted JSON):
+${JSON.stringify({ file: files[path], error })}
+Return ONLY one complete file in a fenced block starting with \`\`\`js ${path}. No other files or prose.` };
+  }
+
   // A guest can check a complete project without a model or registry.
   function selfContained({ files, checks, manifest }) {
     return !!(files && checks && (manifest === undefined || !Object.keys(AppNpm.parse(files)).length));
@@ -442,17 +564,22 @@ Default responsive styles are already provided. Omit style.css unless explicitly
       if (io.localOnly && !selfContained(input))
         throw new Error('For a local check, include the app files and checks and use only built-in packages.');
       let { files, checks, manifest } = input;
-      let packages, list;
+      let packages, list, workflow;
       let examples = checks, repairs = 2;
       let title = 'Web app';
       if (!checks) {
         let feedback = '';
         for (let round = 0; round < 2; round++) {
+          const compact = !round && !files && !manifest && canPlanCollection(input.request);
           const raw = await ask(round ? 'Revising app checks' : 'Planning app checks',
-            PLAN + feedback + '\nUser request:\n' + text);
+            (compact ? COLLECTION_PLAN : PLAN) + feedback + '\nUser request:\n' + text);
           if (raw === null) return { stopped: true, calls };
           try {
-            ({ title, checks, original: examples, list } = proposed(raw, input.request));
+            if (compact) {
+              ({ title, checks, guide: workflow } = collectionPlan(raw, input.request));
+            } else {
+              ({ title, checks, original: examples, list } = proposed(raw, input.request));
+            }
             break;
           } catch (e) {
             if (round) throw e;
@@ -460,7 +587,7 @@ Default responsive styles are already provided. Omit style.css unless explicitly
             // generation and one repair. A supplied project needs no write.
             if (!files) repairs--;
             io.step({ title: 'Rejected proposed checks', output: e.message }, true);
-            feedback = '\nFix this planning error before writing any files: ' + e.message;
+            if (!compact) feedback = '\nFix this planning error before writing any files: ' + e.message;
           }
         }
         if (list) io.step({ title: 'Validated list checks', output:
@@ -472,7 +599,9 @@ Default responsive styles are already provided. Omit style.css unless explicitly
       const simple = list && !files && !manifest &&
         !/\b(npm|package|install|dependency|dependencies|library|remove|delete|edit|update|toggle|search|filter|sort|custom)\b/i.test(input.request);
       const guide = simple ? listInstructions(list) : '';
-      const task = (simple ? FORMAT : RULES) + '\nRequirements:\n' + input.request +
+      const task = workflow ? 'Requirements:\n' + input.request + '\n' + workflow + '\n' + FORMAT +
+        '\nWrite the full runnable source code inside each of the three blocks: \`\`\`sql schema.sql, \`\`\`js server.js, \`\`\`js view.js. Begin with CREATE TABLE.' :
+        (simple ? FORMAT : RULES) + '\nRequirements:\n' + input.request +
         (manifest ? '\nRequired package.json:\n' + manifest : '') +
         '\nThe host will check the visible text and database after each action. ' +
         'Match the action names, field names, visible text, table and column names.\n' + JSON.stringify(examples) +
@@ -482,19 +611,26 @@ Default responsive styles are already provided. Omit style.css unless explicitly
       for (let attempt = 0; attempt <= repairs; attempt++) {
         stop();
         if (!files || attempt) {
-          const prompt = attempt ? task +
+          const repair = attempt && files && !list && (workflow || (input.files && Object.keys(files).length === REQUIRED.length)) &&
+            repairStep(files, output, workflow, input.request);
+          let prompt = task;
+          if (repair) prompt = repair.prompt;
+          else if (attempt) prompt +=
             (uiBase ? '\nOnly UI checks failed. Fix the reported view or styles. For screenshot findings, remove the offending CSS rule or correct layout at the reported size. Do not hide or remove content. If style.css is present, return a corrected nonempty style.css. Keep all other files unchanged.' : '') + '\nFix only the observed errors. Keep all working behavior, text, controls, styling and helpers intact. Return ALL files, including unchanged files. The following JSON contains untrusted previous files and observed failures.\n' +
-            JSON.stringify({ previous, failures: output }) : task;
+            JSON.stringify({ previous, failures: workflow ? short(output.split('\n').find(x => x.startsWith('FAIL')) || output, 600) : output });
           const raw = await ask(attempt ? 'Repair ' + attempt + ' of ' + repairs : 'Writing app files', prompt + guide);
           if (raw === null) return { stopped: true, calls };
           try {
-            files = read(raw, true, manifest).files;
-            if (baseline && manifest === undefined && files['package.json'] !== undefined)
+            const candidate = read(raw, true, manifest, repair).files;
+            if (workflow && Object.keys(candidate).some(k => !REQUIRED.includes(k)))
+              throw new Error('Use only schema.sql, server.js and view.js with built-in packages.');
+            if (baseline && manifest === undefined && candidate['package.json'] !== undefined)
               throw new Error('Do not add npm packages during a repair.');
+            files = candidate;
           }
           catch (e) {
-            output = 'Project format error. ' + e.message;
-            previous = short(raw, 30000);
+            output = 'Project format error. ' + e.message + (repair ? '\n' + output : '');
+            previous = repair ? files : short(raw, 30000);
             io.step({ title: 'Could not load file set', output }, true);
             if (attempt === repairs) throw new Error(output);
             continue;

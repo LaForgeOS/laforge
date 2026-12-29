@@ -57,6 +57,58 @@ function harness(...answers) {
   return { io, sessions };
 }
 
+describe('Filtered collection checks', () => {
+  const prompt = 'Build Review Queue with Subject field and Team dropdown with East and West. Save with Submit. Approve changes to Undo. All, Pending and Closed filters. Show a global pending count.';
+  const labels = {
+    title: 'Review Queue', text: 'Subject', select: 'Team', options: ['East', 'West'],
+    add: 'Submit', finish: 'Approve', undo: 'Undo', filters: ['All', 'Pending', 'Closed'],
+  };
+
+  it('freezes transitions and hidden rows independently of the generated source', async () => {
+    const { io } = harness(JSON.stringify(labels), { stopped: true });
+    await AppCheck.run(prompt, io);
+    const frozen = JSON.parse(io.step.mock.calls.find(([s]) => s.title === 'Fixed app checks')[0].output);
+    expect(frozen.map(c => c.action)).toEqual(['submit', 'submit', 'approve', 'load', 'closed', 'pending', 'all', 'undo']);
+    expect(frozen[1].rows.map(r => r.done)).toEqual([0, 0]);
+    expect(frozen[2].rows.map(r => r.done)).toEqual([0, 1]);
+    expect(frozen[2].rows).toEqual(frozen[3].rows);
+    expect(frozen[4].hides).toEqual([frozen[0].fields.label]);
+    expect(frozen[5].hides).toEqual([frozen[1].fields.label]);
+    expect(frozen[4].text).toBe('Pending: 1');
+    expect(frozen[7].text).toBe('Pending: 2');
+    expect(frozen[7].rows).toEqual(frozen[1].rows);
+    expect(io.send.mock.calls[1][0]).not.toContain(frozen[0].fields.label);
+    expect(io.send.mock.calls[1][0]).not.toContain(frozen[1].fields.label);
+    expect(AppCheck.suite(frozen)).toEqual(frozen);
+  });
+
+  it.each([{ finish: 'Undo', undo: 'Approve' }, { filters: ['All', 'Closed', 'Pending'] },
+    { select: 'Subject' }, { add: 'Publish' }, { options: ['East', '<img>'] }])(
+    'rejects unsupported or reversed labels before generating code (%#)', async patch => {
+      const { io } = harness(JSON.stringify({ ...labels, ...patch }), { stopped: true });
+      await AppCheck.run(prompt, io);
+      expect(io.step.mock.calls.map(([s]) => s.title)).toContain('Rejected proposed checks');
+      expect(io.send.mock.calls[1][0]).toContain('Design 2 to 4 acceptance checks');
+      expect(io.open).not.toHaveBeenCalled();
+    });
+
+  it.each([[], [3], ['  '], ['x'.repeat(301)], ['hello', {}]])('rejects malformed show/hide expectations (%#)', (...values) => {
+    for (const k of ['shows', 'hides']) expect(() => AppCheck.suite([{ ...add, [k]: values }])).toThrow();
+  });
+
+  it('rejects additional files in a scoped repair and retains the original baseline and checks', async () => {
+    const view = block('js view.js', 'export function render() { return "Maple"; }');
+    const { io } = harness(view + '\n' + block('js server.js', 'invalid'), view);
+    io.open.mockRejectedValueOnce(new Error('Unsupported element in view: q'));
+    const result = await AppCheck.run(source + '\n' + fixed, io);
+    expect(io.open).toHaveBeenCalledTimes(2);
+    expect(io.send.mock.calls[1][0]).toContain('Return only the corrected view.js');
+    expect(result.appBuild).toMatchObject({ passed: true, checks, files: {
+      'server.js': files['server.js'], 'schema.sql': files['schema.sql'],
+    } });
+  });
+});
+
 describe('AppCheck inputs', () => {
   it.each(['../other.js', 'dir/../view.js', 'C:\\bad.js', '/file.js', 'lib/NUL.js', 'con/helper.js', 'VIEW.js'])(
     'rejects unsafe or ambiguous filenames before opening %s', name => {
