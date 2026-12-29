@@ -82,6 +82,22 @@ describe('Filtered collection checks', () => {
     expect(AppCheck.suite(frozen)).toEqual(frozen);
   });
 
+  it('gives the writer a single filter path using the validated actions and a global count', async () => {
+    const { io } = harness(JSON.stringify(labels), { stopped: true });
+    await AppCheck.run(prompt, io);
+    const writer = io.send.mock.calls[1][0];
+    expect(writer).toContain(`  const allRows = await db.all("SELECT id, label, choice, done FROM items ORDER BY id");
+  const unfinished = allRows.filter(row => row.done === 0);
+  const rows = action === "pending" ? unfinished
+    : action === "closed" ? allRows.filter(row => row.done === 1)
+    : allRows;
+  return { rows, count: unfinished.length };`);
+    expect(writer).toContain('data-action="pending">Pending');
+    expect(writer).toContain('data-action="closed">Closed');
+    expect(writer).not.toContain('action === "open"');
+    expect(writer).not.toContain('action === "completed"');
+  });
+
   it.each([{ finish: 'Undo', undo: 'Approve' }, { filters: ['All', 'Closed', 'Pending'] },
     { select: 'Subject' }, { add: 'Publish' }, { options: ['East', '<img>'] }])(
     'rejects unsupported or reversed labels before generating code (%#)', async patch => {
