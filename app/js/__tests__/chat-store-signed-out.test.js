@@ -44,6 +44,31 @@ beforeEach(() => {
 });
 
 describe('ChatStore: chats made signed out', () => {
+  it('keeps the guest claim until app storage transfers, and retries only for the claiming account', async () => {
+    const { a } = signedOutChats();
+    const reply = ChatStore.addMessage(a.id, { role: 'assistant', text: 'App' });
+    const files = { 'schema.sql': 'CREATE TABLE notes(title TEXT)' };
+    ChatStore.updateMessage(a.id, reply.id, { appBuild: { passed: true, files } });
+    const source = ChatStore.appStorageScope(a.id, reply.id);
+    const target = JSON.stringify(['u1', a.id, reply.id]);
+    const move = vi.fn().mockRejectedValueOnce(new Error('offline storage blocked')).mockResolvedValue(undefined);
+    vi.stubGlobal('AppData', { key: async (_, __, scope) => scope, move });
+    try {
+      State.set('user', { id: 'u1' });
+      await ChatStore.pending();
+      expect(move).toHaveBeenCalledWith(source, target);
+      expect(Utils.guestOwner(GUEST)).toBe('u1');
+      expect(() => ChatStore.appStorageScope(a.id, reply.id)).toThrow(/reload/);
+      State.set('user', { id: 'u2' });
+      expect(ChatStore.chat(a.id)).toBeNull();
+      State.set('user', { id: 'u1' });
+      await ChatStore.pending();
+      expect(move.mock.calls).toEqual([[source, target], [source, target]]);
+      expect(ChatStore.appStorageScope(a.id, reply.id)).toBe(target);
+      expect(localStorage.getItem(GUEST)).toBeNull();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('moves them into the account that signs in, and clears the guest copy', () => {
     const { p, a, b } = signedOutChats();
     State.set('user', { id: 'u1' });

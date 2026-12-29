@@ -1564,15 +1564,22 @@ const NiceChatView = (() => {
     const uid = _uid();
     try {
       if (typeof AppWorkbench === 'undefined') await LazyViews.load('AppWorkbench');
-      if (_route?.id !== chatId || uid !== _uid()) return;
+      // Let a just-claimed guest database finish moving before opening it.
+      await ChatStore.pending();
+      const active = () => {
+        if (_route?.id !== chatId || uid !== _uid()) return false;
+        const current = ChatStore.messages(chatId).find(m => m.id === id && !m.status)?.appBuild;
+        // A change to another chat in a second window reparses the entire
+        // record. Keep the workbench (including unsaved edits) in that case.
+        return current === build || (!!current && JSON.stringify(current) === JSON.stringify(build));
+      };
+      if (!active()) return;
       const files = AppCheck.source(build.files);
       const checks = AppCheck.suite(build.checks);
       AppWorkbench.open({
         files: { ...files }, checks, title: String(build.title || 'Web app'), passed: build.passed === true,
         packages: build.packages,
-        storageScope: uid && !ChatStore.chat(chatId)?.temporary ? JSON.stringify([uid, chatId, id]) : null,
-        active: () => _route?.id === chatId && uid === _uid() &&
-          ChatStore.messages(chatId).some(m => m.id === id && m.appBuild === build),
+        storageScope: ChatStore.appStorageScope(chatId, id), active,
         onRevise: edits => {
           const input = _el?.querySelector('#nc-input');
           if (!input || _route?.id !== chatId || uid !== _uid()) return false;

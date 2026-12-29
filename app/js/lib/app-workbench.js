@@ -183,6 +183,10 @@ their matching code blocks in project.md before sending it.
     let closeComparison;
     const state = current = { dialog, stop() { life.abort(); closeComparison?.(); stop(); } };
     const isHere = () => current === state && !life.signal.aborted && active();
+    // A sign-in or removal in another window invalidates this card's owner.
+    if (typeof ChatStore !== 'undefined') document.addEventListener(ChatStore.EVENT, () => {
+      if (current === state && !active()) close();
+    }, { signal: life.signal });
     const deployable = () => passed === true && checks.length > 0 && !changed(original) && !changed(previewed);
     const describe = () => {
       result.textContent = (target.value === 'production'

@@ -57,7 +57,9 @@ Choose **Open app → Check layouts** to compare the initial screenshots or insp
 
 These checks cover the screens exercised by the test sequence. Review keyboard navigation, screen reader behavior and other screens manually before relying on an app. The scanner runs only during verification and adds no dependency to the published app.
 
-**Open app** runs the app. In a saved chat, a verified version keeps up to 8 MiB of SQLite data in this browser. Reopen that version on the same device to resume. **Reset database** clears its saved data after confirmation. Temporary chats, edited previews and verification runs use disposable databases. Each new version starts fresh. Clearing site data can erase your records.
+**Open app** runs the app. In a saved chat, even when signed out and offline, each verified app keeps up to 8 MiB of SQLite data in the current device profile. Wait for **Saved on this device**, then reopen the same reply after a restart. **Restored from this device** confirms the database loaded. If you sign in, the data follows the guest chat into that account on this device. The rows stay out of chat sync and project ZIPs.
+
+Temporary chats, edited previews and verification runs use disposable databases. Each new reply or version starts fresh. **Reset database** clears the current version after confirmation. Deleting the chat or clearing local app data also removes its records.
 
 **Check & fix** prepares a new message with the original request, edited files and fixed checks. Review it before sending. To reuse a downloaded ZIP, paste its `project.md` into a Full app message. The ZIP contains source, checks and dependency metadata. Saved database records stay out of the archive.
 
