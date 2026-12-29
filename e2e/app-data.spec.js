@@ -176,6 +176,41 @@ test('a rejected concurrent save never displays the uncommitted change', async (
   await expect(frame.getByText('Rejected')).toHaveCount(0);
 });
 
+test('claiming local SQLite data invalidates guest writers and preserves existing account rows and resets', async ({ page }) => {
+  const result = await page.evaluate(async files => {
+    const source = window.opts.storageKey;
+    const target = await AppData.key(files, {}, 'claimed');
+    const seed = async title => window.preview.act('add', { title });
+    await seed('Guest');
+    const saved = (await AppData.attach(source, files, {})).bytes;
+    await AppData.move(source, target);
+    const guest = await AppData.attach(source, files, {});
+    let error;
+    try { await seed('Stale write'); } catch (e) { error = e.message; }
+    const same = async () => {
+      const { bytes } = await AppData.attach(target, files, {});
+      return bytes?.length === saved.length && bytes.every((n, i) => n === saved[i]);
+    };
+    const moved = await same();
+    const bytes = saved.slice();
+    bytes[bytes.length - 1] ^= 1;
+    await guest.save(bytes);
+    await AppData.move(source, target);
+    const preserved = await same();
+    await AppData.clear(target);
+    await (await AppData.attach(source, files, {})).save(saved);
+    await AppData.move(source, target);
+    const reset = (await AppData.attach(target, files, {})).bytes === null;
+    const empty = await AppData.attach(source, files, {});
+    await AppData.move(source, target);
+    let stale;
+    try { await empty.save(saved); } catch (e) { stale = e.message; }
+    return { moved, cleared: !guest.bytes, preserved, reset, error, stale };
+  }, files);
+  expect(result).toEqual({ moved: true, cleared: true, preserved: true, reset: true,
+    error: expect.stringContaining('The saved database changed'), stale: expect.stringContaining('The saved database changed') });
+});
+
 test('deleting a project erases its saved app and invalidates a still-open preview', async ({ page }) => {
   const result = await page.evaluate(async files => {
     window.preview.close();

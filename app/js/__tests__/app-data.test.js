@@ -28,6 +28,9 @@ it('rejects unmatched source, empty scopes or malformed reset keys before openin
   await expect(AppData.key(files, pkg, '')).rejects.toThrow('owner');
   await expect(AppData.attach(await AppData.key(files, pkg, scope), files, {})).rejects.toThrow('different version');
   await expect(AppData.clear('missing')).rejects.toThrow('Invalid database key');
+  const original = await AppData.key(files, pkg, scope);
+  await expect(AppData.move(original, original)).rejects.toThrow('between app versions');
+  await expect(AppData.move(original, await AppData.key(files, {}, 'new owner'))).rejects.toThrow('between app versions');
   expect(open).not.toHaveBeenCalled();
 });
 

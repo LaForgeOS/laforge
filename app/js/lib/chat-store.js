@@ -548,19 +548,38 @@ const ChatStore = (() => {
     return true;
   }
 
-  // Saved app data belongs only to the account and reply that opened it.
-  // Capture both before loading the workbench, even if sign-out follows
-  // immediately. Deletion stays synchronous like the other chat changes.
+  // Keep signed-in keys stable. A guest database belongs to this particular
+  // local list, never a shared "guest" account or an id supplied by a build.
+  const _appScope = (owner, chatId, id) => JSON.stringify([owner, chatId, id]);
+  const _hasDatabase = m => m?.role === 'assistant' && m.appBuild?.passed === true && m.appBuild.files;
+  function appStorageScope(chatId, id) {
+    const c = chat(chatId);
+    if (!c || c.temporary || unavailable()) return null;
+    const uid = _userId(), guestKey = Utils.KEYS.chats(null);
+    // The account chat may be visible in another window before the transfer
+    // commits. Never let that window seed an empty database over saved rows.
+    if (uid && Utils.guestOwner(guestKey) === uid) {
+      const guest = _readGuest(guestKey);
+      if (!guest || guest.chats.some(g => (g?.id === chatId || (g?.conductor && c.conductor)) &&
+          Array.isArray(guest.messages[g.id]) && guest.messages[g.id].some(m => m?.id === id && _hasDatabase(m)))) {
+        throw new Error('This app’s data is still moving. Allow local storage and reload before reopening it.');
+      }
+    }
+    return _appScope(uid || [null, born()], chatId, id);
+  }
+
+  // Capture the owner and reply before loading the workbench, even if
+  // sign-out follows immediately. Deletion stays synchronous.
   function _dropDatabases(chat, list) {
     if (!chat || chat.temporary || !Array.isArray(list)) return;
     const uid = _userId();
-    if (!uid) return;
-    const apps = list.filter(m => m?.role === 'assistant' && m.appBuild?.passed === true && m.appBuild.files);
+    const owner = uid || [null, born()];
+    const apps = list.filter(_hasDatabase).map(({ id, appBuild }) => ({ id, appBuild }));
     if (!apps.length) return;
     async function clear() {
       if (typeof AppData === 'undefined') await LazyViews.load('AppWorkbench');
       await Promise.all(apps.map(async ({ id, appBuild }) => {
-        const scope = JSON.stringify([uid, chat.id, id]);
+        const scope = _appScope(owner, chat.id, id);
         await AppData.clear(await AppData.key(appBuild.files, appBuild.packages || {}, scope));
       }));
     }
@@ -1030,6 +1049,7 @@ const ChatStore = (() => {
     if ('steps' in patch) { const st = _steps(patch.steps); if (st.length) m.steps = st; else delete m.steps; }
     // Preview data and saved SQLite databases never become chat state.
     if ('appBuild' in patch && m.role === 'assistant') {
+      if (!patch.appBuild && _hasDatabase(m)) _dropDatabases(chat(chatId), [m]);
       if (patch.appBuild) m.appBuild = patch.appBuild;
       else delete m.appBuild;
     }
@@ -1385,12 +1405,21 @@ const ChatStore = (() => {
   }
 
   // Puts the guest's projects and chats into `data`, the signed-in
-  // account's record. { key, took }, or false when there is no guest record.
+  // account's record. Return only local transfer instructions, never SQLite bytes.
   function _takeSignedOut(data) {
     if (!_userId()) return false;
     const key = Utils.KEYS.chats(null);
     const guest = _readGuest(key);
-    if (!guest || !Utils.claimGuest(key, _userId())) return false;
+    if (!guest) return false;
+    const retry = Utils.guestOwner(key) === _userId();
+    if (!Utils.claimGuest(key, _userId())) return false;
+    const moves = [];
+    function remember(from, to, list) {
+      for (const m of list.filter(_hasDatabase)) {
+        moves.push({ build: m.appBuild, from: _appScope([null, guest.born || ''], from, m.id),
+          to: _appScope(_userId(), to, m.id) });
+      }
+    }
     const projects = new Set(data.projects.map(p => p.id));
     const chats = new Set(data.chats.map(c => c.id));
     let conductor = data.chats.find(c => c.conductor) || null;
@@ -1408,6 +1437,8 @@ const ChatStore = (() => {
         const mine = data.messages[conductor.id] = data.messages[conductor.id] || [];
         const have = new Set(mine.map(m => m.id));
         const add = list.filter(m => !have.has(m.id));
+        remember(c.id, conductor.id, retry ? list.filter(m => !have.has(m.id) ||
+          mine.some(old => old.id === m.id && _hasDatabase(old))) : add);
         if (!add.length) continue;
         add.forEach(m => _putIn(mine, m));
         const last = add.reduce((t, m) => (String(m.created_at || '') > t ? String(m.created_at) : t), String(conductor.updated_at || ''));
@@ -1415,7 +1446,14 @@ const ChatStore = (() => {
         took = true;
         continue;
       }
-      if (chats.has(c.id)) continue;
+      if (chats.has(c.id)) {
+        if (retry) {
+          const saved = new Set((data.messages[c.id] || []).filter(_hasDatabase).map(m => m.id));
+          remember(c.id, c.id, list.filter(m => saved.has(m.id)));
+        }
+        continue;
+      }
+      remember(c.id, c.id, list);
       data.chats.push(c);
       data.messages[c.id] = list;
       chats.add(c.id);
@@ -1436,7 +1474,7 @@ const ChatStore = (() => {
       if (voices.length) data.conductor_voices = Object.fromEntries(voices);
       took = true;
     }
-    return { key, took };
+    return { key, took, moves };
   }
 
   // Moves the guest's chats into the signed-in account's record (`data`,
@@ -1446,7 +1484,7 @@ const ChatStore = (() => {
     if (_adopting && _adopting.owner !== _key() && (_writing.has(_adopting.owner) || _recovery.has(_adopting.owner))) return false;
     const t = _takeSignedOut(data);
     if (!t) return false;
-    _adopting = { owner: _key(), uid: _userId(), guest: t.key, raw: _raw(t.key) };
+    _adopting = { owner: _key(), uid: _userId(), guest: t.key, raw: _raw(t.key), moves: t.moves };
     if (t.took) _write(data, change);
     else if (!_unsaved) _finishAdoption(_key());
     return t.took;
@@ -1454,8 +1492,27 @@ const ChatStore = (() => {
 
   function _finishAdoption(key) {
     if (!_adopting || _adopting.owner !== key) return;
-    const { uid, guest, raw } = _adopting;
+    const { uid, guest, raw, moves } = _adopting;
     _adopting = null;
+    if (!moves.length) return _releaseGuest(uid, guest, raw);
+    // The account record is durable. Keep the guest claim until the local
+    // snapshots have moved too, so a restart can safely resume the transfer.
+    async function transfer() {
+      if (typeof AppData === 'undefined') await LazyViews.load('AppWorkbench');
+      for (const { build, from, to } of moves) {
+        const source = await AppData.key(build.files, build.packages, from);
+        const target = await AppData.key(build.files, build.packages, to);
+        if (_raw(guest) !== raw || Utils.guestOwner(guest) !== uid) return;
+        await AppData.move(source, target);
+      }
+      _releaseGuest(uid, guest, raw);
+    }
+    _track(transfer().catch(() => {
+      if (_userId() === uid) _tell({ title: 'App data transfer paused', message: 'Allow local storage and reload to finish moving saved app data on this device.' });
+    }));
+  }
+
+  function _releaseGuest(uid, guest, raw) {
     try {
       if (_raw(guest) !== raw) return;
       if (!Utils.finishGuest(guest, uid)) return;
@@ -1580,7 +1637,7 @@ const ChatStore = (() => {
     init, projects, project, createProject, renameProject, setProjectInstructions, addProjectFile, addProjectMedia, removeProjectFile, projectFilesChars, isProjectMedia, PROJECT_MEDIA_MAX, deleteProject,
     archiveProject, archiveChat, archived,
     chats, chat, createChat, addScheduledRun, scheduleChatId, setChatTemporary, temporaryChats, renameChat, setChatModel, setChatEffort, setChatBrowse, setChatResearch, setChatImage, setChatConnectors, CONNECTORS_MAX, moveChat, forkChat, deleteChat,
-    messages, addMessage, updateMessage, rewriteMessage, removeMessage, fileMessageIds, saveDraft,
+    messages, addMessage, updateMessage, rewriteMessage, removeMessage, fileMessageIds, saveDraft, appStorageScope,
     syncItems, applySync, unsaved, born, exportRecord, damaged, unavailable,
     restore, pending, overflow, imported, clearCopies,
     _reset, _flushDrafts, _sayNearlyFull,

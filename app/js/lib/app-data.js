@@ -45,12 +45,24 @@ const AppData = (() => {
           const tx = db.transaction(storeName, write ? 'readwrite' : 'readonly', { durability: 'strict' });
           const store = tx.objectStore(storeName);
           const get = store.get(id);
+          // A guest chat can be claimed once, by the account that saved it.
+          // Move its bytes and invalidate old guest writers in one transaction.
+          const destination = write?.to && store.get(write.to);
+          const last = destination || get;
           let result, error;
           tx.oncomplete = () => resolve(result);
           tx.onabort = () => error ? reject(error) : fail();
-          get.onsuccess = () => {
+          last.onsuccess = () => {
             const row = get.result || { revision: null, bytes: null };
             if (!write) { result = row; return; }
+            if (destination) {
+              try {
+                // Never overwrite an account's own data or a reset marker.
+                if (row.bytes && !destination.result) store.put({ revision: crypto.randomUUID(), bytes: row.bytes }, write.to);
+                store.put({ revision: crypto.randomUUID(), bytes: null }, id);
+              } catch { tx.abort(); }
+              return;
+            }
             if (!write.reset && write.revision !== row.revision) {
               error = new Error(stale);
               tx.abort();
@@ -82,6 +94,13 @@ const AppData = (() => {
     };
   }
 
-  return { key, attach, clear: id => transaction(id, { reset: true, bytes: null }) };
+  async function move(from, to) {
+    if (typeof from !== 'string' || typeof to !== 'string' || from === to ||
+        !/^[a-f0-9]{64}:[a-f0-9]{64}$/.test(to) || from.split(':')[1] !== to.split(':')[1])
+      throw new Error('Cannot move data between app versions.');
+    return transaction(from, { to });
+  }
+
+  return { key, attach, move, clear: id => transaction(id, { reset: true, bytes: null }) };
 })();
 if (typeof window !== 'undefined') window.AppData = AppData;

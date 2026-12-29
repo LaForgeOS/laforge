@@ -176,11 +176,30 @@ describe('ChatStore', () => {
         reply(temporary);
         ChatStore.deleteChat(temporary.id);
         State.set('user', null);
-        const guest = ChatStore.createChat();
+        const guest = ChatStore.createChat({ temporary: true });
         reply(guest);
         ChatStore.deleteChat(guest.id);
         await ChatStore.pending();
         expect(load).not.toHaveBeenCalled();
+      } finally { vi.unstubAllGlobals(); }
+    });
+
+    it('keeps saved guests separate by local list and clears their database on deletion', async () => {
+      const { clear } = storage();
+      try {
+        State.set('user', null);
+        const chat = ChatStore.createChat();
+        const app = reply(chat);
+        const guest = ChatStore.appStorageScope(chat.id, app.id);
+        expect(JSON.parse(guest)).toEqual([[null, ChatStore.born()], chat.id, app.id]);
+        expect(ChatStore.appStorageScope('missing', app.id)).toBeNull();
+        expect(ChatStore.appStorageScope(ChatStore.createChat({ temporary: true }).id, app.id)).toBeNull();
+        ChatStore._reset();
+        expect(ChatStore.appStorageScope(chat.id, app.id)).toEqual(guest);
+        ChatStore.deleteChat(chat.id);
+        State.set('user', { id: 'u2' });
+        await ChatStore.pending();
+        expect(clear.mock.calls).toEqual([[guest]]);
       } finally { vi.unstubAllGlobals(); }
     });
 
