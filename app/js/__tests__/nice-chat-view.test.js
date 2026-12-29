@@ -226,6 +226,68 @@ describe('NiceChatView', () => {
     expect(calls).toEqual([]);
   });
 
+  it('lets a desktop guest verify only self-contained app messages without a model', async () => {
+    State.set('user', null);
+    const run = vi.fn(async () => ({ text: 'Local run only', calls: [] }))
+      .mockResolvedValueOnce({ error: true, text: 'Could not open app.', calls: [] });
+    vi.stubGlobal('NiceDesktop', { isDesktop: true });
+    vi.stubGlobal('AppCheck', { canRunLocally: text => text === 'files and checks', run });
+    try {
+      mount('/');
+      el.querySelector('#nc-verify').click();
+      el.querySelector('[data-act="verify-app"]').click();
+      type('Write an app');
+      send();
+      expect(AuthModal.open).toHaveBeenCalledOnce();
+      expect(run).not.toHaveBeenCalled();
+      type('files and checks');
+      send();
+      await settle();
+      expect(AuthModal.open).toHaveBeenCalledOnce();
+      expect(run).toHaveBeenCalledWith('files and checks', expect.objectContaining({ localOnly: true, send: undefined, install: undefined }));
+      el.querySelector('.nc-msg-assistant [data-act="retry"]').click();
+      await settle();
+      expect(run).toHaveBeenCalledTimes(2);
+      el.querySelector('.nc-msg-user [data-act="edit"]').click();
+      el.querySelector('.nc-edit-text').value = 'Generate code';
+      el.querySelector('[data-act="edit-send"]').click();
+      await settle();
+      expect(AuthModal.open).toHaveBeenCalledTimes(2);
+      expect(run).toHaveBeenCalledTimes(2);
+      el.querySelector('.nc-edit-text').value = 'files and checks';
+      el.querySelector('[data-act="edit-send"]').click();
+      await settle();
+      expect(run).toHaveBeenCalledTimes(3);
+      expect(run.mock.calls.every(([, io]) => io.localOnly && !io.send && !io.install)).toBe(true);
+      expect(calls).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([true, false])('preserves only local model repairs offline (local server %s)', async local => {
+    const run = vi.fn(async () => ({ text: 'Test result', calls: [] }));
+    vi.stubGlobal('NiceDesktop', { isDesktop: true });
+    vi.stubGlobal('AppCheck', { canRunLocally: () => true, run });
+    const location = vi.spyOn(OwnKeys, 'localLocation').mockReturnValue(local ? 'device' : null);
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+    try {
+      mount('/');
+      el.querySelector('#nc-verify').click();
+      el.querySelector('[data-act="verify-app"]').click();
+      type('files and checks');
+      send();
+      await settle();
+      expect(run).toHaveBeenCalledWith('files and checks', expect.objectContaining({ localOnly: !local }));
+      expect(typeof run.mock.calls[0][1].send).toBe(local ? 'function' : 'undefined');
+      expect(calls).toEqual([]);
+    } finally {
+      delete navigator.onLine;
+      location.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   // The page goes with a quit (or a reload): what was typed and not sent
   // is kept on this device, by account and by place, until it is sent.
   it('keeps a message typed and not sent across a quit, for its account only', async () => {

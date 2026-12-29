@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { loadModule } from './helpers/view-harness.js';
 
 loadModule('lib/program-check.js');
+loadModule('lib/app-npm.js');
 loadModule('lib/app-check.js');
 
 const request = 'Build a notebook that saves titles.';
@@ -98,6 +99,32 @@ describe('AppCheck inputs', () => {
 });
 
 describe('AppCheck verification', () => {
+  it('runs a complete local project and reports failures without requesting repairs', async () => {
+    const input = source + '\n' + fixed;
+    const { io } = harness();
+    io.localOnly = true;
+    expect(AppCheck.canRunLocally(input)).toBe(true);
+    expect((await AppCheck.run(input, io)).appBuild.passed).toBe(true);
+    io.open.mockResolvedValue(session({ actual: [] }));
+    const failed = await AppCheck.run(input, io);
+    expect(failed.appBuild.passed).toBe(false);
+    expect(failed.text).toContain('Select a local model');
+    expect(io.open).toHaveBeenCalledTimes(2);
+    expect(io.send).not.toHaveBeenCalled();
+  });
+
+  it.each([request, source, fixed, source + '\n' + fixed + '\n' +
+    block('package.json', '{"dependencies":{"camelcase":"8.0.0"}}')])(
+    'keeps model and registry requests out of local-only checks (%#)', async input => {
+      const { io } = harness();
+      const install = vi.fn();
+      expect(AppCheck.canRunLocally(input)).toBe(false);
+      expect(await AppCheck.run(input, { ...io, localOnly: true, install })).toMatchObject({ error: true, calls: [] });
+      expect(install).not.toHaveBeenCalled();
+      expect(io.send).not.toHaveBeenCalled();
+      expect(io.open).not.toHaveBeenCalled();
+    });
+
   it('refuses prepared rows and matching text when only load changes SQLite', async () => {
     const { io, sessions } = harness(plan, source, source, source);
     io.open.mockImplementation(async () => {

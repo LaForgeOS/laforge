@@ -3258,6 +3258,24 @@ const NiceChatView = (() => {
     return (root && root.dataset.value) || _defaultModel();
   }
 
+  // Send, Edit and Retry all run the same self-contained app locally.
+  // Keep the usual sign-in requirement for any turn that needs a model.
+  function _allowSend(model, verify, text) {
+    if (_onKey(model) || _signedIn()) return true;
+    if (verify === 'app' && window.NiceDesktop?.isDesktop && window.AppCheck?.canRunLocally(text)) return true;
+    if (typeof AuthModal !== 'undefined' && AuthModal.open) AuthModal.open('Sign in to chat with ' + _label(model));
+    return false;
+  }
+
+  function _checkWithoutModel(model, verify, text) {
+    if (verify !== 'app') return false;
+    if (!_signedIn() && !_onKey(model)) return true;
+    // A local inference server can still repair apps without internet.
+    if (!window.NiceDesktop?.isDesktop || navigator.onLine !== false) return false;
+    if (typeof OwnKeys !== 'undefined' && OwnKeys.localLocation?.(model)) return false;
+    return !!window.AppCheck?.canRunLocally(text);
+  }
+
   function _submit() {
     const input = _el && _el.querySelector('#nc-input');
     if (!input) return;
@@ -3270,18 +3288,14 @@ const NiceChatView = (() => {
     if (!text && !files.length) return;
     if (files.some(f => f.reading)) { _tell('Still reading files', 'Send again in a moment.'); return; }
     const model = _pickedModel();
-    // NICE's own models need a sign-in; the text stays in the box for after.
-    if (!_onKey(model) && !_signedIn()) {
-      if (typeof AuthModal !== 'undefined' && AuthModal.open) AuthModal.open('Sign in to chat with ' + _label(model));
-      return;
-    }
+    let chatId = _route.kind === 'chat' ? _route.id : null;
+    const here = chatId ? ChatStore.chat(chatId) : null;
+    const verify = !_isConductor(here) && _verifyDraft.get(_dk(place));
+    if (!_allowSend(model, verify, text)) return;
     if (_route.kind === 'chat' && _turns.has(_route.id)) return;
     // A model that can't read a file says so before anything goes out.
     const cant = _unreadable(model, files);
     if (cant) { _tell(`${_label(model)} can't read ${cant}`, 'Pick a model that can, or remove the file.'); return; }
-    let chatId = _route.kind === 'chat' ? _route.id : null;
-    const here = chatId ? ChatStore.chat(chatId) : null;
-    const verify = !_isConductor(here) && _verifyDraft.get(_dk(place));
     if (verify && (files.length || _browserOn() || _imageOn(here) || _browseOn(here) || _researchOn(here))) {
       _tell('Build and verify uses text only', 'Remove files and turn off Image, Research, Web search or browser access to continue.');
       return;
@@ -4033,9 +4047,10 @@ const NiceChatView = (() => {
     const steps = [];
     if (asked.verify === 'app' && typeof AppCheck === 'undefined') await LazyViews.load('AppWorkbench');
     const checker = asked.verify === 'app' ? AppCheck : ProgramCheck;
+    const localOnly = _checkWithoutModel(model, asked.verify, asked.text);
     return checker.run(asked.text, {
-      active, signal: abort.signal,
-      send: prompt => AgentExecutor.converse(
+      active, signal: abort.signal, localOnly,
+      send: localOnly ? undefined : prompt => AgentExecutor.converse(
         { id: null, name: 'NICE', config: { llm_engine: model, system_prompt: checker.SYSTEM } },
         {
           tools: [], webSearch: false, maxSteps: 1, shouldStop: () => !active(),
@@ -4049,7 +4064,7 @@ const NiceChatView = (() => {
       ).send(prompt),
       check: (code, name, args) => CodeRunner.check(code, name, args, abort.signal),
       open: (files, packages) => AppRunner.open(files, { signal: abort.signal, packages, audit: true }),
-      install: async (files, names) => {
+      install: localOnly ? undefined : async (files, names) => {
         const here = () => active() && _route?.id === chatId;
         if (!here() || !await Confirm.ask({
           title: 'Install npm packages for this app?',
@@ -4082,7 +4097,7 @@ const NiceChatView = (() => {
     if (_el && _route && _route.kind === 'chat' && _route.id === chatId) _paintSend(ChatStore.chat(chatId));
 
     const asked = _askedBy(chatId, pending.id);
-    const verify = (asked?.verify === true || asked?.verify === 'app') && !asked.from && !_isConductor(ChatStore.chat(chatId));
+    const verify = _verifyMode(chatId, asked);
     const attachments = asked ? _sentFiles.get(asked.id) : null;
     // Files sent before this page loaded come back from FileStore first.
     if (!verify) await _warmFiles(chatId);
@@ -4452,6 +4467,11 @@ const NiceChatView = (() => {
     return `\n\n---\nThe pages linked above, read for you. ${NOTE}\n\n${parts.join('\n\n---\n')}`;
   }
 
+  function _verifyMode(chatId, asked) {
+    return (asked?.verify === true || asked?.verify === 'app') && !asked.from &&
+      !_isConductor(ChatStore.chat(chatId)) && asked.verify;
+  }
+
   // The user message a reply answers: the last one before it.
   function _askedBy(chatId, replyId) {
     const msgs = ChatStore.messages(chatId);
@@ -4686,14 +4706,12 @@ const NiceChatView = (() => {
     if (!text) return;
     if (_turns.has(chatId)) return;
     const model = _pickedModel();
-    if (!_onKey(model) && !_signedIn()) {
-      if (typeof AuthModal !== 'undefined' && AuthModal.open) AuthModal.open('Sign in to chat with ' + _label(model));
-      return;
-    }
     const msgs = ChatStore.messages(chatId);
     const at = msgs.findIndex(x => x.id === id);
     if (at < 0) { _editing = null; _paintThread(); return; }
     const m = msgs[at];
+    const verify = _verifyMode(chatId, m);
+    if (!_allowSend(model, verify, text)) return;
     await _warmFiles(chatId);
     if (_turns.has(chatId) || !_editing || _editing.id !== id) return;
     if ((m.files || []).length && !_sentFiles.has(m.id)) {
@@ -4704,7 +4722,7 @@ const NiceChatView = (() => {
     const cant = _unreadable(model, files);
     if (cant) { _tell(`${_label(model)} can't read ${cant}`, 'Pick a model that can, then send again.'); return; }
     const later = msgs.length - at - 1;
-    const micros = _quoteOn(model, _history(chatId, id, null, model), text, files, chatId);
+    const micros = _checkWithoutModel(model, verify, text) ? 0 : _quoteOn(model, _history(chatId, id, null, model), text, files, chatId);
     const long = micros && micros > TokenConfig.ESTIMATE_LINE_MICROS;
     if ((later > 1 || long) && typeof Confirm !== 'undefined' && Confirm.ask) {
       const lose = later > 1 ? `The ${later} messages after it are replaced by the new reply.` : '';
@@ -4721,11 +4739,9 @@ const NiceChatView = (() => {
   async function _retry(chatId, replyId) {
     if (!chatId || _turns.has(chatId)) return;
     const model = _pickedModel();
-    if (!_onKey(model) && !_signedIn()) {
-      if (typeof AuthModal !== 'undefined' && AuthModal.open) AuthModal.open('Sign in to chat with ' + _label(model));
-      return;
-    }
     const asked = _askedBy(chatId, replyId);
+    const verify = _verifyMode(chatId, asked);
+    if (!_allowSend(model, verify, asked?.text)) return;
     await _warmFiles(chatId);
     if (_turns.has(chatId)) return;
     // Files kept nowhere (another device, or cleared) can't go again.
@@ -4737,7 +4753,8 @@ const NiceChatView = (() => {
     if (cant) { _tell(`${_label(model)} can't read ${cant}`, 'Pick a model that can, then retry.'); return; }
     // A retry that would pass 5¢ says about what it costs first.
     const chat = ChatStore.chat(chatId);
-    const micros = _quoteOn(model, _history(chatId, asked ? asked.id : replyId, null, model), asked ? asked.text : '', asked && _sentFiles.get(asked.id), chatId);
+    const micros = _checkWithoutModel(model, verify, asked?.text) ? 0 :
+      _quoteOn(model, _history(chatId, asked ? asked.id : replyId, null, model), asked ? asked.text : '', asked && _sentFiles.get(asked.id), chatId);
     if (micros && micros > TokenConfig.ESTIMATE_LINE_MICROS) {
       const ok = typeof Confirm !== 'undefined' && Confirm.ask
         ? await Confirm.ask({ title: 'Retry this long message?', message: `It costs about ${TokenConfig.formatDollars(micros)}.`, confirm: 'Retry' })

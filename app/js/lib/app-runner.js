@@ -168,7 +168,9 @@ const AppRunner = (() => {
           frame.onload = resolve;
           frame.onerror = reject;
         });
-        const origin = window.NiceDesktop?.isDesktop ? Utils.publicOrigin() : location.origin;
+        // Desktop serves just these two bundled documents on a separate
+        // origin. Neither verification nor Open app needs the public site.
+        const origin = window.NiceDesktop?.isDesktop ? 'nice://sandbox' : location.origin;
         frame.src = origin + (audit ? '/public/app-audit.html?v=4' : '/public/app-frame.html?v=5');
         (mount || document.body).appendChild(frame);
         Promise.all([loaded, Promise.resolve().then(() => AppAssets.load())]).then(([, assets]) => {
