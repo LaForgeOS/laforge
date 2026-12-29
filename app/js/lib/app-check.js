@@ -222,8 +222,14 @@ Copy actual labels and all dropdown options in order from the request. For a row
     const guide = `Implement the complete working app in SQL and JavaScript. Use built-in responsive styles. No package.json or CSS.
 schema.sql creates items(id INTEGER PRIMARY KEY, label TEXT, choice TEXT, done INTEGER DEFAULT 0).
 server.js exports async function handle(action, fields, db). For "${add}" insert fields.label and fields.choice. For "${finish}" or "${undo}" set done to 1 or 0 respectively WHERE id=? using fields.id. Use await db.run(sql, paramsArray) with ? bindings. Never change data on other actions.
-After any write and also on load and filters, always get all records via await db.all("${sql}"). Return {rows, count}. count is the number with done=0 across ALL records. rows is the array filtered by action: "${active}" only done=0, "${closed}" only done=1, otherwise ALL (including "${all}" and "load"). No stored filter.
-view.js starts with import _ from "lodash"; then export function render({rows,count}) returning an HTML string.
+End handle with this exact code outside the write branches. Every action reaches it, including "load" and "${all}". No earlier returns or stored filter.
+  const allRows = await db.all("${sql}");
+  const unfinished = allRows.filter(row => row.done === 0);
+  const rows = action === "${active}" ? unfinished
+    : action === "${closed}" ? allRows.filter(row => row.done === 1)
+    : allRows;
+  return { rows, count: unfinished.length };
+view.js starts with import _ from "lodash"; then export function render({rows,count}) returning an HTML string. Map rows directly. The server already filtered them. Display the supplied global count unchanged.
 - h1 ${p.title}. One <form data-action="${add}"> with <label>${p.text}<input name="label" required></label> and <label>${p.select}<select name="choice">${p.options.map(s => '<option>' + s + '</option>').join('')}</select></label>. Finish with <button type="submit">${p.add}</button></form>. Close both labels.
 - Show "${p.filters[1]}: " followed by count. Outside form use three independent buttons: ${p.filters.map((s,i) => '<button data-action="' + actions[i+3] + '">' + s + '</button>').join(' ')}
 - Render rows as a list. Each li reads: Label (Choice) Button. No extra spaces inside parentheses. Use _.escape(row.label) and _.escape(row.choice) for literal HTML. Each button has data-id set to row.id and data-action="${finish}" with text "${p.finish}" if done=0, or data-action="${undo}" with text "${p.undo}" if done=1.

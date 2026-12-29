@@ -80,3 +80,31 @@ test('repairs only the board view and replays frozen checks for filters and the 
   await expect(page.locator('.nc-app-frame')).toHaveCount(0);
   expect(calls).toHaveLength(3);
 });
+
+test('repairs only the handler when both filters show every row despite correct SQLite data', async ({ page, baseURL }) => {
+  const unfiltered = project.replace(/const rows = [^;]+;/, 'const rows = all;');
+  const { calls, messages } = await openChat(page, baseURL, [
+    JSON.stringify(plan),
+    unfiltered,
+    fence(['server.js', files['server.js']]),
+  ]);
+  await page.getByRole('button', { name: /^Add files and tools/ }).click();
+  await page.getByRole('button', { name: 'Build and verify', exact: true }).click();
+  await page.getByRole('button', { name: 'Full app', exact: true }).click();
+  await send(page, request);
+
+  await expect(page.locator('.nc-msg-assistant')).toContainText('8/8 app checks passed');
+  expect(calls).toHaveLength(3);
+  expect(JSON.stringify(calls[2].messages)).toContain('Correct only server.js');
+  const { appBuild, steps } = (await messages())[1];
+  expect(appBuild.files).toEqual(files);
+  const runs = steps.filter(step => /^Run \d+ · /.test(step.title));
+  expect(runs.map(step => step.title)).toEqual(['Run 1 · 6/8 app checks passed', 'Run 2 · 8/8 app checks passed']);
+  const failures = runs[0].output.split('\n').filter(line => line.startsWith('FAIL  '));
+  expect(failures).toHaveLength(2);
+  for (const [i, action] of ['completed', 'open'].entries()) {
+    const check = appBuild.checks[i + 4];
+    expect(failures[i]).toContain(`FAIL  ${i + 5}. ${action} · expected to hide ${JSON.stringify(check.hides[0])}`);
+    expect(JSON.parse(failures[i].split(' · SQLite ')[1])).toEqual(appBuild.checks[3].rows);
+  }
+});
