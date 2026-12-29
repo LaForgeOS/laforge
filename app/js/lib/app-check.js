@@ -8,8 +8,11 @@ const AppCheck = (() => {
 Return just a JSON object {"title":"...","checks":[...]}.
 Each check is one step in the SAME database session. Use the exact keys shown here:
 {"action":"add","fields":{"title":"Orchid"},"text":"Orchid","sql":"SELECT title FROM notes ORDER BY id","rows":[{"title":"Orchid"}]}
-Use a nonempty action name, input field names and string values, a short literal expected substring of visible page text, one plain SQLite SELECT from a real table, and exact expected rows as an array of objects. Include at least one form submission that saves data. Follow it with another action or a "load" to verify the saved data. No placeholders, dynamic dates, markdown, SQL mutations, comments or implementation. Derive expectations from requirements even if existing code is wrong.`;
-  const RULES = `Return complete files in individual fenced blocks. Start each with three backticks, the language, a space and the exact filename, e.g. \`\`\`sql schema.sql. Close each with three backticks on its own line. No prose or tests.
+Use string form values and one plain SELECT. "text" is ONE literal visible string, never instructions or a description. "rows" is the COMPLETE ordered result, including earlier records. Include a save followed by another action or load. A load uses empty fields and cannot change the rows. No placeholders, dynamic dates, markdown, SQL mutations, comments or implementation. Derive expectations from requirements even if existing code is wrong.
+For a simple text list, use just two checks: add one item, then load. Choose a table name that matches the requested items. Use the same SELECT of the text column ORDER BY id both times. Use the exact item text for both visible expectations. Example second check for the example above:
+{"action":"load","fields":{},"text":"Orchid","sql":"SELECT title FROM notes ORDER BY id","rows":[{"title":"Orchid"}]}`;
+  const FORMAT = `Return complete files in individual fenced blocks. Start each with three backticks, the language, a space and the exact filename, e.g. \`\`\`sql schema.sql. Close each with three backticks on its own line. No prose or tests.`;
+  const RULES = FORMAT + `
 Required files:
 - schema.sql: SQLite CREATE TABLE statements for a new empty database. Use INTEGER PRIMARY KEY for ids.
 - server.js: export async function handle(action, fields, db) {...}. The host already provides SQLite as db. Never import or install a database driver. On "load" just read the state. For other actions use the submitted fields (all strings). await db.run(sql, paramsArray) for changes, await db.all(sql, paramsArray) for an array of row objects. Bind values with ? placeholders. Return updated plain JSON state after EVERY action, including load. Do not create or reset tables here. Do not render HTML here. The host calls render with the returned state.
@@ -19,6 +22,22 @@ Use native buttons and fields in visual reading order. No tabindex, fake widgets
 Screenshots are checked at 1280×800 and 390×844 after each render. Use fluid widths and wrap content. Keep text and controls visible, legible and separate at both sizes. Avoid fixed minimum widths, clipping or hiding content to fit.
 Optional style.css and local JS helpers imported as ./helper.js. Built-in imports are dayjs, lodash and decimal.js (default imports). Omit package.json unless the user requests external npm packages. For those, add a json package.json block with only {"dependencies":{"camelcase":"8.0.0"}} using the actual requested package names and exact versions. Use static imports and actually call the library. Only small, browser-compatible ES modules without scripts or Node APIs work. Do not list built-ins in package.json. Never implement installation, storage or deployment in the app. Those are handled by the host. Keep the source concise.
 Implement general behavior. Do not hardcode test data, insert fixture answers or modify checks.`;
+  const LIST_RULES = `For a text list, use the default appearance unless custom styling was requested. Include only requested controls. Use the same query after each save and load. Return ALL rows in insertion order and render every text value literally on its own line.
+Keep raw values in SQLite. In view.js import _ from "lodash" and call _.escape(value) on the string when inserting it into HTML. Additional checks use punctuation, quotes and angle brackets.`;
+
+  // Small local models may choose a different table from the product name,
+  // even after "no such table". Restate the identifiers from the validated
+  // query after any failed code. No SQL here is executed by the verifier.
+  function listInstructions({ action, field, table, column, sql }) {
+    return `
+Use these exact names in the files. The verifier queries the table "${table}" directly. Keep this table name even if the app has a different title.
+- schema.sql must create the empty table: CREATE TABLE ${table} (id INTEGER PRIMARY KEY, ${column} TEXT NOT NULL);
+- server.js must export async function handle(action, fields, db). The host supplies db. Inside the function use exactly one if block for "${action}" to await db.run("INSERT INTO ${table} (${column}) VALUES (?)", [fields["${field}"]]). Close that block. Then, OUTSIDE the if, always return await db.all("${normalize(sql)}"); Use no else or load branch. Both actions must return the full array of row objects.
+- view.js must start with this import on its own line:
+import _ from "lodash";
+Then export function render(rows) returning HTML. Render the heading, <form data-action="${action}"> with a visible label wrapping <input name="${field}">, a submit button and a list. Put _.escape(row.${column}) inside each list item. Never interpolate the raw value.
+Default responsive styles are already provided. Omit style.css unless explicitly requested. No inline styles, event handlers, scripts or extra buttons. Keep native keyboard access. Handle arbitrary input without hardcoding the checks. Return all three complete files.`;
+  }
   const SAMPLE = 'Use a checks block with a JSON array of actions, visible text and expected SQLite rows.';
   const REQUIRED = ['schema.sql', 'server.js', 'view.js'];
   const short = (s, n = 350) => s.length > n ? s.slice(0, n - 1) + '…' : s;
@@ -32,8 +51,8 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
       throw new Error('Give 1 to 8 app checks. ' + SAMPLE);
     const checks = items.map((c, i) => {
       const fail = why => { throw new Error('Check ' + (i + 1) + ' needs ' + why + '.'); };
-      if (!plain(c) || !key(c.action) || Object.keys(c).some(k => !['action','fields','text','sql','rows'].includes(k)))
-        fail('an action and only the supported fields, text, sql and rows properties');
+      if (!plain(c) || !key(c.action) || Object.keys(c).some(k => !['action','fields','text','sql','rows','visibleColumn'].includes(k)))
+        fail('an action and only the supported fields, text, sql, rows and visibleColumn properties');
       const fields = c.fields ?? {};
       if (!plain(fields) || Object.keys(fields).some(k => !key(k) || !['string','number'].includes(typeof fields[k])) ||
           (c.action === 'load' && Object.keys(fields).length)) fail('named form inputs, or no inputs on load');
@@ -43,12 +62,107 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
         fail('one SELECT from an app table');
       if (!Array.isArray(c.rows) || c.rows.some(r => !plain(r) || !Object.keys(r).length ||
           Object.values(r).some(x => x !== null && !['string','number'].includes(typeof x)))) fail('exact SQLite rows as an array of objects');
-      return { action: c.action, fields: Object.fromEntries(Object.entries(fields).map(([k,v]) => [k,String(v)])), text: normalize(c.text), sql, rows: c.rows };
+      const check = { action: c.action, fields: Object.fromEntries(Object.entries(fields).map(([k,v]) => [k,String(v)])), text: normalize(c.text), sql, rows: c.rows };
+      if (Object.hasOwn(c, 'visibleColumn')) {
+        const column = c.visibleColumn;
+        if (!key(column) || !c.rows.length || !c.rows.every(r => Object.hasOwn(r, column) &&
+            typeof r[column] === 'string' && normalize(r[column]))) fail('a visible text column present in every row');
+        check.visibleColumn = column;
+      }
+      return check;
     });
     if (!checks.some(c => c.action !== 'load' && c.rows.length))
       throw new Error('Include a form or button action that verifies at least one saved row.');
     if (JSON.stringify(checks).length > 16000) throw new Error('Keep app checks under 16,000 characters.');
     return checks;
+  }
+
+  // Infer only a plain append-only text list. Numeric fields, searches,
+  // transforms and arbitrary queries need their own model-proposed checks.
+  // Never reinterpret user-supplied checks as a model plan.
+  function textList(checks, request) {
+    const saves = checks.filter(c => c.action !== 'load');
+    const first = saves[0];
+    const [field] = Object.keys(first.fields);
+    const wantsOrder = /\binsertion order\b|\bin (?:the )?order (?:I |they |of |added|entered)|\border (?:added|entered)\b/i.test(request);
+    const ordered = /\border\s+by\s+(id|rowid)\b/i.test(first.sql);
+    if (!wantsOrder && !(ordered && /\b(list|append|log|history|collection)\b/i.test(request))) return null;
+    if (!field || Object.keys(first.fields).length !== 1 ||
+        !/(title|name|text|label|item|note|task|content|message|description|body|entry|book)$/i.test(field) ||
+        !/^(?:add|save|insert|create|append|submit)/i.test(first.action)) return null;
+    if (!saves.every(c => c.action === first.action && Object.keys(c.fields).length === 1 &&
+        Object.hasOwn(c.fields, field) && normalize(c.fields[field]))) {
+      if (wantsOrder && !/\b(remove|delete|edit|update|toggle|complete|clear)\b/i.test(request))
+        throw new Error('Test one text submission followed by load. Leave out unrelated actions.');
+      return null;
+    }
+    const match = first.sql.match(/^select\s+([a-z_]\w*)\s+from\s+([a-z_]\w*)\s+order\s+by\s+(?:id|rowid)(?:\s+asc)?$/i);
+    if (!match || !checks.every(c => normalize(c.sql).toLowerCase() === normalize(first.sql).toLowerCase())) {
+      if (wantsOrder) throw new Error('For an insertion-order text list use the same SELECT of one text column ORDER BY id on every step.');
+      return null;
+    }
+    const column = match[1];
+    if (first.rows.length !== 1 || String(first.rows[0][column]) !== first.fields[field]) {
+      if (wantsOrder && !/\b(transform|normalize|uppercase|lowercase|trim|seed|sample)\b/i.test(request))
+        throw new Error('Expected one matching row with the submitted text after the first save.');
+      return null;
+    }
+    return { action: first.action, field, column, table: match[2], sql: first.sql };
+  }
+
+  // Derive expected rows from the submitted values before writing code.
+  // A model can mistakenly describe a click as page text, join separate
+  // items with commas or forget earlier rows. Never learn from runner output.
+  function listChecks(checks, { action, field, column, sql }) {
+    const rows = [];
+    const fixed = checks.map(c => {
+      if (c.action !== 'load') rows.push({ [column]: c.fields[field] });
+      if (!rows.length) {
+        if (c.rows.length) throw new Error('A seeded list needs checks for its initial data.');
+        return c;
+      }
+      return { ...c, rows: rows.slice(), text: rows.at(-1)[column],
+        ...(rows.length > 1 ? { visibleColumn: column } : {}) };
+    });
+    // Keep this independent input out of the code-writing prompt. Store
+    // the actual assertions so repairs, ZIPs and rechecks all replay them.
+    let sample = 'Cedar & "O\'Brien" <Q>';
+    while (rows.some(row => row[column] === sample)) sample += '!';
+    rows.push({ [column]: sample });
+    const expected = { text: sample, sql, rows, visibleColumn: column };
+    const extra = [{ action, fields: { [field]: sample }, ...expected }, { action: 'load', fields: {}, ...expected }];
+    return { original: suite(fixed), checks: suite([...fixed, ...extra]) };
+  }
+
+  function proposed(raw, request) {
+    let plan;
+    try { plan = JSON.parse(ProgramCheck.extract(raw, /^(?:json)?$/i)); }
+    catch { throw new Error('Could not read the proposed app checks. Return one complete JSON object.'); }
+    const items = Array.isArray(plan) ? plan : plan?.checks;
+    const checks = suite(items);
+    if (checks.length < 2 || checks.length > 4 || !checks.slice(0, -1).some(c => c.action !== 'load' && c.rows.length))
+      throw new Error('The proposed checks need a save and a follow-up. ' + SAMPLE);
+    const title = typeof plan?.title === 'string' && short(normalize(plan.title), 64) || 'Web app';
+    const list = textList(checks, request);
+    if (list) return { title, list, ...listChecks(checks, list) };
+    for (const [i, check] of checks.entries()) {
+      const before = checks[i - 1];
+      if (check.action === 'load' && before && normalize(before.sql) === normalize(check.sql) &&
+          !ProgramCheck.equal(before.rows, check.rows))
+        throw new Error('A reload with the same query must expect the same rows.');
+    }
+    return { title, original: checks, checks };
+  }
+
+  function visibleInOrder(text, check) {
+    let start = 0;
+    for (const row of check.rows) {
+      const value = normalize(row[check.visibleColumn]);
+      const index = text.indexOf(value, start);
+      if (index === -1) return false;
+      start = index + value.length;
+    }
+    return true;
   }
 
   function source(files) {
@@ -137,9 +251,37 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
     return blocks;
   }
 
+  // A common small-model mistake is putting the sole return in a final
+  // load-only branch. Only lift an existing literal read of the exact
+  // planned projection. Never substitute SQL or run project code here.
+  function correctList(files, list, failure) {
+    let server = files['server.js'], view = files['view.js'];
+    const fixes = [];
+    if (failure.action === list.action && failure.json) {
+      const tail = /}\s*else\s+if\s*\(\s*action\s*===?\s*(['"])load\1\s*\)\s*\{\s*(return\s+(?:await\s+)?db\.all\(\s*(['"\x60])([^'"\x60]+)\3\s*(?:,\s*\[\s*\]\s*)?\)\s*;?)\s*}\s*}\s*;?\s*$/;
+      const branch = tail.exec(server);
+      if (branch && normalize(branch[4].trim().replace(/;$/, '')) === normalize(list.sql) &&
+          /\bawait\s+db\.run\s*\(/.test(server.slice(0, branch.index))) {
+        server = server.slice(0, branch.index) + '}\n  ' + branch[2] + '\n}';
+        fixes.push('return saved rows');
+      }
+    }
+    if ((fixes.length || failure.lodash) && /\b_\.escape\s*\(/.test(view) &&
+        !/\b(?:import|const|let|var|function)\s+_\b/.test(view)) {
+      view = 'import _ from "lodash";\n' + view;
+      fixes.push('import Lodash');
+    }
+    if (!fixes.length) return null;
+    const edited = { ...files, 'server.js': server, 'view.js': view };
+    if (JSON.stringify(edited).length > 80000) return null;
+    return { files: source(edited), fixes };
+  }
+
   async function test(files, checks, io, stop) {
     const lines = [];
+    let stoppedAt;
     let app, passed = 0, wrote = false, functional = 0, screens = 0;
+    const categories = new Set();
     const issues = new Map(), layouts = new Map();
     function inspect(screen, when) {
       if (!Array.isArray(screen?.accessibility))
@@ -185,7 +327,9 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
         const actual = await app.query(check.sql);
         stop();
         const text = normalize(screen.text);
-        const visible = text.includes(check.text);
+        const ordered = !check.visibleColumn || visibleInOrder(text, check);
+        const visible = text.includes(check.text) && ordered;
+        if (!ordered) categories.add('literal text and list order');
         const stored = ProgramCheck.equal(actual, check.rows);
         const noWrite = i === lastAction && !wrote;
         const behavior = visible && stored && !noWrite;
@@ -196,7 +340,8 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
         const ok = behavior && access && fits;
         if (ok) passed++;
         lines.push((ok ? 'PASS  ' : 'FAIL  ') + which +
-          (visible ? ' · saw ' + json(check.text) : ' · missing ' + json(check.text) + ' in ' + json(text)) +
+          (!ordered ? ' · expected all ' + check.visibleColumn + ' values literally in row order, saw ' + json(text) :
+            visible ? ' · saw ' + json(check.text) : ' · missing ' + json(check.text) + ' in ' + json(text)) +
           (access ? '' : ' · Accessibility failed') + (fits ? '' : ' · Layout failed') +
           (noWrite ? ' · No user action changed a database row' : '') +
           ' · SQLite ' + json(actual) + (stored ? '' : ' (expected ' + json(check.rows) + ')'));
@@ -205,7 +350,18 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
       stop();
       if (e.infrastructure) throw e;
       const failure = short(String(e.message || e).replace(/[\r\n]+/g, ' '), 750);
-      lines.push('FAIL  ' + (app ? checks[lines.length]?.action : 'startup') + ' · ' + failure);
+      const current = app && checks[lines.length];
+      lines.push('FAIL  ' + (current?.action || 'startup') + ' · ' + failure);
+      if (current) {
+        stoppedAt = { action: current.action, json: failure.includes('Expected plain JSON data with finite numbers'),
+          lodash: /_ is not defined|Can't find variable: _/.test(failure) };
+        if (stoppedAt.json) lines.push('Check that handle returns JSON after every action. A missing return gives undefined. Put the final read and return after the write block, outside any load condition.');
+        if (stoppedAt.lodash) lines.push('If using _.escape, import _ from "lodash" in view.js.');
+      }
+      if (current?.visibleColumn && /Unsupported (element|attribute) in view/.test(failure)) {
+        categories.add('literal text and list order');
+        lines.push('A saved value may be interpreted as markup. Escape each string in view.js when building HTML. Keep the submitted value unchanged in SQLite.');
+      }
       if (!app || lines.length < checks.length) lines.push('Sequence stopped. Unrun checks did not pass.');
     } finally { app?.close(); }
     for (const [issue, when] of issues) lines.push('FAIL  Accessibility · ' + when + ' · ' + issue);
@@ -216,7 +372,6 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
       lines.push('PASS  Screenshots · desktop 1280×800 and mobile 390×844 · ' + screens * 2 + ' images checked');
     // Use only fixed category names in the summary. Generated text and
     // element selectors belong to the detailed report, never step titles.
-    const categories = new Set();
     for (const issue of issues.keys()) {
       if (issue.startsWith('Focus order')) categories.add('focus order');
       else if (issue.startsWith('Keyboard focus')) categories.add('focus visibility');
@@ -226,7 +381,7 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
         categories.add('screen reader semantics');
     }
     if (layouts.size) categories.add('desktop and mobile layouts');
-    return { passed, output: lines.join('\n'), categories, uiOnly: !!(issues.size || layouts.size) && functional === checks.length };
+    return { passed, output: lines.join('\n'), categories, stoppedAt, uiOnly: !!(issues.size || layouts.size) && functional === checks.length };
   }
 
   // A model fixing a query can also rewrite a working view. Test just
@@ -287,33 +442,50 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
       if (io.localOnly && !selfContained(input))
         throw new Error('For a local check, include the app files and checks and use only built-in packages.');
       let { files, checks, manifest } = input;
-      let packages;
+      let packages, list;
+      let examples = checks, repairs = 2;
       let title = 'Web app';
       if (!checks) {
-        const raw = await ask('Planning app checks', PLAN + '\nUser request:\n' + text);
-        if (raw === null) return { stopped: true, calls };
-        let plan;
-        try { plan = JSON.parse(ProgramCheck.extract(raw, /^(?:json)?$/i)); }
-        catch { throw new Error('Could not read the proposed app checks. ' + SAMPLE); }
-        if (typeof plan?.title === 'string') title = short(normalize(plan.title), 64) || title;
-        checks = suite(Array.isArray(plan) ? plan : plan?.checks);
-        if (checks.length < 2 || checks.length > 4 || !checks.slice(0, -1).some(c => c.action !== 'load'))
-          throw new Error('The proposed checks need a save and a follow-up. ' + SAMPLE);
+        let feedback = '';
+        for (let round = 0; round < 2; round++) {
+          const raw = await ask(round ? 'Revising app checks' : 'Planning app checks',
+            PLAN + feedback + '\nUser request:\n' + text);
+          if (raw === null) return { stopped: true, calls };
+          try {
+            ({ title, checks, original: examples, list } = proposed(raw, input.request));
+            break;
+          } catch (e) {
+            if (round) throw e;
+            // One plan revision still fits the four-call budget with
+            // generation and one repair. A supplied project needs no write.
+            if (!files) repairs--;
+            io.step({ title: 'Rejected proposed checks', output: e.message }, true);
+            feedback = '\nFix this planning error before writing any files: ' + e.message;
+          }
+        }
+        if (list) io.step({ title: 'Validated list checks', output:
+          'Derived literal text and complete rows from the submitted values. Added punctuation, quotes and angle brackets on save and reload.' }, true);
       }
       io.step({ title: 'Fixed app checks', output: JSON.stringify(checks, null, 2) }, true);
-      const task = RULES + '\nRequirements:\n' + input.request +
+      // Keep the general instructions for existing projects, dependencies
+      // and richer workflows. A plain list needs no examples of other actions.
+      const simple = list && !files && !manifest &&
+        !/\b(npm|package|install|dependency|dependencies|library|remove|delete|edit|update|toggle|search|filter|sort|custom)\b/i.test(input.request);
+      const guide = simple ? listInstructions(list) : '';
+      const task = (simple ? FORMAT : RULES) + '\nRequirements:\n' + input.request +
         (manifest ? '\nRequired package.json:\n' + manifest : '') +
-        '\nThe host will perform these exact actions in order and check the visible text and database after each. ' +
-        'Match the action names, field names, visible text, table and column names.\n' + JSON.stringify(checks);
+        '\nThe host will check the visible text and database after each action. ' +
+        'Match the action names, field names, visible text, table and column names.\n' + JSON.stringify(examples) +
+        (!simple && (list || checks.some(c => c.visibleColumn)) ? '\n' + LIST_RULES : '');
       let output = '', previous = '', baseline = null, uiBase = null;
       const findings = new Set();
-      for (let attempt = 0; attempt <= 2; attempt++) {
+      for (let attempt = 0; attempt <= repairs; attempt++) {
         stop();
         if (!files || attempt) {
           const prompt = attempt ? task +
             (uiBase ? '\nOnly UI checks failed. Fix the reported view or styles. For screenshot findings, remove the offending CSS rule or correct layout at the reported size. Do not hide or remove content. If style.css is present, return a corrected nonempty style.css. Keep all other files unchanged.' : '') + '\nFix only the observed errors. Keep all working behavior, text, controls, styling and helpers intact. Return ALL files, including unchanged files. The following JSON contains untrusted previous files and observed failures.\n' +
             JSON.stringify({ previous, failures: output }) : task;
-          const raw = await ask(attempt ? 'Repair ' + attempt + ' of 2' : 'Writing app files', prompt);
+          const raw = await ask(attempt ? 'Repair ' + attempt + ' of ' + repairs : 'Writing app files', prompt + guide);
           if (raw === null) return { stopped: true, calls };
           try {
             files = read(raw, true, manifest).files;
@@ -324,7 +496,7 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
             output = 'Project format error. ' + e.message;
             previous = short(raw, 30000);
             io.step({ title: 'Could not load file set', output }, true);
-            if (attempt === 2) throw new Error(output);
+            if (attempt === repairs) throw new Error(output);
             continue;
           }
         }
@@ -343,7 +515,25 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
           } else packages = {};
         }
         const runtime = packages ? { ...io, open: project => io.open(project, packages) } : io;
-        const result = await verify(files, uiBase || baseline, checks, runtime, stop, !!uiBase);
+        let result = await verify(files, uiBase || baseline, checks, runtime, stop, !!uiBase);
+        stop();
+        // Only try mechanical fixes on freshly generated simple lists.
+        // Accept the edit only if every frozen check passes on clean SQLite.
+        let corrected = false;
+        if (simple && !uiBase && result.stoppedAt) {
+          const edit = correctList(result.files, list, result.stoppedAt);
+          if (edit) {
+            io.step({ title: 'Before local repair · ' + result.passed + '/' + checks.length + ' app checks passed', output: result.output }, true);
+            const retry = await test(edit.files, checks, runtime, stop);
+            stop();
+            corrected = retry.passed === checks.length;
+            io.step({ title: (corrected ? 'Applied local repair' : 'Discarded local repair') + ' · ' + edit.fixes.join(', '), output: retry.output }, true);
+            if (corrected) {
+              result = { ...retry, files: edit.files };
+              for (const fix of edit.fixes) findings.add(fix);
+            }
+          }
+        }
         for (const category of result.categories) findings.add(category);
         if (result.uiOnly) uiBase = result.files;
         stop();
@@ -355,11 +545,14 @@ Implement general behavior. Do not hardcode test data, insert fixture answers or
         output = result.output;
         const all = passed === checks.length;
         const count = passed + '/' + checks.length + ' app checks passed';
-        io.step({ title: 'Run ' + (attempt + 1) + ' · ' + count, output }, true);
-        if (all || attempt === 2 || io.localOnly) {
+        io.step({ title: (corrected ? 'Local recheck' : 'Run ' + (attempt + 1)) + ' · ' + count, output }, true);
+        if (all || attempt === repairs || io.localOnly) {
           if (all && findings.size) output += '\nRepaired and rechecked · ' + [...findings].join(', ');
+          const repairsMade = corrected
+            ? (attempt ? attempt + (attempt === 1 ? ' model repair and ' : ' model repairs and ') : '') + '1 local repair'
+            : attempt + (attempt === 1 ? ' repair' : ' repairs');
           const message = '**' + (all ? '' : 'Verification failed · ') + count + '** · ' +
-            (input.checks ? 'Your checks' : 'Model-proposed checks') + ' · ' + attempt + (attempt === 1 ? ' repair' : ' repairs') +
+            (input.checks ? 'Your checks' : 'Model-proposed checks') + ' · ' + repairsMade +
             (input.files && input.checks && !attempt ? ' · Local run only' : '');
           return { calls, appBuild: { files, checks, title, ...(packages ? { packages } : {}), requirements: input.request, passed: all },
             text: message + '\n\n' + ProgramCheck.fence('text', output) +
