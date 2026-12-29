@@ -103,6 +103,7 @@ const VaultView = (() => {
     `;
 
     _bindEvents(el);
+    _keychainHint(el);
     // The key lists say which cards can pay with a key: draw again once
     // they are in (a no-op when already loaded).
     if (_hasOwnKeys()) OwnKeys.load(); // cached once loaded; a list that failed is asked for again, paced
@@ -153,6 +154,33 @@ const VaultView = (() => {
      and keeps it) and is cleared. Nothing else holds it. */
   let _pasteFor = null;   // the model whose card shows a key field
   const _keysView = () => !!(_hasOwnKeys() && typeof Router !== 'undefined' && Router.hashQuery && Router.hashQuery().show === 'keys');
+
+  // An OS prompt can be behind the app. A slow model server looks the same
+  // from here, so offer a hint without declaring a failure or repeating a save.
+  let _hintTimer;
+  function _keychainHint(el) {
+    if (window.NiceDesktop?.platform !== 'darwin' || !_showing(el)) return;
+    const root = el.querySelector('.vault-wrap');
+    const saving = [...root.querySelectorAll('input[name="key"]:disabled')].find(input => input.value.trim())?.form;
+    const reading = _keysView() && OwnKeys.providerList().some(p =>
+      (p.custom ? p.keyed : p.hasKey) && OwnKeys.reading(p.id));
+    const host = saving || (reading ? root : null);
+    const old = root.querySelector('.vault-keychain-hint');
+    if (old && old.parentNode === host) return;
+    clearTimeout(_hintTimer);
+    old?.remove();
+    if (!host) return;
+    const hint = document.createElement('div');
+    hint.className = 'vault-keychain-hint sr-only';
+    hint.setAttribute('role', 'status');
+    if (saving) host.append(hint);
+    else host.prepend(hint);
+    _hintTimer = setTimeout(() => {
+      if (!hint.isConnected || !_showing(el)) return;
+      hint.classList.replace('sr-only', 'vault-subsection-note');
+      hint.textContent = 'Look for a Keychain prompt behind LaForge. Check the app and item before allowing access. Enter your Mac password only in the macOS prompt.';
+    }, 4000);
+  }
 
   function _keyFormHTML(provider, label, modelId) {
     const id = 'vault-key-' + Utils.escAttr(provider) + (modelId ? '-' + Utils.escAttr(modelId) : '');
@@ -585,6 +613,7 @@ const VaultView = (() => {
     const value = input.value;
     if (!value.trim()) { err.textContent = 'Paste a key first.'; input.focus(); return; }
     input.disabled = true; btn.disabled = true; btn.textContent = 'Checking…'; err.textContent = '';
+    _keychainHint(el);
     try {
       await OwnKeys.saveKey(provider, value);
       input.value = '';
@@ -602,6 +631,8 @@ const VaultView = (() => {
       input.disabled = false; btn.disabled = false; btn.textContent = 'Save';
       err.textContent = (e && e.message) || 'The key could not be saved.';
       input.focus();
+    } finally {
+      _keychainHint(el);
     }
   }
 
@@ -613,6 +644,7 @@ const VaultView = (() => {
     if (!val('base').trim()) { err.textContent = 'Enter the server\'s address first.'; form.querySelector('[name="base"]').focus(); return; }
     fields.forEach(f => { f.disabled = true; });
     btn.disabled = true; btn.textContent = 'Connecting…'; err.textContent = '';
+    _keychainHint(el);
     try {
       const out = await OwnKeys.addEndpoint({ label: val('label'), base: val('base'), key: val('key') });
       form.querySelector('[name="key"]').value = '';
@@ -633,6 +665,8 @@ const VaultView = (() => {
       btn.disabled = false; btn.textContent = 'Add server';
       err.textContent = (e && e.message) || 'The server could not be added.';
       form.querySelector('[name="base"]').focus();
+    } finally {
+      _keychainHint(el);
     }
   }
 
@@ -729,7 +763,10 @@ const VaultView = (() => {
       // loaded on a later try shows and the fields and the keyboard stay
       // put. Else the whole page, but not while a key is being typed: the
       // redraw would empty the field.
-      if (e.detail.kind === 'models') { if (!_repaintKeys(_el) && !_typingKey()) _redrawInPlace(_el); }
+      if (e.detail.kind === 'models') {
+        if (!_repaintKeys(_el) && !_typingKey()) _redrawInPlace(_el);
+        _keychainHint(_el);
+      }
       // Switched elsewhere: the switches here follow, without a redraw.
       else if (e.detail.kind === 'switched') _el.querySelectorAll('input[data-own-model]').forEach(cb => { cb.checked = OwnKeys.isOn(cb.dataset.ownModel); });
     });
