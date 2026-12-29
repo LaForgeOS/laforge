@@ -4,6 +4,7 @@ import { createRequire } from 'module';
 import path from 'path';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
+import { JSDOM } from 'jsdom';
 
 const require = createRequire(import.meta.url);
 const { EventEmitter } = require('events');
@@ -32,10 +33,12 @@ describe('offline full app frames', () => {
     const scripts = rules.find(d => d.startsWith('script-src '));
     expect(scripts).toContain("'wasm-unsafe-eval'");
     expect(scripts).not.toMatch(/'unsafe-inline'|'unsafe-eval'|'self'|https?:/);
-    const tags = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+    // Check the parsed document independently of the policy generator.
+    const tags = JSDOM.fragment(html).querySelectorAll('script');
     expect(tags.length).toBeGreaterThan(0);
-    for (const [, code] of tags) {
-      const digest = require('crypto').createHash('sha256').update(code.replace(/\r\n?/g, '\n')).digest('base64');
+    for (const tag of tags) {
+      expect(tag.hasAttribute('src')).toBe(false);
+      const digest = require('crypto').createHash('sha256').update(tag.textContent).digest('base64');
       expect(scripts).toContain("'sha256-" + digest + "'");
     }
     // The same filenames on the privileged host never get the child policy.
