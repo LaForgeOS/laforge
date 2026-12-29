@@ -44,6 +44,90 @@ afterEach(() => { el.remove(); globalThis.Router = savedRouter; delete globalThi
 const row = (p) => [...el.querySelectorAll('.vault-key-row')].find(r => r.dataset.provider === p);
 const remove = (p) => row(p).querySelector('[data-key-remove]');
 
+describe('a possible macOS Keychain prompt', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  const notices = () => [...el.querySelectorAll('[role="status"]')].filter(n => /Keychain/.test(n.textContent));
+  const tick = (ms) => vi.advanceTimersByTimeAsync(ms);
+
+  it('shows one delayed status while saved keys are being read and clears it before an unkeyed server responds', async () => {
+    const llm = desktop([{ ...OLLAMA, keyed: true }, BOX], { anthropic: true });
+    window.NiceDesktop.platform = 'darwin';
+    const keys = Promise.withResolvers(), server = Promise.withResolvers();
+    llm.models.mockImplementation(id => id === BOX.id ? server.promise : keys.promise);
+    VaultView.render(el);
+    await tick(3999);
+    expect(llm.models).toHaveBeenCalledTimes(3);
+    expect(el.textContent).not.toMatch(/Keychain/);
+    await tick(1);
+    expect(notices()).toHaveLength(1);
+    keys.resolve([]);
+    await tick(0);
+    expect(el.textContent).not.toMatch(/Keychain/);
+    expect(OwnKeys.reading(BOX.id)).toBe(true);
+    server.resolve([]);
+    await tick(0);
+  });
+
+  it.each([
+    ['darwin', false], ['win32', true],
+  ])('skips the hint on %s with a server whose keyed flag is %s', async (platform, keyed) => {
+    const llm = desktop([{ ...OLLAMA, keyed }]);
+    window.NiceDesktop.platform = platform;
+    const list = Promise.withResolvers();
+    llm.models.mockReturnValue(list.promise);
+    VaultView.render(el);
+    await tick(5000);
+    expect(OwnKeys.reading(OLLAMA.id)).toBe(true);
+    expect(el.textContent).not.toMatch(/Keychain/);
+    list.resolve([]);
+    await tick(0);
+  });
+
+  it.each([
+    ['provider key', '.vault-key-form', 'setKey', 'test-key'],
+    ['keyed server', '.vault-server-form', 'addEndpoint', 'test-key'],
+    ['unkeyed server', '.vault-server-form', 'addEndpoint', '  '],
+  ])('only suggests Keychain when saving a key and clears it on error for a %s', async (_, selector, method, key) => {
+    const llm = desktop([]);
+    window.NiceDesktop.platform = 'darwin';
+    const save = Promise.withResolvers();
+    llm[method].mockReturnValue(save.promise);
+    await OwnKeys.load();
+    VaultView.render(el);
+    const form = el.querySelector(selector);
+    form.querySelector('[name="key"]').value = key;
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    expect(llm[method]).toHaveBeenCalledOnce();
+    await tick(3999);
+    expect(el.textContent).not.toMatch(/Keychain/);
+    await tick(1);
+    if (key.trim()) expect(notices()).toHaveLength(1);
+    else expect(el.textContent).not.toMatch(/Keychain/);
+    save.reject(new Error('Could not connect'));
+    await tick(0);
+    expect(form.querySelector('[role="alert"]').textContent).toBe('Could not connect');
+    expect(el.textContent).not.toMatch(/Keychain/);
+  });
+
+  it('does not put a late prompt on another page in the same router element', async () => {
+    const llm = desktop([], { anthropic: true });
+    window.NiceDesktop.platform = 'darwin';
+    const list = Promise.withResolvers();
+    llm.models.mockReturnValue(list.promise);
+    VaultView.render(el);
+    await tick(100);
+    expect(OwnKeys.reading('anthropic')).toBe(true);
+    el.textContent = 'Chat';
+    await tick(4000);
+    expect(el.textContent).toBe('Chat');
+    list.resolve([]);
+    await tick(0);
+    expect(el.textContent).toBe('Chat');
+  });
+});
+
 describe('removing a server with the keyboard', () => {
   it('moves to the next server\'s Remove when one is left', async () => {
     desktop([OLLAMA, BOX]);

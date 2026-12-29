@@ -3535,6 +3535,37 @@ describe('NiceChatView effort', () => {
 });
 
 describe('NiceChatView new chat', () => {
+  it('carries the saved effort from the sidebar into the first request', async () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    localStorage.setItem('nice-chat-effort', 'max');
+    mount('/');
+    NiceChatView.newChat(null);
+    const [chat] = ChatStore.chats(null);
+    expect(chat.effort).toBe('max');
+    NiceChatView.destroy();
+    el.remove();
+    mount('/chat/' + chat.id, { id: chat.id });
+    expect(el.querySelector('#nc-effort .bp-cselect-label').textContent).toBe('Max');
+    type('Hello');
+    send();
+    await flush();
+    expect(calls[0].opts.effort).toBe('max');
+  });
+
+  it('respects a reused empty chat and skips unsupported effort on a new project chat', () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    localStorage.setItem('nice-chat-effort', 'high');
+    const c = ChatStore.createChat();
+    ChatStore.setChatEffort(c.id, 'low');
+    mount('/');
+    NiceChatView.newChat(null);
+    expect(ChatStore.chat(c.id).effort).toBe('low');
+    localStorage.setItem('nice-chat-model', 'gemini-2-5-flash');
+    const project = ChatStore.createProject('Demo');
+    NiceChatView.newChat(project.id);
+    expect(ChatStore.chats(project.id)[0].effort).toBeUndefined();
+  });
+
   it('makes a chat at once and opens it, reusing an empty one', () => {
     mount('/', {});
     NiceChatView.newChat(null);

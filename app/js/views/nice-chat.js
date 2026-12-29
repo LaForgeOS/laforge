@@ -128,8 +128,8 @@ const NiceChatView = (() => {
 
   /* ── Effort: how hard the chat's model thinks ──
      A chat keeps its own level; a new chat starts on the last one picked.
-     Only the levels the model offers count (none on the free models and
-     own keys, and no Max with web search on, the one reply that isn't
+     Only the levels the model offers count (none on the free models,
+     and no Max with web search on, the one reply that isn't
      streamed: LLMConfig.effortChoices). With none picked nothing is sent
      and the model runs at its own default, at its usual price. */
   const EFFORT_NAMES = { low: 'Low', medium: 'Medium', high: 'High', max: 'Max' };
@@ -4760,6 +4760,10 @@ const NiceChatView = (() => {
     const pid = projectId && ChatStore.project(projectId) ? projectId : null;
     const empty = ChatStore.chats(pid).find(c => !c.title && !ChatStore.messages(c.id).length);
     const c = empty || ChatStore.createChat({ projectId: pid });
+    // The sidebar creates the chat before the first send. Use the new
+    // chat's search setting, and leave an existing draft's choice alone.
+    const saved = !empty && _savedEffort();
+    if (saved && _effortChoices(_chatModel(c), c).includes(saved)) ChatStore.setChatEffort(c.id, saved);
     const hash = '#/chat/' + encodeURIComponent(c.id);
     if (location.hash === hash) { _el?.querySelector('#nc-input')?.focus({ preventScroll: true }); return; }
     _focusChat = c.id;
