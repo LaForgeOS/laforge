@@ -114,7 +114,7 @@ afterEach(() => {
   el?.remove();
 });
 
-describe('NICE-1 feedback entry', () => {
+describe('product feedback entry', () => {
   const model = 'gemini-2-5-flash';
   const answer = { text: 'Private reply', done: true, calls: [{ model }], steps: [{ action: null, observation: null }] };
   const actions = () => [...el.querySelectorAll('.nc-reply-acts [data-act^="feedback-"]')];
@@ -135,7 +135,7 @@ describe('NICE-1 feedback entry', () => {
   beforeEach(() => vi.stubGlobal('ConsentPrompt', { feedback: vi.fn() }));
   afterEach(() => vi.unstubAllGlobals());
 
-  it('opens review on click with just the rating, immediate question, hosted slug and account', async () => {
+  it('opens review with only the rating and account, leaving chat and model data out', async () => {
     const chat = open();
     await ask('Earlier question');
     await ask('What is 2 + 2?');
@@ -149,9 +149,9 @@ describe('NICE-1 feedback entry', () => {
     down.click();
     first.click();
     expect(ConsentPrompt.feedback.mock.calls).toEqual([
-      [{ rating: 'up', question: 'What is 2 + 2?', model, userId: 'u1' }, up],
-      [{ rating: 'down', question: 'What is 2 + 2?', model, userId: 'u1' }, down],
-      [{ rating: 'up', question: 'Earlier question', model, userId: 'u1' }, first],
+      [{ rating: 'up', userId: 'u1' }, up],
+      [{ rating: 'down', userId: 'u1' }, down],
+      [{ rating: 'up', userId: 'u1' }, first],
     ]);
     expect(JSON.stringify(ChatStore.messages(chat.id))).toBe(before);
     expect(before).not.toMatch(/feedback|rating/i);

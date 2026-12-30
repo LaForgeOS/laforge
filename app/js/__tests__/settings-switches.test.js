@@ -157,14 +157,26 @@ describe('Settings: Sync chats', () => {
   });
 });
 
+describe('Settings: product feedback', () => {
+  it('offers rating management and withdrawal without any training switches', async () => {
+    const { el } = await mountView(SettingsView, { state: { user: USER } });
+    const section = el.querySelector('#set-privacy-section');
+    expect(section.querySelector('input, [role=switch]')).toBeNull();
+    expect(section.textContent).toContain('Product feedback');
+    expect(section.querySelector('#product-clear').textContent).toBe('Delete all ratings');
+    expect(section.querySelector('#nice1-withdraw').textContent).toBe('Withdraw consent');
+    expect(section.querySelector('#nice1-withdraw').closest('.settings-row').hidden).toBe(true);
+  });
+});
+
 describe('Settings: what a screen reader calls each switch and list', () => {
   it('is the name beside it', async () => {
     const { el } = await mountView(SettingsView, { state: { user: USER } });
-    const names = ['#set-notif', '#set-toast-duration', '#set-high-contrast', '#set-training-consent'].map((id) => {
+    const names = ['#set-notif', '#set-toast-duration', '#set-high-contrast'].map((id) => {
       const it = el.querySelector(id);
       return [it.getAttribute('aria-label'), it.closest('.settings-row').querySelector('.settings-row-name').textContent];
     });
-    expect(names.map(([said]) => said)).toEqual(['Push notifications', 'Notice length', 'High contrast', 'Help improve NICE-1']);
+    expect(names.map(([said]) => said)).toEqual(['Push notifications', 'Notice length', 'High contrast']);
     names.forEach(([said, shown]) => expect(said).toBe(shown));
   });
 });

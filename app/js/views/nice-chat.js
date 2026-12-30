@@ -1368,11 +1368,18 @@ const NiceChatView = (() => {
     !m.from && !m.verify && !m.appBuild && !m.searchNote && !m.suggest &&
     !m.files?.length && !m.images?.length && !m.pages?.length && !m.chats?.length && !m.steps?.length && !m.sources?.length;
 
+  // Detect in-place edits without retaining a copy of the question.
+  function _editStamp(text) {
+    let stamp = text.length;
+    for (let i = 0; i < text.length; i++) stamp = (Math.imul(stamp, 31) + text.charCodeAt(i)) | 0;
+    return stamp;
+  }
+
   function _feedbackTurn(chat, m) {
     const turn = _feedbackTurns.get(m);
     return turn && _plainChat(chat, turn.userId) && m.role === 'assistant' && _plainText(m) &&
       turn.model === m.model && _hosted(m.model) && _plainText(turn.asked) &&
-      turn.asked.role === 'user' && turn.asked.text === turn.question ? turn : null;
+      turn.asked.role === 'user' && _editStamp(turn.asked.text) === turn.stamp ? turn : null;
   }
 
   // Every earlier pair must also be known, even if the user subsequently
@@ -1387,7 +1394,7 @@ const NiceChatView = (() => {
 
   function _feedbackActions(chat, m) {
     if (!_feedbackTurn(chat, m)) return '';
-    const thumb = (rating, label) => `<button type="button" class="nc-msg-act" data-act="feedback-${rating}" data-id="${_attr(m.id)}" aria-haspopup="dialog" aria-label="${label}" title="${label} · Review NICE-1 feedback">
+    const thumb = (rating, label) => `<button type="button" class="nc-msg-act" data-act="feedback-${rating}" data-id="${_attr(m.id)}" aria-haspopup="dialog" aria-label="${label}" title="${label} · Review product feedback">
       <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true">
         <path${rating === 'down' ? ' transform="rotate(180 12 12)"' : ''} d="M7 10H3v11h4zm0 0 5-8c3 0 3 3 2 7h5a2 2 0 0 1 2 2.5l-1.7 7.7a2.3 2.3 0 0 1-2.3 1.8H7"/>
       </svg></button>`;
@@ -1407,8 +1414,7 @@ const NiceChatView = (() => {
     const at = msgs.findIndex(m => m.id === btn.dataset.id);
     const turn = _feedbackTurn(chat, msgs[at]);
     if (!turn || turn.asked !== msgs[at - 1] || !_plainHistory(chat, msgs, at - 1)) return;
-    const { question, model, userId } = turn;
-    ConsentPrompt.feedback({ rating: btn.dataset.act === 'feedback-up' ? 'up' : 'down', question, model, userId }, btn);
+    ConsentPrompt.feedback({ rating: btn.dataset.act === 'feedback-up' ? 'up' : 'down', userId: turn.userId }, btn);
   }
 
   // pane: the message stands in a pane beside the conductor. Retry, Edit
@@ -4317,7 +4323,7 @@ const NiceChatView = (() => {
         if (plain && result?.done && !turn.stop && !result.error && !result.stopped && !result.cutOff &&
             !result.search && !result.appBuild && !result.images?.length && !result.steps?.some(s => s.action || s.toolId || s.observation) &&
             result.calls?.length === 1 && _hosted(result.calls[0].model) && _plainChat(ChatStore.chat(chatId), turn.uid)) {
-          _feedbackTurns.set(pending, { userId: turn.uid, asked, question: prompt, model: result.calls[0].model });
+          _feedbackTurns.set(pending, { userId: turn.uid, asked, stamp: _editStamp(prompt), model: result.calls[0].model });
         }
         // A reply it passes on word for word is put in by the app (Conductor.quoted).
         if (conductor && result && !result.error) result = { ...result, text: Conductor.quoted(result.text, !!(result.stopped || result.cutOff)) };

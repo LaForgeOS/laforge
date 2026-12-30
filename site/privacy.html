@@ -169,7 +169,7 @@
     <p>When you send a message on one of LaForge's hosted models, it goes through our server to that model's provider: Google, Anthropic, OpenAI, xAI, Groq, DeepSeek, Moonshot AI or Mistral AI. If a model is down, LaForge can send the message to another provider's model instead, and tells you. The date and your time zone go with it, so the model gets hours right. Each provider handles it under its own terms and privacy policy.</p>
     <ul>
       <li>For every request we record the model, the number of tokens used and the cost. That lets us run billing and show you your usage. These usage records exclude the text of your messages and replies.</li>
-      <li>To check how well a reply matches a theme’s character, we may send up to 3,000 characters of that reply to Google and keep scores and up to 200 characters without an account ID. This is separate from NICE-1 feedback.</li>
+      <li>To check how well a reply matches a theme’s character, we may send up to 3,000 characters of that reply to Google and keep scores and up to 200 characters without an account ID. This check is separate from product ratings and NICE-1.</li>
       <li><strong>NICE and your other chats.</strong> To answer you, NICE can read your other chats. What it reads goes to the provider of the model NICE runs on.</li>
       <li><strong>Web search.</strong> When you turn on web search, or when NICE looks something up for you, a model searches with its provider's own search tool. When you link a page, our server fetches it so the model can read it.</li>
       <li><strong>Connectors in chats.</strong> When you turn on a connected app in a chat, the model can use that app's tools for you. What they return from your account goes to the model's provider with the conversation, as your messages do. Anything that would send, create, change or delete something in the app waits for you to allow it.</li>
@@ -179,15 +179,13 @@
       <li><strong>Your own API keys.</strong> In the desktop app, you can use models on your own keys. The app keeps those keys encrypted on your computer, and calls the provider directly. Those requests don't pass through our servers.</li>
     </ul>
 
-    <h2>Optional NICE-1 feedback</h2>
-    <p>Feedback is off by default. You can turn it on in Settings under <em>Privacy &amp; data</em> or when rating an eligible NICE Chat reply. Turning it on lets you contribute to the evaluation and training of LaForge’s own model, NICE-1. No feedback is sent for NICE-1 until you review a contribution and choose <em>Send feedback</em>.</p>
-    <ul>
-      <li>We save your account ID, the time and the version of the terms you accepted. Each contribution has its own ID and includes your rating, the model, the time and any task result or reason you select.</li>
-      <li>You can also include a question you review and edit, paired with an answer you write. Remove private information, secrets and material you lack permission to share. Automatic checks can miss sensitive information.</li>
-      <li>Feedback never automatically includes the model’s answer, your other messages, files, memory, browser or connector results. We do not offer it in temporary chats, projects or Code.</li>
-      <li>Contributions stay linked to your account until you remove them. In Settings you can delete individual contributions or turn feedback off to delete them all and withdraw permission. Deleting your account removes them too. Deleting a chat and deleting feedback are separate. Deletion cannot undo training already completed.</li>
-    </ul>
-    <p>The previous <em>Help improve LaForge</em> program has ended. It could save copies of requests and replies, with some personal information filtered out. Its permission does not carry over to NICE-1. The new feedback controls do not manage earlier copies. For help with those copies, contact <a href="mailto:hello@laforgeos.com">hello@laforgeos.com</a>.</p>
+    <h2>Optional product feedback</h2>
+    <p>You can rate a reply in NICE Chat. You can also choose whether the reply solved your task and select a reason. We receive your rating only when you review it and choose <em>Send feedback</em>. We use these ratings to improve LaForge. We never use them to train or evaluate models.</p>
+    <p>We save your selections, a rating ID and the time sent with your account. The rating contains no chat text, conversation ID, model name, files, memory, browser content or connector results. You can delete one or all ratings in Settings under <em>Privacy &amp; data</em>. We keep ratings until you remove them or delete your account. Deleting a chat and deleting a rating are separate actions.</p>
+
+    <h2>Earlier feedback programs</h2>
+    <p>NICE-1 is on hold. We have stopped new enrollments and contributions, including from older apps. We are not using previous contributions for training or evaluation. If you enrolled, you can still delete individual contributions or withdraw consent and delete them all in Settings under <em>Privacy &amp; data</em>. Account deletion removes these contributions too. Deletion cannot undo any completed training.</p>
+    <p>The previous <em>Help improve LaForge</em> program has ended. It could save copies of requests and replies, with some personal information filtered out. Its permission does not carry over to NICE-1. The controls for product ratings and NICE-1 do not manage those earlier copies. For help with those copies, contact <a href="mailto:hello@laforgeos.com">hello@laforgeos.com</a>.</p>
 
     <h2>Connected apps</h2>
     <p>You can connect apps such as Google, Microsoft 365, GitHub, Slack, Notion and others in Connectors. LaForge connects an app only after you approve it on that app's own consent screen. We store the access it grants so LaForge can act for you. We use that access only for what you or your agents ask LaForge to do. Disconnect an app in Connectors at any time, and we delete its access.</p>
@@ -225,7 +223,7 @@
     <p>The app loads its fonts from Google Fonts. Google receives your internet address, your browser's name and version, and which fonts you load, but nothing from your account or your chats.</p>
 
     <h2>Deleting your data</h2>
-    <p>Choose <em>Delete account</em> in Settings to remove your account, synced chats and NICE-1 contributions. We keep a record of deletion with your email address. Earlier copies from the former feedback program may need separate review as described above. You can also email <a href="mailto:hello@laforgeos.com">hello@laforgeos.com</a> from the address you signed up with, and we delete them for you. Chats and settings kept in your browser go when you clear its data for the site.</p>
+    <p>Choose <em>Delete account</em> in Settings to remove your account, synced chats, product ratings and NICE-1 contributions. We keep a record of deletion with your email address. Earlier copies from the former feedback program may need separate review as described above. You can also email <a href="mailto:hello@laforgeos.com">hello@laforgeos.com</a> from the address you signed up with, and we delete them for you. Chats and settings kept in your browser go when you clear its data for the site.</p>
 
     <h2>Children</h2>
     <p>LaForge is for people 13 and older, or older where the law sets a higher age. We don't knowingly collect personal data from children under that age. If you believe a child has made an account, email <a href="mailto:hello@laforgeos.com">hello@laforgeos.com</a> and we delete it.</p>

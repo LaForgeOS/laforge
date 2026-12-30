@@ -203,20 +203,28 @@ const SettingsView = (() => {
         </div>
 
         <section class="settings-section" id="set-privacy-section" aria-labelledby="nice1-settings-title">
-          <h3 class="settings-section-title" id="nice1-settings-title">Privacy &amp; data</h3>
+          <h3 class="settings-section-title" id="nice1-settings-title" tabindex="-1">Privacy &amp; data</h3>
           <div class="settings-row">
             <div class="settings-row-info">
-              <span class="settings-row-name">Help improve NICE-1</span>
-              <span class="settings-row-desc" id="nice1-desc">Choose feedback to help evaluate and train LaForge’s own model. You review each contribution before sending it. Chats are never shared automatically for training.</span>
+              <span class="settings-row-name">Product feedback</span>
+              <span class="settings-row-desc">You can rate replies in chat. We save only your selections and the time sent with your account. Ratings never include chat text or go into model training.</span>
+              <div class="nice1-management">
+                <span class="settings-row-desc" role="status" id="product-status">Checking your ratings…</span>
+                <button class="btn btn-sm" id="product-manage" hidden>Manage ratings</button>
+                <button class="btn btn-sm" id="product-clear" hidden>Delete all ratings</button>
+              </div>
             </div>
-            <label class="settings-switch">
-              <input type="checkbox" id="set-training-consent" aria-label="Help improve NICE-1" aria-describedby="nice1-desc" disabled />
-              <span class="settings-slider"></span>
-            </label>
           </div>
-          <div class="nice1-management">
-            <span class="settings-row-desc" role="status">Checking your preference…</span>
-            <button class="btn btn-sm" id="nice1-manage" hidden>Manage feedback</button>
+          <div class="settings-row" hidden>
+            <div class="settings-row-info">
+              <span class="settings-row-name">Previous NICE-1 contributions</span>
+              <span class="settings-row-desc">Training contributions are paused. You can delete past contributions or withdraw your previous consent.</span>
+              <div class="nice1-management">
+                <span class="settings-row-desc" role="status" id="nice1-status"></span>
+                <button class="btn btn-sm" id="nice1-manage" hidden>Manage contributions</button>
+                <button class="btn btn-sm" id="nice1-withdraw" hidden>Withdraw consent</button>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -289,7 +297,7 @@ const SettingsView = (() => {
               </button>
             </div>
             <div class="modal-body">
-              <p class="settings-row-desc">This permanently deletes your account and what is saved with it, including your chats, NICE-1 feedback, connections and billing records. <strong>This cannot be undone.</strong></p>
+              <p class="settings-row-desc">This permanently deletes your account and what is saved with it, including your chats, product ratings, previous NICE-1 contributions, connections and billing records. <strong>This cannot be undone.</strong></p>
               <p class="settings-row-desc" id="delete-account-device">LaForge will also try to clear chats, files, pictures and settings for every account used in this ${Utils.here()}.${window.NiceDesktop && window.NiceDesktop.isDesktop ? ' Your own API keys stay in the app; remove them on Models &gt; Keys.' : ''}</p>
               <form id="delete-account-form" class="auth-form">
                 <div class="auth-field">
@@ -322,7 +330,7 @@ const SettingsView = (() => {
       try { await LazyViews.load('ConsentPrompt'); }
       catch {
         section.querySelector('[role=status]').textContent = 'Couldn’t load your feedback settings.';
-        const retry = section.querySelector('#nice1-manage');
+        const retry = section.querySelector('#product-manage');
         retry.hidden = false;
         retry.textContent = 'Retry';
         retry.onclick = () => {

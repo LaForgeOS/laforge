@@ -1,18 +1,17 @@
-/* NICE-1 feedback. This is a new, versioned permission, independent of chat
-   sync and legacy training_consent. No account cache, autosave or send queue.
-   Only the review screen can submit a contribution. */
+/* Product feedback is a voluntary rating, independent of chat sync.
+   Prior NICE-1 contributions can only be managed or removed. */
 const ConsentPrompt = (() => {
-  const VERSION = 'nice1-v1';
+  const VERSION = 'product-v1';
   const outcomes = { unknown: 'Skip', yes: 'Yes', partly: 'Partly', no: 'No' };
   const reasons = { '': 'Skip', accuracy: 'Accuracy', instructions: 'Following instructions', clarity: 'Clarity', other: 'Other' };
   const errors = {
-    nice1_auth_required: 'Sign in again before sharing feedback.',
-    nice1_version_changed: 'Update LaForge to review the latest feedback terms.',
-    nice1_consent_required: 'Feedback is off. Close this window and review your preference again.',
-    nice1_sensitive_content: 'Remove personal details, links and secrets, or leave out the example.',
-    nice1_limit_reached: 'You have 100 contributions. Delete one in Settings before sending another.',
-    nice1_invalid_payload: 'Check your example and try again.',
-    nice1_id_conflict: 'Check your previous submission in Settings before trying again.',
+    product_auth_required: 'Sign in again to manage feedback.',
+    product_version_changed: 'Update LaForge to manage feedback.',
+    product_limit_reached: 'You have 100 ratings. Delete one in Settings before sending another.',
+    product_invalid_payload: 'Check your selections and try again.',
+    product_id_conflict: 'Check your previous rating in Settings before trying again.',
+    nice1_auth_required: 'Sign in again to manage previous contributions.',
+    nice1_version_changed: 'Update LaForge to manage previous contributions.',
   };
   const current = id => !!id && State.get('user')?.id === id && !State.get('user')?.is_anonymous;
   const ratingLabel = rating => rating === 'up' ? 'Helpful' : 'Unhelpful';
@@ -20,25 +19,27 @@ const ConsentPrompt = (() => {
   const options = values => Object.entries(values).map(([key, label]) => '<option value="' + key + '">' + label + '</option>').join('');
   let active = null;
 
-  // The server authenticates the requester, checks the account, version and
-  // consent in the same transaction, and returns only a receipt list.
-  async function call(id, action, payload = {}) {
-    if (!current(id) || !SB.client) throw new Error('nice1_auth_required');
-    const request = SB.client.rpc('nice1_feedback', {
-      p_user_id: id, p_action: action, p_version: VERSION, p_payload: payload,
+  async function call(id, action, payload, legacy) {
+    if (!current(id) || !SB.client) throw new Error('product_auth_required');
+    const version = legacy ? 'nice1-v1' : VERSION;
+    const actions = legacy ? ['status', 'delete', 'disable'] : ['status', 'submit', 'delete', 'clear'];
+    if (!actions.includes(action)) throw new Error('product_invalid_payload');
+    const request = SB.client.rpc(legacy ? 'nice1_feedback' : 'product_feedback', {
+      p_user_id: id, p_action: action, p_version: version, p_payload: payload,
     });
     const { data, error } = await (request.abortSignal && typeof AbortSignal.timeout === 'function'
       ? request.abortSignal(AbortSignal.timeout(20000)) : request);
     if (error) throw error;
-    if (!current(id) || data?.version !== VERSION || typeof data.enabled !== 'boolean' || !Array.isArray(data.items)) {
-      throw new Error('nice1_version_changed');
+    if (!current(id) || data?.version !== version || !Array.isArray(data.items) ||
+        (legacy && (data.paused !== true || data.enabled !== false || typeof data.has_consent !== 'boolean'))) {
+      throw new Error(legacy ? 'nice1_version_changed' : 'product_version_changed');
     }
     return data;
   }
 
   // A native dialog confines keyboard focus and handles Escape. Discard the
   // draft on navigation, sign-out, or an account change, even mid-request.
-  function panel(userId, trigger) {
+  function panel(userId, trigger, legacy = false) {
     if (!current(userId) || active) return;
     const dialog = document.createElement('dialog');
     dialog.className = 'nice1-dialog';
@@ -56,7 +57,10 @@ const ConsentPrompt = (() => {
       window.removeEventListener('pagehide', close);
       dialog.close();
       dialog.remove();
-      if (trigger?.isConnected && current(userId)) trigger.focus({ preventScroll: true });
+      if (trigger?.isConnected && current(userId)) {
+        const target = trigger.closest('[hidden]') ? trigger.closest('section')?.querySelector('h3') : trigger;
+        target?.focus({ preventScroll: true });
+      }
     }
     State.on('user', changed);
     window.addEventListener('hashchange', close);
@@ -87,7 +91,7 @@ const ConsentPrompt = (() => {
       dialog.setAttribute('aria-busy', 'true');
       find('.nice1-error').textContent = '';
       try {
-        const state = await call(userId, action, payload);
+        const state = await call(userId, action, payload, legacy);
         if (valid()) done(state);
       } catch (err) {
         if (valid()) {
@@ -102,165 +106,122 @@ const ConsentPrompt = (() => {
     return { close, show, request, find };
   }
 
-  function enable(ui, done) {
-    ui.show('Help improve NICE-1?',
-      '<p>LaForge can use feedback you send to evaluate and train NICE-1, our own AI model. Participation is optional. We save your choice, its date and the terms you accept with your account.</p>' +
-      '<p>Each time, you can share a rating alone or add a question and a better answer you write. You review exactly what you send. Your other messages and the model’s reply stay out.</p>' +
-      '<p>We keep feedback with your account until you delete it. Turning this off in Settings deletes all your NICE-1 contributions. Deletion can’t undo training already completed.</p>',
-      'Turn on feedback', () => ui.request('enable', {}, data => {
-        if (!data.enabled) throw new Error('nice1_consent_required');
-        done(data);
-      }));
-  }
-
   function mount(section, id) {
     if (!section) return;
     if (!current(id)) { section.hidden = true; return; }
-    const toggle = section.querySelector('#set-training-consent');
-    const manage = section.querySelector('#nice1-manage');
-    const status = section.querySelector('[role=status]');
-    let saved;
     const live = () => section.isConnected && current(id);
-    function paint(data) {
-      if (!live()) return;
-      saved = data;
-      toggle.checked = data.enabled;
-      toggle.disabled = false;
-      const n = data.items.length;
-      status.textContent = data.enabled ? (n ? n + (n === 1 ? ' contribution' : ' contributions') : 'On · No feedback sent yet') : 'Off';
-      manage.textContent = 'Manage feedback';
-      manage.hidden = !n;
-    }
-    async function load() {
-      manage.hidden = true;
-      try { paint(await call(id, 'status')); }
-      catch {
+
+    // Keep both lists independent, including when one service is unavailable.
+    function receipts(legacy) {
+      const prefix = legacy ? '#nice1-' : '#product-';
+      const status = section.querySelector(prefix + 'status');
+      const row = status.closest('.settings-row');
+      const manage = section.querySelector(prefix + 'manage');
+      const clear = section.querySelector(legacy ? '#nice1-withdraw' : '#product-clear');
+      const noun = legacy ? 'contribution' : 'rating';
+      const title = 'Manage ' + noun + 's';
+      let loaded = false;
+
+      function paint(data) {
         if (!live()) return;
-        toggle.disabled = true;
-        status.textContent = 'Couldn’t load your feedback settings.';
-        manage.textContent = 'Retry';
-        manage.hidden = false;
+        loaded = true;
+        const n = data.items.length;
+        row.hidden = legacy && !n && !data.has_consent;
+        status.textContent = n ? n + ' ' + noun + (n === 1 ? '' : 's') : legacy ? 'No contributions' : 'No ratings yet';
+        manage.textContent = title;
+        manage.hidden = !n;
+        clear.hidden = legacy ? !data.has_consent : !n;
       }
-    }
-    toggle.addEventListener('change', () => {
-      if (!live() || !saved) return;
-      toggle.checked = saved.enabled;
-      const ui = panel(id, toggle);
-      if (!ui) return;
-      const done = data => { paint(data); ui.close(); };
-      if (!saved.enabled) return enable(ui, done);
-      ui.show('Turn off feedback?', '<p>This deletes all NICE-1 feedback you’ve sent from this account, including examples. Your chats stay the same. Completed training can’t be undone.</p>',
-        'Turn off and delete', () => ui.request('disable', {}, done));
-    });
-    manage.addEventListener('click', () => {
-      if (!saved) return load();
-      const ui = panel(id, manage);
-      if (!ui) return;
-      function list(data) {
-        paint(data);
-        if (!data.items.length) {
-          ui.show('No feedback saved', '<p>There are no NICE-1 contributions on this account.</p>', 'Done', ui.close, null);
-          return;
+      async function load() {
+        manage.hidden = true;
+        try { paint(await call(id, 'status', {}, legacy)); }
+        catch {
+          if (!live()) return;
+          row.hidden = false;
+          status.textContent = 'Couldn’t load your ' + noun + 's.';
+          manage.textContent = 'Retry';
+          manage.hidden = false;
         }
-        const labels = data.items.map(item => ratingLabel(item.rating) + (item.example ? ' with example' : '') + ' · ' + new Date(item.created_at).toLocaleString());
-        ui.show('Manage feedback', '<p>Delete a contribution without changing the chat it came from.</p><ul>' +
-          labels.map(label => '<li><span>' + esc(label) + '</span><button class="btn btn-sm">Delete</button></li>').join('') +
-          '</ul>', 'Done', ui.close, null);
-        ui.find('ul').querySelectorAll('button').forEach((button, i) => {
-          button.setAttribute('aria-label', 'Delete ' + labels[i]);
-          button.onclick = () => ui.show('Delete this contribution?', '<p>' + esc(labels[i]) + '</p><p>This removes it from NICE-1 feedback. Completed training can’t be undone.</p>',
-            'Delete feedback', () => ui.request('delete', { id: data.items[i].id }, list), 'Cancel', () => list(data));
-        });
       }
-      ui.show('Manage feedback', '<p>Checking saved feedback…</p>');
-      ui.request('status', {}, list);
-    });
-    load();
+      clear.addEventListener('click', () => {
+        if (!live() || !loaded || clear.hidden) return;
+        const ui = panel(id, clear, legacy);
+        if (!ui) return;
+        ui.show(legacy ? 'Withdraw consent?' : 'Delete all ratings?', legacy
+          ? '<p>This withdraws your previous consent and deletes all your NICE-1 contributions, including examples. Your product ratings and chats stay the same. This can’t undo completed training.</p>'
+          : '<p>This permanently deletes your product ratings. Your chats stay the same.</p>',
+        legacy ? 'Withdraw and delete' : 'Delete all ratings', () => ui.request(legacy ? 'disable' : 'clear', {}, data => {
+          if (data.items.length || data.has_consent) throw new Error();
+          paint(data);
+          ui.close();
+        }));
+      });
+      manage.addEventListener('click', () => {
+        if (!live()) return;
+        if (!loaded) return load();
+        const ui = panel(id, manage, legacy);
+        if (!ui) return;
+        function list(data) {
+          paint(data);
+          if (!data.items.length) {
+            ui.show(title, '<p>No ' + noun + 's saved.</p>', 'Done', ui.close, null);
+            return;
+          }
+          const labels = data.items.map(item => ratingLabel(item.rating) +
+            (legacy && item.example ? ' with example' : '') + ' · ' + new Date(item.created_at).toLocaleString());
+          ui.show(title, '<p>Deleting a ' + noun + ' leaves your chats unchanged.</p><ul>' +
+            labels.map(label => '<li><span>' + esc(label) + '</span><button class="btn btn-sm">Delete</button></li>').join('') +
+            '</ul>', 'Done', ui.close, null);
+          ui.find('ul').querySelectorAll('button').forEach((button, i) => {
+            button.setAttribute('aria-label', 'Delete ' + labels[i]);
+            button.onclick = () => ui.show('Delete ' + noun + '?', '<p>' + esc(labels[i]) + '</p>' +
+              (legacy ? '<p>This also deletes any example you sent with it. This can’t undo completed training.</p>' : ''),
+              'Delete ' + noun, () => ui.request('delete', { id: data.items[i].id }, list), 'Cancel', () => list(data));
+          });
+        }
+        ui.show(title, '<p>Checking saved ' + noun + 's…</p>');
+        ui.request('status', {}, list);
+      });
+      load();
+    }
+    receipts(false);
+    receipts(true);
   }
 
-  // Screen locally before the review so a rejected example never has to
-  // leave this device. The database independently enforces its own checks.
-  function sensitive(text) {
-    const value = text.normalize('NFKC');
-    return /[@\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]|:\/\/|www\.|\b(?:mailto|data|file):|-----BEGIN|\bBearer\s+/i.test(value) ||
-      /(?:api[-_ ]?key|token|secret|password|authorization)\s*["']?\s*[:=]|\b(?:sk[-_]|pk_live_|rk_live_|gh[pousr]_|github_pat_|xox[baprs]-|sbp_|sb_secret_|cfat_|AKIA|AIza|eyJ)[\w.-]{5,}/i.test(value) ||
-      /[\w=-]{32,}|(?:\d[ ()+.\-]*){7,}/.test(value);
-  }
-
-  function feedback({ userId, rating, question, model }, trigger) {
-    if (!['up','down'].includes(rating) || typeof question !== 'string' ||
-        !Object.hasOwn(TokenConfig.MODELS, model) || !window.crypto?.randomUUID) return;
+  function feedback({ userId, rating }, trigger) {
+    if (!['up', 'down'].includes(rating) || !window.crypto?.randomUUID) return;
     const ui = panel(userId, trigger);
     if (!ui) return;
-    const draft = { id: window.crypto.randomUUID(), rating, model, outcome: 'unknown' };
-    const modelLabel = LLMConfig.label(model) || model;
+    const id = window.crypto.randomUUID();
     const label = ratingLabel(rating);
-
-    function edit() {
-      ui.show(label + ' reply', '<p>Share a rating for ' + esc(modelLabel) + '. The reply itself won’t be sent.</p>' +
+    function edit(outcome = 'unknown', reason = '') {
+      ui.show(label + ' reply', '<p>Help improve LaForge with a product rating. Both questions are optional.</p>' +
         '<label>Did this solve your task?<select id="nice1-outcome">' + options(outcomes) + '</select></label>' +
-        '<label>What stood out?<select id="nice1-reason">' + options(reasons) + '</select></label>' +
-        '<label class="nice1-check"><input type="checkbox" id="nice1-example">Add an example (optional)</label>' +
-        '<div id="nice1-fields" hidden><p>Use your own words. Leave out personal details, links, secrets and other people’s work. Checks can miss sensitive text.</p>' +
-        '<label>Your question<textarea id="nice1-question" maxlength="2000" rows="3" autocomplete="off" spellcheck="false"></textarea></label>' +
-        '<label>Your suggested answer<textarea id="nice1-correction" maxlength="2000" rows="4" autocomplete="off" spellcheck="false"></textarea></label></div>',
+        '<label>What stood out?<select id="nice1-reason">' + options(reasons) + '</select></label>',
         'Review feedback', review);
-      ui.find('#nice1-outcome').value = draft.outcome;
-      ui.find('#nice1-reason').value = draft.reason || '';
-      const checkbox = ui.find('#nice1-example');
-      checkbox.checked = !!draft.question;
-      const fields = ui.find('#nice1-fields');
-      fields.hidden = !checkbox.checked;
-      const q = ui.find('#nice1-question');
-      const answer = ui.find('#nice1-correction');
-      q.value = draft.question || '';
-      answer.value = draft.correction || '';
-      checkbox.onchange = () => {
-        fields.hidden = !checkbox.checked;
-        if (checkbox.checked) {
-          if (!q.value && question.length <= 2000 && !sensitive(question)) q.value = question;
-          q.focus();
-        } else {
-          q.value = answer.value = '';
-        }
-      };
+      ui.find('#nice1-outcome').value = outcome;
+      ui.find('#nice1-reason').value = reason;
     }
-
     function review() {
-      const out = ui.find('#nice1-outcome').value;
-      const why = ui.find('#nice1-reason').value;
-      const add = ui.find('#nice1-example').checked;
-      const q = ui.find('#nice1-question').value.trim();
-      const a = ui.find('#nice1-correction').value.trim();
-      if (add && (!q || !a || sensitive(q) || sensitive(a))) {
-        ui.find('.nice1-error').textContent = !q || !a ? 'Fill in both fields or leave out the example.' : errors.nice1_sensitive_content;
+      const outcome = ui.find('#nice1-outcome').value;
+      const reason = ui.find('#nice1-reason').value;
+      if (!Object.hasOwn(outcomes, outcome) || !Object.hasOwn(reasons, reason)) {
+        ui.find('.nice1-error').textContent = errors.product_invalid_payload;
         return;
       }
-      const payload = { id: draft.id, rating, model, outcome: out };
-      if (why) payload.reason = why;
-      if (add) Object.assign(payload, { question: q, correction: a });
-      const rows = [
-        ['Rating', label], ['Model', modelLabel], ['Task solved', out === 'unknown' ? 'Not specified' : outcomes[out]],
-        ['Reason', why && reasons[why]],
-        ['Question', payload.question], ['Suggested answer', payload.correction],
-      ].filter(([, v]) => v);
-      ui.show('Review feedback', '<dl>' + rows.map(([name, value]) => '<dt>' + name + '</dt><dd>' + esc(value) + '</dd>').join('') +
-        '</dl><p>' + (add ? '' : 'No chat text is included. ') +
-        'LaForge will save this with your account and the time sent to evaluate and train NICE&#8209;1. Delete it anytime in Settings.</p>',
+      const payload = { id, rating, outcome };
+      if (reason) payload.reason = reason;
+      ui.show('Review feedback', '<dl><dt>Rating</dt><dd>' + label + '</dd>' +
+        (outcome !== 'unknown' ? '<dt>Task solved</dt><dd>' + outcomes[outcome] + '</dd>' : '') +
+        (reason ? '<dt>Reason</dt><dd>' + reasons[reason] + '</dd>' : '') +
+        '</dl><p>No chat text is included. We use ratings only to improve LaForge, never for model training.</p>' +
+        '<p>We save your selections and the time sent with your account until you delete them in Settings.</p>',
         'Send feedback', () => ui.request('submit', payload, state => {
-          if (!state.items.some(item => item.id === payload.id)) throw new Error('nice1_consent_required');
-          ui.show('Feedback sent', '<p>Thank you. You can remove this contribution in Settings → Privacy &amp; data.</p>', 'Done', ui.close, null);
-        }), 'Back', () => {
-          if (ui.find('.nice1-next').disabled) return;
-          delete draft.question;
-          delete draft.correction;
-          delete draft.reason;
-          Object.assign(draft, payload);
-          edit();
-        });
+          if (!state.items.some(item => item.id === id)) throw new Error();
+          ui.show('Feedback sent', '<p>Thank you. You can remove this rating in Settings → Privacy &amp; data.</p>', 'Done', ui.close, null);
+        }), 'Back', () => edit(outcome, reason));
     }
-    ui.show('NICE-1 feedback', '<p>Checking your preference…</p>');
-    ui.request('status', {}, data => data.enabled ? edit() : enable(ui, edit));
+    edit();
   }
 
   return { VERSION, mount, feedback };
