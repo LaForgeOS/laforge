@@ -5735,11 +5735,12 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 .upgrade-modal-overlay.open { opacity:1; }
 .upgrade-modal { background:var(--panel-bg, #0d0d1a); border:1px solid var(--border); border-radius:min(var(--radius, 8px), 20px); padding:2rem; max-width:720px; width:94%; max-height:85vh; max-height:85dvh; overflow-y:auto; box-shadow:0 8px 32px rgba(0,0,0,.4); }
 
-/* NICE-1 feedback and contribution receipts */
+/* Product ratings and previous contribution receipts */
 .nice1-management, .nice1-dialog li {
   display:flex; align-items:center; justify-content:space-between; gap:10px;
   flex-wrap:wrap; padding-top:12px;
 }
+.nice1-management [role=status] { margin-right:auto; }
 .nice1-management [hidden], .nice1-dialog [hidden] { display:none; }
 .nice1-dialog {
   margin:auto; padding:clamp(18px, 5vw, 26px); width:min(460px, calc(100vw - 28px));
@@ -5753,13 +5754,11 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 .nice1-dialog h2 { font:var(--fw-bold) var(--text-lg)/1.3 var(--font-b); outline:none; margin:0; }
 .nice1-dialog p { margin:12px 0 0; text-wrap:pretty; color:var(--text-muted); }
 .nice1-dialog label { display:block; margin-top:14px; }
-.nice1-dialog select, .nice1-dialog textarea {
+.nice1-dialog select {
   display:block; margin-top:5px; width:100%; padding:9px 10px; font:inherit;
   color:inherit; background:var(--bg); border:1px solid var(--border);
-  border-radius:min(var(--radius), 10px); resize:vertical;
+  border-radius:min(var(--radius), 10px);
 }
-.nice1-dialog .nice1-check { display:flex; align-items:center; gap:9px; cursor:pointer; min-height:36px; }
-.nice1-check input { width:18px; height:18px; accent-color:var(--accent); }
 .nice1-dialog dl, .nice1-dialog ul { margin:16px 0; padding:0; }
 .nice1-dialog dt { color:var(--text-muted); font-size:var(--text-xs); margin-top:10px; }
 .nice1-dialog dd { margin:1px 0; white-space:pre-wrap; }
@@ -5773,12 +5772,12 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
   font-size:var(--text-sm); letter-spacing:normal; justify-content:center;
 }
 .nice1-dialog .btn:disabled { opacity:.65; cursor:wait; }
-.nice1-dialog :is(button,select,textarea,input):focus-visible, .nice1-management .btn:focus-visible {
+.nice1-dialog :is(button,select):focus-visible, .nice1-management .btn:focus-visible {
   outline:2px solid var(--accent); outline-offset:3px;
 }
 @media (max-width:600px), (pointer:coarse) {
-  .nice1-dialog select, .nice1-dialog textarea { font-size:16px; }
-  .nice1-dialog .btn, .nice1-dialog .nice1-check, .nice1-management .btn { min-height:44px; }
+  .nice1-dialog select { font-size:16px; }
+  .nice1-dialog .btn, .nice1-management .btn { min-height:44px; }
 }
 
 /* ── Toast undo button ── */
