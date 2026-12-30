@@ -64,6 +64,64 @@ describe('Filtered collection checks', () => {
     add: 'Submit', finish: 'Approve', undo: 'Undo', filters: ['All', 'Pending', 'Closed'],
   };
 
+  const shopping = 'Build a Shopping List that starts empty. Enter an Item, pick Produce or Pantry from an Aisle dropdown and press Add. Display the exact item text and aisle. Each row has a Buy button that turns into Undo. Offer All, Pending and Done filters. Keep the total number of pending items visible across every filter. Save items, aisles and purchase state in SQLite across reloads. Support phones and desktops.';
+  // The offline model copied the example array even though the other labels were correct.
+  const copied = {
+    title: 'Shopping List', text: 'Item', select: 'Aisle', options: ['Produce', 'Pantry'],
+    add: 'Add', finish: 'Buy', undo: 'Undo', filters: ['everything button', 'unfinished button', 'finished button'],
+  };
+
+  it.each([
+    ['Offer All, Pending and Done filters.', ['All', 'Pending', 'Done']],
+    ['Filters are Everything, Open, and Closed.', ['Everything', 'Open', 'Closed']],
+    ['Filter with All, Active, Inactive buttons.', ['All', 'Active', 'Inactive']],
+  ])('grounds copied placeholders in explicit filter labels: %s', async (phrase, filters) => {
+    const { io } = harness(JSON.stringify(copied), { stopped: true });
+    await AppCheck.run(shopping.replace('Offer All, Pending and Done filters.', phrase), io);
+    const [all, active, closed] = filters.map(s => s.toLowerCase());
+    // Changing the example itself reversed row actions on other offline builds.
+    expect(io.send.mock.calls[0][0]).toContain(JSON.stringify(copied.filters));
+    const steps = io.step.mock.calls.map(([s]) => s);
+    expect(steps.some(s => s.title === 'Rejected proposed checks')).toBe(false);
+    const frozen = JSON.parse(steps.find(s => s.title === 'Fixed app checks').output);
+    expect(frozen.map(c => c.action)).toEqual(['add', 'add', 'buy', 'load', closed, active, all, 'undo']);
+    expect(frozen[4].rows.map(r => r.done)).toEqual([0, 1]);
+    expect(frozen[4].text).toBe(filters[1] + ': 1');
+    expect(frozen[5].hides).toEqual([frozen[1].fields.label]);
+    const writer = io.send.mock.calls[1][0];
+    for (const label of filters) expect(writer).toContain(`<button data-action="${label.toLowerCase()}">${label}</button>`);
+    expect(writer).not.toContain('everything button');
+    expect(writer).toContain('INSERT INTO items (label, choice) VALUES (?, ?)');
+    expect(writer).not.toContain(frozen[0].fields.label);
+    expect(writer).not.toContain(frozen[1].fields.label);
+  });
+
+  it.each([
+    [['all button', 'pending button', 'done button'], true],
+    [['everything button', 'Pending', 'done button'], true],
+    [['All', 'done button', 'pending button'], false],
+    [['All', 'active button', 'done button'], false],
+    [['All', null, 'done button'], false],
+  ])('only removes button suffixes that agree with each requested role (%#)', async (filters, accept) => {
+    const { io } = harness(JSON.stringify({ ...copied, filters }), { stopped: true });
+    await AppCheck.run(shopping, io);
+    expect(io.step.mock.calls.some(([s]) => s.title === 'Fixed app checks')).toBe(accept);
+    if (accept) expect(io.send.mock.calls[1][0]).toContain('data-action="pending">Pending</button>');
+  });
+
+  it.each([
+    'Offer All, Done and Pending filters.',
+    'Offer All, Pending, Done and Archived filters.',
+    'Offer All, Pending and Done filters. Also offer Everything, Open and Closed filters.',
+    'Offer All, Pending and Purchased filters.',
+    'Let me choose my filters.',
+  ])('never fills copied labels from an ambiguous or unsupported request: %s', async phrase => {
+    const { io } = harness(JSON.stringify(copied), { stopped: true });
+    await AppCheck.run(shopping.replace('Offer All, Pending and Done filters.', phrase), io);
+    expect(io.send.mock.calls[1][0]).toContain('Design 2 to 4 acceptance checks');
+    expect(io.step.mock.calls.map(([s]) => s.title)).not.toContain('Fixed app checks');
+  });
+
   it('freezes transitions and hidden rows independently of the generated source', async () => {
     const { io } = harness(JSON.stringify(labels), { stopped: true });
     await AppCheck.run(prompt, io);
@@ -122,6 +180,128 @@ describe('Filtered collection checks', () => {
     expect(result.appBuild).toMatchObject({ passed: true, checks, files: {
       'server.js': files['server.js'], 'schema.sql': files['schema.sql'],
     } });
+  });
+});
+
+describe('Generated collection repairs', () => {
+  const prompt = 'Build a Habit Tracker with a Habit field, Frequency dropdown with Daily and Weekly, and Track button. Pause changes to Reactivate. All, Active and Inactive filters and an active count.';
+  const labels = JSON.stringify({
+    title: 'Habit Tracker', text: 'Habit', select: 'Frequency', options: ['Daily', 'Weekly'],
+    add: 'Track', finish: 'Pause', undo: 'Reactivate', filters: ['All', 'Active', 'Inactive'],
+  });
+  const schema = 'CREATE TABLE items (id INTEGER PRIMARY KEY, label TEXT NOT NULL, choice TEXT NOT NULL, done INTEGER DEFAULT 0);';
+  const server = `export async function handle(action, fields, db) {
+    if (action === "track") {
+      await db.run("INSERT INTO items (label, choice, done) VALUES (?, ?)", [fields.label, fields.choice]);
+    }
+  }`;
+  const project = (sql = schema, handler = server, view = files['view.js']) =>
+    [block('schema.sql', sql), block('server.js', handler), block('view.js', view)].join('\n');
+  const broken = () => {
+    const app = session();
+    app.act.mockRejectedValue(new Error('2 values for 3 columns'));
+    return app;
+  };
+
+  it('drops only the defaulted column and reruns every frozen check on a new database', async () => {
+    const { io } = harness(labels, project());
+    const failed = broken();
+    const clean = session();
+    let frozen, i = -1;
+    io.open.mockResolvedValueOnce(failed).mockImplementationOnce(async () => {
+      frozen = JSON.parse(io.step.mock.calls.find(([s]) => s.title === 'Fixed app checks')[0].output);
+      clean.act.mockImplementation(async () => {
+        const check = frozen[++i];
+        return { ...clean.state, text: [check.text, ...check.shows].join(' ') };
+      });
+      clean.query.mockImplementation(async sql => sql === changes ? [{ n: i + 1 }] : frozen[i].rows);
+      return clean;
+    });
+    const result = await AppCheck.run(prompt, io);
+    expect(result.appBuild).toMatchObject({ passed: true, checks: frozen, files: {
+      'schema.sql': schema, 'view.js': files['view.js'], 'server.js': server.replace(', done)', ')'),
+    } });
+    expect(clean.act.mock.calls).toEqual(frozen.map(c => [c.action, c.fields]));
+    expect(result.text).toContain('1 local repair');
+    expect(io.send).toHaveBeenCalledTimes(2);
+    expect(failed.close).toHaveBeenCalledOnce();
+    expect(clean.close).toHaveBeenCalledOnce();
+  });
+
+  const dropdown = '<form data-action="track"><label>Habit<input name="label" required></label>' +
+    '<label>Frequency<select name="choice"><option>Daily</option><option>Weekly</option></select>' +
+    '<button type="submit">Track</button></form>';
+  it.each([
+    [dropdown, true],
+    [dropdown.replace('</select>', '</select></label>'), false],
+    [dropdown.replace('name="choice"', 'name="unrelated"'), false],
+    [dropdown + '<label>Other field</label>', false],
+  ])('requires one unclosed static dropdown label after two successful adds (%#)', async (html, repair) => {
+    const view = "export function render() { return '" + html + "'; }";
+    const { io } = harness(labels, project(schema, server.replace(', done)', ')'), view), { stopped: true });
+    io.open.mockImplementation(async () => {
+      const app = session();
+      const checks = JSON.parse(io.step.mock.calls.find(([s]) => s.title === 'Fixed app checks')[0].output);
+      const first = io.open.mock.calls.length === 1;
+      let i = -1;
+      app.act.mockImplementation(async () => {
+        const check = checks[++i];
+        if (first && i === 2) throw new Error('The form did not submit. Check the required fields.');
+        return { ...app.state, text: [check.text, ...check.shows].join(' ') };
+      });
+      app.query.mockImplementation(async sql => sql === changes ? [{ n: i + 1 }] : checks[i].rows);
+      return app;
+    });
+    const result = await AppCheck.run(prompt, io);
+    expect(io.open).toHaveBeenCalledTimes(repair ? 2 : 1);
+    if (repair) {
+      expect(result.appBuild.files['view.js']).toBe(view.replace('</select>', '</select></label>'));
+      expect(result.text).toContain('1 local repair');
+      expect(io.send).toHaveBeenCalledTimes(2);
+    } else expect(io.send.mock.calls[2][0]).toContain('Correct only view.js');
+  });
+
+  it('discards the change if the new database still fails', async () => {
+    const { io } = harness(labels, project(), { stopped: true });
+    io.open.mockResolvedValueOnce(broken()).mockResolvedValueOnce(broken());
+    await AppCheck.run(prompt, io);
+    expect(io.step.mock.calls.some(([s]) => s.title.startsWith('Discarded local repair'))).toBe(true);
+    expect(io.send.mock.calls[2][0]).toContain('items (label, choice, done)');
+    expect(io.send.mock.calls[2][0]).toContain('Correct only server.js');
+    expect(io.send.mock.calls[2][0]).toContain('Match each INSERT column to one value');
+  });
+
+  it.each([
+    project(schema.replace('DEFAULT 0', 'DEFAULT 1')),
+    project(schema.replace(' DEFAULT 0', '')),
+    project(schema, server.replace('fields.label, fields.choice', 'fields.choice, fields.label')),
+    project(schema, server.replace('action === "track"', 'action === "pause"')),
+    project(schema, server + '\n// INSERT INTO items (label, choice, done) VALUES (?, ?)'),
+    project(schema, server.replace('items (label, choice, done)', 'items (done, label, choice)')),
+  ])('leaves ambiguous or incompatible SQL to model repair (%#)', async candidate => {
+    const { io } = harness(labels, candidate, { stopped: true });
+    io.open.mockResolvedValueOnce(broken());
+    await AppCheck.run(prompt, io);
+    expect(io.open).toHaveBeenCalledOnce();
+    expect(io.send).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not modify a user-supplied project with the same failure', async () => {
+    const { io } = harness({ stopped: true });
+    io.open.mockResolvedValueOnce(broken());
+    const track = { action: 'track', fields: { label: 'Run', choice: 'Daily' }, text: 'Active: 1',
+      sql: 'SELECT id, label, choice, done FROM items ORDER BY id', rows: [{ id: 1, label: 'Run', choice: 'Daily', done: 0 }] };
+    await AppCheck.run(project() + '\n' + block('checks', JSON.stringify([track])), io);
+    expect(io.open).toHaveBeenCalledOnce();
+  });
+
+  it('does not attempt a mechanical SQL change for a different failure', async () => {
+    const { io } = harness(labels, project(), { stopped: true });
+    const app = broken();
+    app.act.mockRejectedValue(new Error('no such table: items'));
+    io.open.mockResolvedValueOnce(app);
+    await AppCheck.run(prompt, io);
+    expect(io.open).toHaveBeenCalledOnce();
   });
 });
 

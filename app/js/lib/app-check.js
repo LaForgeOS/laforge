@@ -172,8 +172,24 @@ Default responsive styles are already provided. Omit style.css unless explicitly
       !/\b(npm|package|install|library|dependencies|delete|edit|search|sort|seed|seeded|preload|custom|fields|dropdowns)\b/i.test(request);
   }
 
+  const FILTER_HINTS = ['everything button', 'unfinished button', 'finished button'];
+  const filterRoles = [/^(all|everything)$/i, /^(open|active|pending|unfinished)$/i, /^(closed|completed|finished|inactive|done)$/i];
+
+  // Recover copied examples only from a single explicit three-filter clause.
+  // Don't guess at synonyms, ordering or extra filters.
+  function requestedFilters(request) {
+    const clauses = request.split(/[.!?;\n]/).filter(s => /\bfilters?\b/i.test(s) && s.includes(','));
+    if (clauses.length !== 1) return;
+    const clause = clauses[0].trim();
+    const list = clause.match(/^(?:(?:add|include|offer|provide|show|use)\s+)?(.+?)\s+filters?$/i) ||
+      clause.match(/^filters?\s*(?:are\b|with\b|:)\s*(.+?)(?:\s+buttons?)?$/i);
+    if (!list) return;
+    const labels = list[1].split(/\s*,\s*(?:and\s+)?|\s+and\s+/i);
+    if (labels.length === 3 && filterRoles.every((role, i) => role.test(labels[i]))) return labels;
+  }
+
   const COLLECTION_PLAN = `Plan the requested empty collection. Return ONLY JSON with these keys:
-{"title":"app name","text":"text field label","select":"dropdown label","options":["first option","second option"],"add":"submit button","finish":"mark finished button","undo":"reverse button","filters":["everything button","unfinished button","finished button"]}
+{"title":"app name","text":"text field label","select":"dropdown label","options":["first option","second option"],"add":"submit button","finish":"mark finished button","undo":"reverse button","filters":${JSON.stringify(FILTER_HINTS)}}
 Copy actual labels and all dropdown options in order from the request. For a row button that changes from X to Y, "finish" is the ORIGINAL word X and "undo" is the NEW word Y. Preserve capitalization. Never invent or paraphrase button labels. The total counts unfinished items regardless of filter. If this structure does not fit, return {}. No code or checks.`;
 
   function collectionPlan(raw, request) {
@@ -181,6 +197,12 @@ Copy actual labels and all dropdown options in order from the request. For a row
     const invalid = () => { throw new Error('Use the general planner for this workflow.'); };
     if (!plain(p) || !Array.isArray(p.options) || p.options.length < 2 || p.options.length > 12 ||
         !Array.isArray(p.filters) || p.filters.length !== 3) invalid();
+    const filters = requestedFilters(request);
+    // The planner may copy the whole example or leave "button" on a label.
+    // Require every position to match its own hint or the requested label.
+    if (filters && p.filters.every((value, i) => typeof value === 'string' &&
+        (value === FILTER_HINTS[i] || value.toLowerCase().replace(/ button$/, '') === filters[i].toLowerCase())))
+      p.filters = filters;
     const buttons = [p.add, p.finish, p.undo, ...p.filters];
     const labels = [p.title, p.text, p.select, ...p.options, ...buttons];
     const words = ' ' + request.toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ';
@@ -192,8 +214,8 @@ Copy actual labels and all dropdown options in order from the request. For a row
     if (new Set([...actions, 'load']).size !== actions.length + 1 ||
         p.text.toLowerCase() === p.select.toLowerCase() ||
         !/^(reopen|undo|restore|reactivate)$/.test(undo) ||
-        !/^(all|everything)$/.test(all) || !/^(open|active|pending|unfinished)$/.test(active) ||
-        !/^(closed|completed|finished|inactive|done)$/.test(closed)) invalid();
+        !filterRoles.every((role, i) => role.test(p.filters[i])) ||
+        (filters && filters.some((label, i) => label.toLowerCase() !== actions[i + 3]))) invalid();
     const sql = 'SELECT id, label, choice, done FROM items ORDER BY id';
     const rows = [];
     const checks = [];
@@ -221,7 +243,7 @@ Copy actual labels and all dropdown options in order from the request. For a row
     step(undo, { id: '2' });
     const guide = `Implement the complete working app in SQL and JavaScript. Use built-in responsive styles. No package.json or CSS.
 schema.sql creates items(id INTEGER PRIMARY KEY, label TEXT, choice TEXT, done INTEGER DEFAULT 0).
-server.js exports async function handle(action, fields, db). For "${add}" insert fields.label and fields.choice. For "${finish}" or "${undo}" set done to 1 or 0 respectively WHERE id=? using fields.id. Use await db.run(sql, paramsArray) with ? bindings. Never change data on other actions.
+server.js exports async function handle(action, fields, db). For "${add}" use exactly await db.run("INSERT INTO items (label, choice) VALUES (?, ?)", [fields.label, fields.choice]); done defaults to 0. For "${finish}" or "${undo}" set done to 1 or 0 respectively WHERE id=? using fields.id. Use await db.run(sql, paramsArray) with ? bindings. Never change data on other actions.
 End handle with this exact code outside the write branches. Every action reaches it, including "load" and "${all}". No earlier returns or stored filter.
   const allRows = await db.all("${sql}");
   const unfinished = allRows.filter(row => row.done === 0);
@@ -368,6 +390,36 @@ Only data-action and data-id are allowed data attributes. No style, event handle
     return { files: source(edited), fixes };
   }
 
+  function correctCollection(files, checks, failure) {
+    // An unclosed select label can pull the list buttons into the required
+    // form. Only close the unique static label after both adds succeeded.
+    if (failure.form && failure.action === checks[2].action) {
+      const view = files['view.js'];
+      if (view.match(/<form\b/gi)?.length !== 1 || view.match(/<label\b/gi)?.length !== 2 ||
+          view.match(/<\/label>/gi)?.length !== 1 || view.match(/<select\b/gi)?.length !== 1) return;
+      const label = /<label>[a-z0-9 ]+<select name=["']choice["']>\s*(?:<option>[a-z0-9 ]+<\/option>\s*){2,12}<\/select>(?=\s*<button type=["']submit["']>)/i;
+      if (!label.test(view)) return;
+      const edited = { ...files, 'view.js': view.replace(label, '$&</label>') };
+      if (JSON.stringify(edited).length > 80000) return;
+      return { files: source(edited), fixes: ['close dropdown label'] };
+    }
+    // A generated insert can list the defaulted status column while binding
+    // only the two form fields. Match just this first write in the known schema.
+    const action = checks[0].action;
+    if (!failure.insertArity || failure.action !== action) return;
+    const compact = s => normalize(s).replace(/ *([(),]) */g, '$1').replace(/;$/, '');
+    const schema = compact(files['schema.sql']);
+    if (!/^CREATE TABLE (?:IF NOT EXISTS )?items\(id INTEGER PRIMARY KEY(?: AUTOINCREMENT)?,label TEXT(?: NOT NULL)?,choice TEXT(?: NOT NULL)?,done INTEGER(?: NOT NULL)? DEFAULT 0\)$/i.test(schema)) return;
+    const server = files['server.js'];
+    if (server.match(/\binsert\s+into\b/gi)?.length !== 1) return;
+    const branch = /^\s*export\s+async\s+function\s+handle\s*\(\s*action\s*,\s*fields\s*,\s*db\s*\)\s*\{\s*if\s*\(\s*action\s*===\s*(["'])([a-z]+)\1\s*\)\s*\{\s*/.exec(server);
+    if (!branch || branch[2] !== action) return;
+    const write = /^await\s+db\.run\s*\(\s*(["'\x60])([^"'\x60]+)\1\s*,\s*\[\s*fields\.label\s*,\s*fields\.choice\s*\]\s*\)\s*;?\s*\}/.exec(server.slice(branch[0].length));
+    if (!write || compact(write[2]).toLowerCase() !== 'insert into items(label,choice,done)values(?,?)') return;
+    const sql = write[2].replace(/,\s*done\s*\)/i, ')');
+    return { files: source({ ...files, 'server.js': server.replace(write[2], sql) }), fixes: ['use default item status'] };
+  }
+
   async function test(files, checks, io, stop) {
     const lines = [];
     let stoppedAt;
@@ -452,6 +504,8 @@ Only data-action and data-id are allowed data attributes. No style, event handle
       lines.push('FAIL  ' + (current?.action || 'startup') + ' · ' + failure);
       if (current) {
         stoppedAt = { action: current.action, json: failure.includes('Expected plain JSON data with finite numbers'),
+          form: lines.length === 3 && passed === 2 && failure === 'The form did not submit. Check the required fields.',
+          insertArity: lines.length === 1 && failure === '2 values for 3 columns',
           lodash: /_ is not defined|Can't find variable: _/.test(failure) };
         if (stoppedAt.json) lines.push('Check that handle returns JSON after every action. A missing return gives undefined. Put the final read and return after the write block, outside any load condition.');
         if (stoppedAt.lodash) lines.push('If using _.escape, import _ from "lodash" in view.js.');
@@ -526,16 +580,19 @@ Only data-action and data-id are allowed data attributes. No style, event handle
     const format = output.startsWith('Project format error.') ? output.split('\n')[0] + '\n' : '';
     const error = short(format + ((issues.length ? issues : failures).slice(0, 3).join('\n') || output), 750);
     const literal = /Unsupported (element|attribute) in view/i.test(error);
+    const insertMismatch = guide && /^FAIL  [a-z]+ · \d+ values? for \d+ columns?$/im.test(error);
     let path;
     if (literal || /_ is not defined/.test(error) ||
         (guide && /No available button|No field named|Invalid value for|form did not submit/.test(error)))
       path = 'view.js';
-    else if (guide && /SQLite .*\(expected|expected to hide|Expected plain JSON|missing "[^"]+: \d/.test(error))
+    else if (insertMismatch || (guide && /SQLite .*\(expected|expected to hide|Expected plain JSON|missing "[^"]+: \d/.test(error)))
       path = 'server.js';
     else if (guide && /missing |Accessibility|Screenshot/.test(error))
       path = 'view.js';
     if (!path) return;
     let hint = 'Query all rows after any write. Count before filtering. Return the expected state on every path.';
+    if (insertMismatch)
+      hint = 'Match each INSERT column to one value and each placeholder to one binding. Omit the defaulted done column when binding only label and choice.';
     if (path === 'view.js') {
       hint = 'Use import _ from "lodash" and escape each user string at HTML insertion with _.escape(value). No style, event handlers or data attributes except data-action and data-id. Preserve all existing controls.';
       if (/label/i.test(issues.join(' ')) || /form did not submit/.test(error))
@@ -659,11 +716,13 @@ Return ONLY one complete file in a fenced block starting with \`\`\`js ${path}. 
         const runtime = packages ? { ...io, open: project => io.open(project, packages) } : io;
         let result = await verify(files, uiBase || baseline, checks, runtime, stop, !!uiBase);
         stop();
-        // Only try mechanical fixes on freshly generated simple lists.
+        // Only try mechanical fixes on freshly generated lists and collections.
         // Accept the edit only if every frozen check passes on clean SQLite.
         let corrected = false;
-        if (simple && !uiBase && result.stoppedAt) {
-          const edit = correctList(result.files, list, result.stoppedAt);
+        if ((simple || workflow) && !uiBase && result.stoppedAt) {
+          const edit = workflow
+            ? correctCollection(result.files, checks, result.stoppedAt)
+            : correctList(result.files, list, result.stoppedAt);
           if (edit) {
             io.step({ title: 'Before local repair · ' + result.passed + '/' + checks.length + ' app checks passed', output: result.output }, true);
             const retry = await test(edit.files, checks, runtime, stop);
