@@ -114,6 +114,167 @@ afterEach(() => {
   el?.remove();
 });
 
+describe('NICE-1 feedback entry', () => {
+  const model = 'gemini-2-5-flash';
+  const answer = { text: 'Private reply', done: true, calls: [{ model }], steps: [{ action: null, observation: null }] };
+  const actions = () => [...el.querySelectorAll('.nc-reply-acts [data-act^="feedback-"]')];
+  const open = (options = {}) => {
+    const chat = ChatStore.createChat({ model, ...options });
+    mount('/chat/' + chat.id, { id: chat.id });
+    return chat;
+  };
+  const ask = async (text, result = answer) => {
+    const previous = el.querySelectorAll('.nc-msg-assistant').length;
+    replies.push(result);
+    type(text);
+    send();
+    await settle();
+    expect(el.querySelectorAll('.nc-msg-assistant:not(.is-pending)')).toHaveLength(previous + 1);
+    expect(calls.at(-1).prompt).toContain(text);
+  };
+  beforeEach(() => vi.stubGlobal('ConsentPrompt', { feedback: vi.fn() }));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('opens review on click with just the rating, immediate question, hosted slug and account', async () => {
+    const chat = open();
+    await ask('Earlier question');
+    await ask('What is 2 + 2?');
+    const [first, , up, down] = actions();
+    expect(up.getAttribute('aria-label')).toBe('Helpful reply');
+    expect(down.getAttribute('aria-label')).toBe('Unhelpful reply');
+    expect(up.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(ConsentPrompt.feedback).not.toHaveBeenCalled();
+    const before = JSON.stringify(ChatStore.messages(chat.id));
+    up.click();
+    down.click();
+    first.click();
+    expect(ConsentPrompt.feedback.mock.calls).toEqual([
+      [{ rating: 'up', question: 'What is 2 + 2?', model, userId: 'u1' }, up],
+      [{ rating: 'down', question: 'What is 2 + 2?', model, userId: 'u1' }, down],
+      [{ rating: 'up', question: 'Earlier question', model, userId: 'u1' }, first],
+    ]);
+    expect(JSON.stringify(ChatStore.messages(chat.id))).toBe(before);
+    expect(before).not.toMatch(/feedback|rating/i);
+  });
+
+  it.each(['temporary', 'project', 'memory', 'file', 'connectors', 'search', 'anonymous'])('excludes %s context', async kind => {
+    if (kind === 'memory') MemoryStore.add('Private note');
+    if (kind === 'anonymous') State.set('user', { id: 'anon', is_anonymous: true });
+    const chat = open({ temporary: kind === 'temporary', projectId: kind === 'project' ? ChatStore.createProject('Private').id : null });
+    if (kind === 'file') await addFile(new File(['private'], 'notes.txt', { type: 'text/plain' }));
+    if (kind === 'connectors') {
+      State.set('mcp_connections', [{ id: 'private', catalog_id: 'example', name: 'Example', status: 'connected',
+        available_tools: ['read'], tool_definitions: { read: { description: 'Read', inputSchema: {} } } }]);
+      ChatStore.setChatConnectors(chat.id, ['private']);
+    }
+    if (kind === 'search') ChatStore.setChatBrowse(chat.id, true);
+    await ask('Question');
+    expect(actions()).toHaveLength(0);
+    if (kind === 'connectors' || kind === 'search') {
+      ChatStore.setChatConnectors(chat.id, []);
+      ChatStore.setChatBrowse(chat.id, false);
+      await ask('What about now?');
+      expect(actions()).toHaveLength(0);
+    }
+  });
+
+  it.each([
+    ['unknown model', { calls: [{ model: 'custom-private-model' }] }],
+    ['missing attribution', { calls: [] }],
+    ['multi-step reply', { calls: [{ model }, { model }] }],
+    ['stopped reply', { stopped: true }],
+    ['truncated reply', { cutOff: true }],
+    ['tool result', { steps: [{ action: 'read', observation: 'Private' }] }],
+    ['web sources', { search: { citations: ['private'] } }],
+  ])('does not offer feedback on a %s or its follow-up', async (_, patch) => {
+    open();
+    await ask('First', { ...answer, ...patch });
+    await ask('Follow-up');
+    expect(actions()).toHaveLength(0);
+  });
+
+  it('does not infer eligibility from restored or imported text', async () => {
+    const chat = open();
+    ChatStore.addMessage(chat.id, { role: 'user', text: 'Imported' });
+    ChatStore.addMessage(chat.id, { role: 'assistant', model, text: 'Private' });
+    await ask('Follow-up');
+    expect(actions()).toHaveLength(0);
+  });
+
+  it('excludes a model using a personal key even if the model name matches the catalog', async () => {
+    vi.stubGlobal('OwnKeys', { ...RealOwnKeys, isOwnKey: id => id === model });
+    open();
+    await ask('Question');
+    expect(actions()).toHaveLength(0);
+  });
+
+  it('excludes a dictated question even when the user edits the transcript', async () => {
+    let speech;
+    vi.stubGlobal('webkitSpeechRecognition', class {
+      start() { speech = this; }
+      stop() { this.onend(); }
+    });
+    open();
+    el.querySelector('#nc-mic').click();
+    speech.onresult({ results: [[{ transcript: 'Private' }]] });
+    speech.stop();
+    await ask('Private transcript');
+    expect(actions()).toHaveLength(0);
+  });
+
+  it('excludes a restored draft whose original source is unknown', async () => {
+    const chat = ChatStore.createChat({ model });
+    localStorage.setItem(Utils.KEYS.chatUnsent('u1'), JSON.stringify({ ['chat:' + chat.id]: { text: 'Restored', at: Date.now() } }));
+    mount('/chat/' + chat.id, { id: chat.id });
+    expect(el.querySelector('#nc-input').value).toBe('Restored');
+    await ask('Restored and edited');
+    expect(actions()).toHaveLength(0);
+  });
+
+  it('excludes browser access even after the user stops sharing', async () => {
+    vi.stubGlobal('NiceDesktop', { isDesktop: true, browser: {} });
+    vi.stubGlobal('BrowserPanel', { available: () => true, mount: () => ({ unmount() {}, isVisible: () => true }) });
+    vi.stubGlobal('ChatBrowser', { PROMPT: '', schemas: [], session: () => ({ ids: ['read_page'], stop() {} }) });
+    open();
+    el.querySelector('#nc-access-browser').click();
+    await ask('First');
+    expect(calls[0].opts.tools).toContain('read_page');
+    expect(actions()).toHaveLength(0);
+    el.querySelector('#nc-access-browser').click();
+    await ask('What about now?');
+    expect(calls[1].opts.tools).toEqual([]);
+    expect(actions()).toHaveLength(0);
+  });
+
+  it('does not offer a rating while waiting for an answer or after sign-out', async () => {
+    open();
+    release = 'hold';
+    replies.push(answer);
+    type('Question');
+    send();
+    await settle();
+    expect(el.querySelector('.nc-msg-assistant.is-pending')).toBeTruthy();
+    expect(actions()).toHaveLength(0);
+    State.set('user', null);
+    release();
+    await settle();
+    expect(actions()).toHaveLength(0);
+  });
+
+  it.each(['account', 'question', 'project', 'steps'])('rejects a stale button after %s changes', async kind => {
+    const chat = open();
+    await ask('Original question');
+    const [up] = actions();
+    const [question, reply] = ChatStore.messages(chat.id);
+    if (kind === 'account') State.set('user', { id: 'u2' });
+    if (kind === 'question') question.text = 'Replacement';
+    if (kind === 'project') chat.project_id = 'new-project';
+    if (kind === 'steps') reply.steps = [{ kind: 'search' }];
+    up.click();
+    expect(ConsentPrompt.feedback).not.toHaveBeenCalled();
+  });
+});
+
 describe('NiceChatView', () => {
   it('greets by name on Home', () => {
     mount('/');

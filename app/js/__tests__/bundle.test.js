@@ -125,6 +125,13 @@ describe('the screens that load later', () => {
     const others = onPage.filter(f => !Object.values(LAZY).flat().includes(f) && f !== 'js/nice.js')
       .map(f => ({ f, text: readFileSync(join(ROOT, 'app', f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '') }));
     for (const v of later) {
+      if (v.name === 'ConsentPrompt') {
+        const consumers = [...others, { f: 'js/views/settings.js', text: readFileSync(join(ROOT, 'app/js/views/settings.js'), 'utf8') }]
+          .filter(o => /\bConsentPrompt\b/.test(o.text));
+        expect(consumers.map(o => o.f).sort()).toEqual(['js/views/nice-chat.js', 'js/views/settings.js']);
+        for (const consumer of consumers) expect(consumer.text).toContain("LazyViews.load('ConsentPrompt')");
+        continue;
+      }
       if (v.name === 'AppWorkbench') {
         const consumers = others.filter(o => /\bApp(Assets|Data|Npm|Runner|Check|Publish|Workbench)\b/.test(o.text));
         expect(consumers.map(o => o.f).sort()).toEqual(['js/lib/chat-store.js', 'js/views/nice-chat.js']);

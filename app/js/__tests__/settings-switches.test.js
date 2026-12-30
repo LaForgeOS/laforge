@@ -164,7 +164,7 @@ describe('Settings: what a screen reader calls each switch and list', () => {
       const it = el.querySelector(id);
       return [it.getAttribute('aria-label'), it.closest('.settings-row').querySelector('.settings-row-name').textContent];
     });
-    expect(names.map(([said]) => said)).toEqual(['Push notifications', 'Notice length', 'High contrast', 'Help improve LaForge']);
+    expect(names.map(([said]) => said)).toEqual(['Push notifications', 'Notice length', 'High contrast', 'Help improve NICE-1']);
     names.forEach(([said, shown]) => expect(said).toBe(shown));
   });
 });
@@ -204,9 +204,9 @@ describe('Settings: Sound Effects', () => {
 describe('Settings: its words', () => {
   it('has names in sentence case, and names no site a LaForge user has not heard of', async () => {
     const { el } = await mountView(SettingsView, { state: { user: USER } });
-    const names = [...el.querySelectorAll('.settings-row-name, .settings-section-title')].map(n => n.textContent.replace('LaForge', '').trim());
+    const names = [...el.querySelectorAll('.settings-row-name, .settings-section-title')].map(n => n.textContent.replace(/LaForge|NICE-1/g, '').trim());
     expect(names.length).toBeGreaterThan(15);
-    expect(names.filter(n => / [A-Z]/.test(n.replace('Privacy & Data', '')))).toEqual([]);
+    expect(names.filter(n => / [A-Z]/.test(n))).toEqual([]);
     expect(el.textContent).not.toMatch(/High Contrast|nicespaceship\.com|WCAG/);
     vi.stubGlobal('Confirm', { ask: vi.fn(async () => false) });
     document.getElementById('btn-clear-cache').click();

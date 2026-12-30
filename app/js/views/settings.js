@@ -202,22 +202,23 @@ const SettingsView = (() => {
           </div>
         </div>
 
-        <!-- Privacy & Data: shown only to someone who already opted in, so
-             they can opt out. The offer itself waits for wording that fits
-             LaForge (it described missions). -->
-        <div class="settings-section" id="set-privacy-section" hidden>
-          <h3 class="settings-section-title" aria-level="2">Privacy & Data</h3>
+        <section class="settings-section" id="set-privacy-section" aria-labelledby="nice1-settings-title">
+          <h3 class="settings-section-title" id="nice1-settings-title">Privacy &amp; data</h3>
           <div class="settings-row">
             <div class="settings-row-info">
-              <span class="settings-row-name">Help improve LaForge</span>
-              <span class="settings-row-desc">You chose to let NICE SPACESHIP learn from your use to build faster, cheaper models. Turn it off anytime.</span>
+              <span class="settings-row-name">Help improve NICE-1</span>
+              <span class="settings-row-desc" id="nice1-desc">Choose feedback to help evaluate and train LaForge’s own model. You review each contribution before sending it. Chats are never shared automatically for training.</span>
             </div>
             <label class="settings-switch">
-              <input type="checkbox" id="set-training-consent" aria-label="Help improve LaForge" />
+              <input type="checkbox" id="set-training-consent" aria-label="Help improve NICE-1" aria-describedby="nice1-desc" disabled />
               <span class="settings-slider"></span>
             </label>
           </div>
-        </div>
+          <div class="nice1-management">
+            <span class="settings-row-desc" role="status">Checking your preference…</span>
+            <button class="btn btn-sm" id="nice1-manage" hidden>Manage feedback</button>
+          </div>
+        </section>
 
         <!-- Data Management -->
         <div class="settings-section">
@@ -267,7 +268,7 @@ const SettingsView = (() => {
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Delete account</span>
-              <span class="settings-row-desc">Permanently delete your account and all your data. This cannot be undone. Export your data first if you want a copy.</span>
+              <span class="settings-row-desc">Permanently delete your account and the data saved with it. This cannot be undone. Export your data first if you want a copy.</span>
             </div>
             <button class="btn btn-sm btn-danger" id="btn-delete-account">Delete</button>
           </div>
@@ -288,7 +289,7 @@ const SettingsView = (() => {
               </button>
             </div>
             <div class="modal-body">
-              <p class="settings-row-desc">This permanently deletes your account and what is saved with it, including your chats, connections and billing records. <strong>This cannot be undone.</strong></p>
+              <p class="settings-row-desc">This permanently deletes your account and what is saved with it, including your chats, NICE-1 feedback, connections and billing records. <strong>This cannot be undone.</strong></p>
               <p class="settings-row-desc" id="delete-account-device">LaForge will also try to clear chats, files, pictures and settings for every account used in this ${Utils.here()}.${window.NiceDesktop && window.NiceDesktop.isDesktop ? ' Your own API keys stay in the app; remove them on Models &gt; Keys.' : ''}</p>
               <form id="delete-account-form" class="auth-form">
                 <div class="auth-field">
@@ -312,7 +313,27 @@ const SettingsView = (() => {
     _paintPush();
     _paintBalance();
     _loadSubscriptionData();
-    _loadConsent();
+    _loadFeedback(el.querySelector('#set-privacy-section'), user.id);
+  }
+
+  async function _loadFeedback(section, id) {
+    if (!section) return;
+    if (typeof ConsentPrompt === 'undefined') {
+      try { await LazyViews.load('ConsentPrompt'); }
+      catch {
+        section.querySelector('[role=status]').textContent = 'Couldn’t load your feedback settings.';
+        const retry = section.querySelector('#nice1-manage');
+        retry.hidden = false;
+        retry.textContent = 'Retry';
+        retry.onclick = () => {
+          retry.hidden = true;
+          retry.onclick = null;
+          _loadFeedback(section, id);
+        };
+        return;
+      }
+    }
+    if (section.isConnected && State.get('user')?.id === id) ConsentPrompt.mount(section, id);
   }
 
   function _fontName() {
@@ -551,29 +572,6 @@ const SettingsView = (() => {
       if (!_saveSettings(s)) e.target.value = String(_getSettings().toastDuration || 5);
     });
 
-    // Training-data consent — write straight to the profiles row.
-    document.getElementById('set-training-consent')?.addEventListener('change', async (e) => {
-      const user = State.get('user');
-      if (!user || typeof SB === 'undefined' || !SB.isReady()) return;
-      const on = e.target.checked;
-      try {
-        const ok = (typeof ConsentPrompt !== 'undefined') ? await ConsentPrompt.setConsent(on) : false;
-        if (!ok) throw new Error('consent-write-unavailable');
-        if (typeof Notify !== 'undefined') {
-          Notify.send({
-            title: on ? 'Thanks for helping improve LaForge' : 'Data sharing off',
-            message: on ? 'Sharing is back on.' : 'NICE SPACESHIP will no longer learn from your use.',
-            type: 'system',
-          });
-        }
-      } catch (err) {
-        e.target.checked = !on; // revert on failure
-        if (typeof Notify !== 'undefined') {
-          Notify.send({ title: 'Update failed', message: 'Could not save preference. Try again.', type: 'agent_error' });
-        }
-      }
-    });
-
     // Reset
     // Both redraw only if Settings is still the page showing: the question
     // can be answered after the user has gone elsewhere, and the router
@@ -745,19 +743,6 @@ const SettingsView = (() => {
     let said = '';
     try { said = (await res.json()).error; } catch { /* not the server's own words */ }
     return Utils.plainError(said, 'Your account was not deleted. Try again.');
-  }
-
-  // Training-data consent is persisted on the profiles row, not localStorage —
-  // it is a server-enforced grant, so the DB is the source of truth.
-  async function _loadConsent() {
-    const cb = document.getElementById('set-training-consent');
-    const user = State.get('user');
-    if (!cb || !user || typeof SB === 'undefined' || !SB.isReady()) return;
-    try {
-      const profile = await SB.db('profiles').get(user.id);
-      cb.checked = !!(profile && profile.training_consent);
-      if (cb.checked) document.getElementById('set-privacy-section')?.removeAttribute('hidden');
-    } catch (e) { /* leave unchecked (opt-in default) on read failure */ }
   }
 
   const PUSH_SAYS = "Alerts when you're in another app, as long as LaForge is open.";
