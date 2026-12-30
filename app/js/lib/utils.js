@@ -164,7 +164,6 @@ const Utils = (() => {
     modelKind: 'nice-model-kind',
     ownModels: 'nice-own-models',
     payWith: 'nice-pay-with',
-    consentPrompted: 'nice-consent-prompted',
     stripeMode: 'nice-stripe-mode',
     settings: 'nice-settings',
     guiSettings: 'nice-gui-settings',

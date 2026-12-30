@@ -40,6 +40,8 @@ const LAZY = {
   CodePanels: ['js/lib/code-git.js', 'js/lib/code-results.js', 'js/lib/code-checks.js', 'js/lib/code-panels.js'],
   // Only opt-in app runs and previews need the app runtime.
   AppWorkbench: ['js/lib/app-assets.js', 'js/lib/app-npm.js', 'js/lib/app-data.js', 'js/lib/app-runner.js', 'js/lib/app-check.js', 'js/lib/app-publish.js', 'js/lib/app-workbench.js'],
+  // Opened from Privacy settings or a reply's feedback buttons.
+  ConsentPrompt: ['js/lib/consent-prompt.js'],
   // Not a screen: the window Font.choose opens over one.
   FontPicker: ['js/lib/font-list.js', 'js/lib/font-picker.js'],
 };

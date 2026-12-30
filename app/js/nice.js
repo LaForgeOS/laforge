@@ -1896,10 +1896,6 @@ const NICE = (() => {
       }
     });
 
-    // The one-time training-data consent ask (ConsentPrompt.init) is off:
-    // its wording covers missions, which LaForge does not have. Settings
-    // shows the toggle only to someone who already opted in.
-
     // Check initial session
     // The stored session can be older than the account: two-step sign-in
     // may have been turned on elsewhere. Check again with the fresh user; a

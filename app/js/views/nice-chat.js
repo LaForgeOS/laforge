@@ -428,6 +428,9 @@ const NiceChatView = (() => {
   const UNSENT_PLACES = 20;   // so many places: those typed in longest ago go first
   const _unsentKey = () => { const u = State.get('user'); return Utils.KEYS.chatUnsent(u && u.id); };
   const _dk = (place) => _unsentKey() + ' ' + place;
+  // Dictation and restored drafts can contain transcripts even after edits.
+  // Exclude those drafts until the composer is cleared. Keep no text here.
+  const _mixedDrafts = new Set();
   // By place: 'chat:' + id, or code changed in the chat that is open (_codePlace).
   const _tempAt = (place) => (place === 'home:' ? _tempDraft
     : !!ChatStore.chat(place.startsWith('chat:') ? place.slice(5) : _route && _route.id)?.temporary);
@@ -448,12 +451,17 @@ const NiceChatView = (() => {
   function _draftText(place) {
     if (Utils.guestOwner(_unsentKey())) return '';
     const k = _dk(place);
-    if (!_draft[k]) { const d = _readUnsent(_unsentKey())[place]; _draft[k] = d ? d.text : ''; }
+    if (!_draft[k]) {
+      const d = _readUnsent(_unsentKey())[place];
+      _draft[k] = d ? d.text : '';
+      if (d) _mixedDrafts.add(k);
+    }
     return _draft[k] || '';
   }
   function _setDraft(place, text) {
     const t = String(text == null ? '' : text);
     _draft[_dk(place)] = t;
+    if (!t) _mixedDrafts.delete(_dk(place));
     const key = _unsentKey();
     if (Utils.guestOwner(key)) return;
     const all = _readUnsent(key);
@@ -1348,6 +1356,61 @@ const NiceChatView = (() => {
     if (_el && _route && _route.kind === 'chat' && _shown === 'page') { _paintThread(); _paintPanes(); }
   }
 
+  // Feedback is offered only for plain turns we saw run here. Restoring,
+  // importing or copying messages cannot reconstruct the tools, files or
+  // memory that went into a reply. Never persist this provenance with chats.
+  const _feedbackTurns = new WeakMap();
+  const _hosted = id => typeof ModelCatalog !== 'undefined' && !!ModelCatalog.getById?.(id) && !_onKey(id);
+  const _plainChat = (chat, uid) => uid && uid === _uid() && !State.get('guestMode') && !State.get('user')?.is_anonymous &&
+    chat && !chat.temporary && !chat.project_id && !chat.conductor && !chat.schedule && !chat.image &&
+    !chat.browse && !chat.research && !chat.connectors?.length && !_browserOn();
+  const _plainText = m => m && typeof m.text === 'string' && m.text.trim() && !m.status && !m.cut &&
+    !m.from && !m.verify && !m.appBuild && !m.searchNote && !m.suggest &&
+    !m.files?.length && !m.images?.length && !m.pages?.length && !m.chats?.length && !m.steps?.length && !m.sources?.length;
+
+  function _feedbackTurn(chat, m) {
+    const turn = _feedbackTurns.get(m);
+    return turn && _plainChat(chat, turn.userId) && m.role === 'assistant' && _plainText(m) &&
+      turn.model === m.model && _hosted(m.model) && _plainText(turn.asked) &&
+      turn.asked.role === 'user' && turn.asked.text === turn.question ? turn : null;
+  }
+
+  // Every earlier pair must also be known, even if the user subsequently
+  // turned a connector off or moved the chat out of a project.
+  function _plainHistory(chat, msgs, end) {
+    if (end < 0 || end % 2) return false;
+    for (let i = 0; i < end; i += 2) {
+      if (_feedbackTurn(chat, msgs[i + 1])?.asked !== msgs[i]) return false;
+    }
+    return true;
+  }
+
+  function _feedbackActions(chat, m) {
+    if (!_feedbackTurn(chat, m)) return '';
+    const thumb = (rating, label) => `<button type="button" class="nc-msg-act" data-act="feedback-${rating}" data-id="${_attr(m.id)}" aria-haspopup="dialog" aria-label="${label}" title="${label} · Review NICE-1 feedback">
+      <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true">
+        <path${rating === 'down' ? ' transform="rotate(180 12 12)"' : ''} d="M7 10H3v11h4zm0 0 5-8c3 0 3 3 2 7h5a2 2 0 0 1 2 2.5l-1.7 7.7a2.3 2.3 0 0 1-2.3 1.8H7"/>
+      </svg></button>`;
+    return thumb('up', 'Helpful reply') + thumb('down', 'Unhelpful reply');
+  }
+
+  async function _reviewFeedback(chatId, btn) {
+    const uid = _uid();
+    if (typeof ConsentPrompt === 'undefined') {
+      try { await LazyViews.load('ConsentPrompt'); }
+      catch { _tell('Could not open feedback', 'Check your connection and try again.'); return; }
+    }
+    if (uid !== _uid() || !btn.isConnected || _route?.kind !== 'chat' || _route.id !== chatId ||
+        _turns.has(chatId) || _editing || btn.closest('.nc-msg-assistant')?.dataset.id !== btn.dataset.id) return;
+    const chat = ChatStore.chat(chatId);
+    const msgs = ChatStore.messages(chatId);
+    const at = msgs.findIndex(m => m.id === btn.dataset.id);
+    const turn = _feedbackTurn(chat, msgs[at]);
+    if (!turn || turn.asked !== msgs[at - 1] || !_plainHistory(chat, msgs, at - 1)) return;
+    const { question, model, userId } = turn;
+    ConsentPrompt.feedback({ rating: btn.dataset.act === 'feedback-up' ? 'up' : 'down', question, model, userId }, btn);
+  }
+
   // pane: the message stands in a pane beside the conductor. Retry, Edit
   // and a code block's panel belong to the chat's own page (the pane's
   // title opens it), so a pane leaves them out; Copy and Read aloud stay.
@@ -1401,8 +1464,9 @@ const NiceChatView = (() => {
     const said = (!m.status || m.status === 'stopped') && !!String(m.text || '').trim();
     const copy = said ? `<button type="button" class="nc-msg-act" data-act="copy-reply" data-id="${_attr(m.id)}" title="Copy this reply">${Utils.icon('file', 'icon-xs')}<span>Copy</span></button>` : '';
     const read = said && _canRead() ? _readActHTML(m) : '';
+    const feedback = !pane && said ? _feedbackActions(chat, m) : '';
     const more = pane || m.status === 'pending' ? '' : `<button type="button" class="nc-msg-act nc-msg-more" data-act="details" data-id="${_attr(m.id)}" aria-haspopup="dialog" aria-label="Details: model, tokens and cost" title="Details">${Utils.icon('more', 'icon-sm')}</button>`;
-    const acts = copy || more ? `<div class="nc-msg-acts nc-reply-acts">${copy}${read}${more}</div>` : '';
+    const acts = copy || more ? `<div class="nc-msg-acts nc-reply-acts">${copy}${read}${feedback}${more}</div>` : '';
     const used = pane ? [] : _usedRows(m);
     const state = m.status === 'pending' ? ' is-pending' + (used.some(u => u.state === 'live') ? ' is-asking' : '') : '';
     return `<div class="nc-msg nc-msg-assistant${state}" data-id="${_attr(m.id)}">${who}${steps}${_usedHTML(used)}${body}${acts}</div>`;
@@ -2642,6 +2706,7 @@ const NiceChatView = (() => {
     }
     else if (btn.dataset.act === 'speak') _readAloud(chatId, btn.dataset.id);
     else if (btn.dataset.act === 'copy-reply') _copyReply(chatId, btn.dataset.id, btn);
+    else if (!pane && (btn.dataset.act === 'feedback-up' || btn.dataset.act === 'feedback-down')) _reviewFeedback(chatId, btn);
     else if (btn.dataset.act === 'details') _openDetails(chatId, btn.dataset.id);
     else if (btn.dataset.act === 'about') { const msg = btn.closest('.nc-msg'); _setAbout(msg, !msg.classList.contains('is-open')); }
     else if (btn.dataset.act === 'edit') _startEdit(_route.id, btn.dataset.id);
@@ -2904,6 +2969,7 @@ const NiceChatView = (() => {
       const at = [box.selectionStart, box.selectionEnd], typing = at[1] < box.value.length;
       wrote = box.value = base + (base && said ? ' ' : '') + said;
       if (typing) box.setSelectionRange(at[0], at[1]);
+      _mixedDrafts.add(_dk(_place()));
       _setDraft(_place(), box.value);
       _grow(box);
     };
@@ -3329,6 +3395,7 @@ const NiceChatView = (() => {
       return;
     }
     _quoteOk = null;
+    const mixed = _mixedDrafts.has(_dk(place));
     _setDraft(place, '');
     delete _files[place];
     input.value = '';
@@ -3359,7 +3426,7 @@ const NiceChatView = (() => {
     if (verify) { _verifyDraft.delete(_dk(place)); _paintOn(); }
     const sent = ChatStore.addMessage(chatId, { role: 'user', text, verify, files: files.map(f => ({ name: f.name, kind: f.kind })) });
     if (sent && files.length) _keepFiles(chatId, sent.id, files);
-    _reply(chatId, model, null);
+    _reply(chatId, model, null, mixed ? null : sent);
     _showSent(chatId);
     if (_route.kind !== 'chat') {
       _focusChat = chatId;
@@ -4089,11 +4156,12 @@ const NiceChatView = (() => {
     });
   }
 
-  async function _reply(chatId, model, replyId) {
+  async function _reply(chatId, model, replyId, submitted) {
     const pending = replyId
       ? ChatStore.updateMessage(chatId, replyId, { status: 'pending', text: '', model, steps: [], appBuild: null, chats: null, cost: null, costMicros: null, tokensIn: null, tokensOut: null, images: null, cut: false })
       : ChatStore.addMessage(chatId, { role: 'assistant', text: '', model, status: 'pending' });
     if (!pending) return;
+    _feedbackTurns.delete(pending);
     // Open at once, before any text: other tabs leave a reply on its way be.
     ChatStore.saveDraft(chatId, pending.id, '');
     // uid: the account it began in (see the delete listener below).
@@ -4186,6 +4254,13 @@ const NiceChatView = (() => {
         turn.told = turn.read; // by more than the user: a file, a page, another chat
         turn.may = new Set(aloud ? [aloud] : []); // the chats it may write in without asking
 
+        // Only a direct submit from the chat composer. Generated prompts
+        // (including artifact edits), voice, retries and tool runs stay out.
+        const plain = submitted && submitted === asked && submitted === msgs[at - 1] &&
+          _plainChat(chat, turn.uid) && _plainText(asked) && prompt === asked.text && _hosted(model) &&
+          !access && !linked && !linkedTo && !tools.length && !sending?.length && !turn.read &&
+          aloud == null && !_memoryBlock() && _plainHistory(chat, msgs, at - 1);
+
         const convo = AgentExecutor.converse(
           { id: null, name: conductor ? Conductor.name() : 'NICE', config: { llm_engine: model, system_prompt: conductor ? Conductor.systemPrompt({ voice: _spoken.has(chatId) }) + _memoryBlock() : _systemPrompt(search, chat, media) + (research ? RESEARCH_PROMPT : '') + (linkedTo ? _connectorsPrompt(linkedTo) : '') + (browser ? ChatBrowser.PROMPT : '') } },
           {
@@ -4239,6 +4314,11 @@ const NiceChatView = (() => {
           },
         );
         result = await convo.send(prompt + linked, (sending && sending.length ? sending : null) || undefined);
+        if (plain && result?.done && !turn.stop && !result.error && !result.stopped && !result.cutOff &&
+            !result.search && !result.appBuild && !result.images?.length && !result.steps?.some(s => s.action || s.toolId || s.observation) &&
+            result.calls?.length === 1 && _hosted(result.calls[0].model) && _plainChat(ChatStore.chat(chatId), turn.uid)) {
+          _feedbackTurns.set(pending, { userId: turn.uid, asked, question: prompt, model: result.calls[0].model });
+        }
         // A reply it passes on word for word is put in by the app (Conductor.quoted).
         if (conductor && result && !result.error) result = { ...result, text: Conductor.quoted(result.text, !!(result.stopped || result.cutOff)) };
       }
@@ -5094,7 +5174,7 @@ const NiceChatView = (() => {
     _route = null;
   }
 
-  function _resetForTest() { _browserAccess = null; _conducting = null; _turns.clear(); _live.clear(); _draft = {}; _files = {}; _verifyDraft.clear(); _browseDraft = {}; _researchDraft = {}; _imageDraft = {}; _tempDraft = false; _speaking = null; _connectorsDraft = {}; _sideOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); _warming.clear(); _editing = null; _instr = null; _projectMedia.clear(); _pruned = false; _artifact = null; _artifactNext = null; _codeSeq = 0; }
+  function _resetForTest() { _browserAccess = null; _conducting = null; _turns.clear(); _live.clear(); _draft = {}; _mixedDrafts.clear(); _files = {}; _verifyDraft.clear(); _browseDraft = {}; _researchDraft = {}; _imageDraft = {}; _tempDraft = false; _speaking = null; _connectorsDraft = {}; _sideOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); _warming.clear(); _editing = null; _instr = null; _projectMedia.clear(); _pruned = false; _artifact = null; _artifactNext = null; _codeSeq = 0; }
 
   return { title, nameOf, ownHead: true, render, destroy, newProject, newChat, voiceTurn, stopVoiceTurn, _chatMarkdown, _tidyFiles, _resetForTest };
 })();
