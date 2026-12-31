@@ -528,7 +528,7 @@ function _closeCodex(id) {
 function codex(event) {
   const win = mainWindow;
   if (!win || win.isDestroyed() || win.webContents !== event.sender || !win.isVisible()) {
-    throw new CodeHostError('EFORBIDDEN', 'Open LaForge to use Control.');
+    throw new CodeHostError('EFORBIDDEN', 'Open LaForge to use Relay.');
   }
   const id = event.sender.id;
   if (!codexHosts.has(id)) {

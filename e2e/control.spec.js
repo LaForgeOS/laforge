@@ -6,11 +6,22 @@ import { openChat, send } from './verification-chat.js';
 const control = 'https://api.laforgeos.com/functions/v1/control';
 const id = '0705320b-a429-4f2d-ab68-44965316f66d';
 const link = { id, provider:'claude', title:'Game review', connected:true };
+const grok = { ...link, provider:'grok', title:'Grok review' };
+const grokCallback = 'https://grok.com/connectors-oauth-exchange-code/';
 const fixture = 'From the other chat <img src="https://invalid.test/"> & a note';
 const button = (p, key) => p.locator('[data-ctrl="' + key + '"]');
 const go = (p, url) => p.evaluate(hash => Router.navigate(hash), '#/control' + url);
 
-async function setup(page, baseURL, initial = [link]) {
+// Measure contrast after the view has finished fading in.
+async function checkSetup(page) {
+  await page.locator('#app-view').evaluate(async el => {
+    await new Promise(requestAnimationFrame);
+    await Promise.allSettled(el.getAnimations().map(a => a.finished));
+  });
+  expect(await faults(page, 'Setup')).toEqual([]);
+}
+
+async function setup(page, baseURL, initial = [link], { provider = 'claude', legacy = false } = {}) {
   const { calls } = await openChat(page, baseURL, ['Selected reply only']);
   const log = [];
   let links = initial, messages = [], redirect = 'https://example.invalid/incorrect';
@@ -29,6 +40,9 @@ async function setup(page, baseURL, initial = [link]) {
     if (owner !== 'program-e2e') return ok({ links:[] });
     if (action === 'list') return ok({ links });
     if (action === 'create') {
+      if (legacy && body.provider === 'grok') {
+        return route.fulfill({ status:400, headers, json:{ code:'invalid', error:'Check the request and try again.' } });
+      }
       links = [{ id, title:body.title, provider:body.provider, connected:false }];
       return ok({ link:links[0] });
     }
@@ -42,7 +56,7 @@ async function setup(page, baseURL, initial = [link]) {
     if (action === 'unlink') { links = []; return ok({ ok:true }); }
     expect(request.url()).toBe(control);
     expect(request.headers().authorization).toBe('Bearer fixture');
-    if (action === 'authorization') return ok({ provider:'claude' });
+    if (action === 'authorization') return ok({ provider });
     if (action === 'approve' || action === 'deny') return ok({ redirect });
     return route.abort();
   });
@@ -50,14 +64,17 @@ async function setup(page, baseURL, initial = [link]) {
     fetch() { messages[0].status = 'fetched'; }, callback(url) { redirect = url; } };
 }
 
-test('Control opens below Chats, creates a named ChatGPT inbox and clears on an account change', async ({ page, baseURL }) => {
+test('Relay opens below Chats, creates a named ChatGPT inbox and clears on an account change', async ({ page, baseURL }) => {
   const { log } = await setup(page, baseURL, []);
   const groups = await page.locator('#side-ships .side-group-toggle').evaluateAll(rows => rows.map(r => r.dataset.group));
   expect(groups[groups.indexOf('chats') + 1]).toBe('control');
-  // Works even when the mobile drawer starts closed.
-  await page.locator('[data-new="control"]').evaluate(b => b.click());
+  const menu = page.locator('#mobile-sidebar-toggle');
+  if (await menu.isVisible()) await menu.click();
+  await expect(page.locator('#side-group-control')).toHaveText('Relay');
+  await page.getByRole('button', { name:'Add a Relay connection' }).click();
   await expect(button(page,'codex')).toHaveCount(0);
   await button(page,'chatgpt').click();
+  await expect(page).toHaveTitle('Relay — LaForge');
   await page.locator('#ctrl-title').fill('Design <draft>');
   await page.locator('[data-provider="chatgpt"]').click();
   await expect(page.locator('.ctrl-head h2')).toHaveText('Design <draft>');
@@ -65,39 +82,97 @@ test('Control opens below Chats, creates a named ChatGPT inbox and clears on an 
   await expect(page.locator('#ctrl-text')).toHaveCount(0);
   await expect(page.locator('.ctrl-side')).toContainText('Design <draft>');
   expect(log.find(r => r.action === 'create')).toEqual({ owner:'program-e2e', action:'create', provider:'chatgpt', title:'Design <draft>' });
-  expect(await faults(page, 'Setup')).toEqual([]);
+  await checkSetup(page);
   await page.evaluate(() => State.set('user', { id:'second', email:'second@example.invalid' }));
   await expect(page.locator('.ctrl-side')).toHaveCount(0);
   await expect(page.locator('.control-view')).not.toContainText('Design <draft>');
 });
 
-test('only reviewed text leaves a NICE reply and a returned answer stays inert until drafted', async ({ page, baseURL }) => {
-  const f = await setup(page, baseURL);
-  await send(page,'Do not share this prompt');
-  await page.locator('[data-act="control"]').click();
-  await expect(page.locator('.control-view')).toContainText('Where should this go?');
-  await button(page,'open-0').click();
-  await expect(page.locator('#ctrl-text')).toHaveValue('Selected reply only');
-  await page.locator('#ctrl-text').fill('Approved excerpt');
-  await button(page,'review').click();
-  await expect(page.locator('#confirm-msg')).toContainText('Approved excerpt');
-  await page.locator('[data-answer="no"]').click();
-  expect(f.log.some(r => r.action === 'send')).toBe(false);
-  await button(page,'review').click();
-  await page.locator('[data-answer="yes"]').click();
-  await expect(button(page,'cancel')).toBeVisible();
-  expect(f.log.filter(r => r.action === 'send')).toEqual([{ owner:'program-e2e', linkId:id,
-    requestId:expect.stringMatching(/^[a-f0-9-]{36}$/), text:'Approved excerpt', action:'send' }]);
-  f.fetch();
-  await expect(page.locator('.ctrl-note')).toContainText('fetched your message');
-  f.answer();
-  await button(page,'reload').click();
-  await expect(page.locator('.ctrl-answer p')).toHaveText(fixture);
-  await expect(page.locator('.ctrl-answer img')).toHaveCount(0);
-  await button(page,'draft-0').click();
-  await expect(page.locator('#nc-input')).toHaveValue('Reply from Claude (external content)\n\n' + fixture);
-  expect(f.calls).toHaveLength(1);
+test('Grok setup uses a custom connector and waits for authorization before sending', async ({ page, baseURL }) => {
+  const { log } = await setup(page, baseURL, []);
+  await go(page,'/new');
+  await button(page,'grok').click();
+  await page.locator('#ctrl-title').fill('Project review');
+  await page.locator('[data-provider="grok"]').click();
+  await expect(page.locator('.ctrl-head h2')).toContainText('Project review');
+  await expect(page.locator('.ctrl-meta')).toContainText('Setup needed');
+  await expect(page.locator('.ctrl-note a')).toHaveAttribute('href', 'https://grok.com/connectors');
+  await expect(page.locator('.ctrl-note')).toContainText('Add a custom connector');
+  await expect(page.locator('.ctrl-note')).toContainText('New Connector → Custom');
+  await expect(page.locator('.ctrl-note')).toContainText('In Add MCP Server, name it LaForge');
+  await expect(page.locator('.ctrl-note')).toContainText('OAuth with PKCE');
+  await expect(page.locator('.ctrl-note')).toContainText('laforge-control-grok');
+  await expect(page.locator('.ctrl-address code')).toHaveText(control + '/mcp');
+  await expect(page.locator('#ctrl-text')).toHaveCount(0);
+  expect(log.filter(r => r.action === 'create')).toEqual([{ action:'create', owner:'program-e2e', provider:'grok', title:'Project review' }]);
+  await checkSetup(page);
 });
+
+test('an older server cannot silently create a different inbox for Grok', async ({ page, baseURL }) => {
+  const { log } = await setup(page, baseURL, [], { legacy:true });
+  await go(page,'/new');
+  await button(page,'grok').click();
+  await page.locator('#ctrl-title').fill('Design review');
+  await page.locator('[data-provider="grok"]').click();
+  await expect(page.locator('.ctrl-error')).toContainText('Grok inboxes are unavailable');
+  await expect(page.locator('#ctrl-title')).toHaveValue('Design review');
+  await expect(page.locator('.ctrl-side')).toHaveCount(0);
+  expect(log.filter(r => r.action === 'create').map(r => r.provider)).toEqual(['grok']);
+  await button(page,'choose').click();
+  await expect(button(page,'claude')).toBeVisible();
+  await expect(button(page,'chatgpt')).toBeVisible();
+});
+
+test('desktop Relay offers local Codex threads alongside the three shared inboxes', async ({ page, baseURL }) => {
+  await setup(page, baseURL, []);
+  await page.evaluate(() => {
+    window.NiceDesktop = { codex: { list: async () => ({ threads:[{ id:'local-fixture', title:'Local design' }] }) } };
+  });
+  await go(page,'/new');
+  await expect(page.locator('.ctrl-row b')).toHaveText(['Claude', 'ChatGPT', 'Grok', 'Codex']);
+  await button(page,'codex').click();
+  await expect(button(page,'thread')).toContainText('Local design');
+});
+
+for (const [name, inbox] of [['Claude',link], ['Grok',grok]]) {
+  test(`only reviewed text reaches ${name} and a returned answer stays inert until drafted`, async ({ page, baseURL }) => {
+    const f = await setup(page, baseURL, [inbox]);
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', { configurable:true, value:{ writeText: async text => { window.copied = text; } } });
+    });
+    await send(page,'Do not share this prompt');
+    await expect(page.locator('[data-act="control"]')).toHaveText('Relay');
+    await page.locator('[data-act="control"]').click();
+    await expect(page.locator('.control-view')).toContainText('Where should this go?');
+    await button(page,'open-0').click();
+    await expect(page.locator('#ctrl-text')).toHaveValue('Selected reply only');
+    await page.locator('#ctrl-text').fill('Approved excerpt');
+    await button(page,'review').click();
+    await expect(page.locator('.confirm-box .modal-title')).toHaveText('Share with ' + name + '?');
+    await expect(page.locator('#confirm-msg')).toContainText('Approved excerpt');
+    await page.locator('[data-answer="no"]').click();
+    expect(f.log.some(r => r.action === 'send')).toBe(false);
+    await button(page,'review').click();
+    await page.locator('[data-answer="yes"]').click();
+    await expect(button(page,'cancel')).toBeVisible();
+    expect(f.log.filter(r => r.action === 'send')).toEqual([{ owner:'program-e2e', linkId:id,
+      requestId:expect.stringMatching(/^[a-f0-9-]{36}$/), text:'Approved excerpt', action:'send' }]);
+    await button(page,'instructions').click();
+    await expect(button(page,'instructions')).toHaveText('Copied');
+    const prompt = await page.evaluate(() => window.copied);
+    expect(prompt).toMatch(/control_fetch.*control_reply.*messageId/);
+    expect(prompt).not.toMatch(/Approved excerpt|Selected reply only|Do not share/);
+    f.fetch();
+    await expect(page.locator('.ctrl-note')).toContainText('fetched your message');
+    f.answer();
+    await button(page,'reload').click();
+    await expect(page.locator('.ctrl-answer p')).toHaveText(fixture);
+    await expect(page.locator('.ctrl-answer img')).toHaveCount(0);
+    await button(page,'draft-0').click();
+    await expect(page.locator('#nc-input')).toHaveValue('Reply from ' + name + ' (external content)\n\n' + fixture);
+    expect(f.calls).toHaveLength(1);
+  });
+}
 
 test('cancel and unlink require confirmation and revoke the displayed link', async ({ page, baseURL }) => {
   const f = await setup(page, baseURL);
@@ -134,6 +209,39 @@ test('browser consent requires one matching inbox and blocks unexpected callback
   await expect(page.locator('body')).toHaveText('Declined');
 });
 
+test('Grok consent offers only Grok inboxes and accepts only its exact callback', async ({ page, baseURL }) => {
+  const f = await setup(page, baseURL, [{ ...link, id:'other' }, { ...grok, connected:false }], { provider:'grok' });
+  const ticket = 'G'.repeat(43);
+  const params = '?iss=' + encodeURIComponent(control) + '&state=fixture&code=fixture';
+  await go(page, '/approve/' + ticket);
+  await expect(page.locator('.control-view h2')).toContainText('Connect Grok?');
+  await expect(page.locator('#ctrl-pick option')).toHaveText(['Select an inbox', 'Grok review · ' + id.slice(0,8)]);
+  await expect(button(page,'approve')).toBeDisabled();
+  await page.locator('#ctrl-pick').selectOption('0');
+  f.callback(grokCallback.slice(0,-1) + params);
+  await button(page,'approve').click();
+  await expect(page.locator('.ctrl-error')).toContainText('Invalid provider callback');
+  expect(f.log.find(r => r.action === 'approve')).toEqual({ action:'approve', owner:'program-e2e', ticket, linkId:id });
+  await page.route('https://grok.com/**', route => route.fulfill({ contentType:'text/plain', body:'Approved' }));
+  f.callback(grokCallback + params);
+  await button(page,'approve').click();
+  await expect(page.locator('body')).toHaveText('Approved');
+  await expect(page).toHaveURL(grokCallback + params);
+});
+
+test('Grok cannot grant access to a Claude inbox when no Grok inbox exists', async ({ page, baseURL }) => {
+  const f = await setup(page, baseURL, [link], { provider:'grok' });
+  await go(page, '/approve/' + 'G'.repeat(43));
+  await expect(page.locator('.control-view')).toContainText('Create an inbox in Relay first');
+  await expect(page.locator('#ctrl-pick')).toHaveCount(0);
+  await expect(button(page,'approve')).toHaveCount(0);
+  f.callback(grokCallback + '?error=access_denied&iss=' + encodeURIComponent(control));
+  await page.route('https://grok.com/**', route => route.fulfill({ contentType:'text/plain', body:'Declined' }));
+  await button(page,'deny').click();
+  await expect(page.locator('body')).toHaveText('Declined');
+  expect(f.log.some(r => r.action === 'approve')).toBe(false);
+});
+
 test('a second account cannot send a message under review', async ({ page, baseURL }) => {
   const f = await setup(page, baseURL);
   await go(page,'/' + id);
@@ -168,7 +276,7 @@ test('returning later still respects an existing draft in the source NICE conver
   expect(f.calls).toHaveLength(1);
 });
 
-test('temporary conversations never offer their replies to Control', async ({ page, baseURL }) => {
+test('temporary conversations never offer their replies to Relay', async ({ page, baseURL }) => {
   await setup(page, baseURL);
   await page.evaluate(() => {
     const chat = ChatStore.createChat({ temporary:true });

@@ -1,15 +1,17 @@
 // A remote inbox is shared with one authorized MCP client. It cannot pick a
 // conversation in that client. Only the desktop adapter can resume a thread.
 const ControlView = (() => {
-  const title = 'Control';
+  const title = 'Relay';
   const { esc } = Utils;
-  const { names, endpoint } = Control;
+  const { names, inboxes, endpoint } = Control;
   const go = id => Router.navigate('#/control' + (id ? '/' + encodeURIComponent(id) : ''));
   const callbacks = {
     claude: 'https://claude.ai/api/mcp/auth_callback',
     chatgpt: 'https://chatgpt.com/connector_platform_oauth_redirect',
+    grok: 'https://grok.com/connectors-oauth-exchange-code/',
   };
   const icon = p => p === 'codex' ? Utils.icon('code', 'ctrl-logo')
+    : p === 'grok' ? '<span aria-hidden="true" class="ctrl-logo ctrl-grok">xAI</span>'
     : `<svg aria-hidden="true" class="ctrl-logo ctrl-${p}"><use href="#icon-brand-${p === 'claude' ? 'anthropic' : 'openai'}"/></svg>`;
   const btn = (key, text, primary = false) =>
     `<button type="button" data-ctrl="${key}" class="btn btn-sm${primary ? ' btn-primary' : ''}">${text}</button>`;
@@ -23,7 +25,7 @@ const ControlView = (() => {
     if (!user) throw Error(denied);
     const body = { ...fields, action, owner: user };
     const valid = () => {
-      if (start !== Control.current() || Control.owner() !== user) throw Error('Account changed. Reopen Control.');
+      if (start !== Control.current() || Control.owner() !== user) throw Error('Account changed. Reopen Relay.');
     };
     let result, code;
     if (['authorization', 'approve', 'deny'].includes(action)) {
@@ -57,13 +59,15 @@ const ControlView = (() => {
       unauthenticated: denied, account_changed: denied,
       mfa_required: 'Complete two-step verification, then try again.',
       too_many_links: 'Unlink an unused inbox before adding another.',
-      not_found: 'This link is no longer available. Refresh Control.',
+      not_found: 'This link is no longer available. Refresh Relay.',
       disconnected: 'Reconnect this inbox in the other app first.',
       busy: 'A message is already waiting. Refresh the inbox.',
       conflict: 'This message changed. Refresh the inbox before trying again.',
-      invalid: 'Check the inbox name or message and try again.',
+      invalid: action === 'create' && fields.provider === 'grok'
+        ? 'Grok inboxes are unavailable on this server. Try again later.'
+        : 'Check the inbox name or message and try again.',
     };
-    throw Error(errors[code] || (fields.ticket ? 'This connection request could not be verified. Start again in the other app.' : 'Control could not reach the inbox. Check your connection and try again.'));
+    throw Error(errors[code] || (fields.ticket ? 'This connection request could not be verified. Start again in the other app.' : 'Relay could not reach the inbox. Check your connection and try again.'));
   }
 
   let session = null;
@@ -105,10 +109,13 @@ const ControlView = (() => {
     const confirm = options => Confirm.ask({ ...options, signal });
     const selected = () => draft ? `<div class="ctrl-note">A reply from NICE is ready to review. No files or other messages will be included. ${btn('clear', 'Discard selection')}</div>` : '';
     const name = p => names[p];
-    const instructions = 'Use the LaForge Control connector to fetch my waiting message with control_fetch. Answer it and return your answer with control_reply using the same messageId. Only share your answer.';
+    const instructions = 'Use the LaForge connector to fetch my waiting message with control_fetch. If there is a message, send only your answer back with control_reply using the same messageId. Keep other chats and files private.';
     const setup = p => `<div class="ctrl-note"><b>Connect from ${name(p)}</b>
-      <ol><li>In ${name(p)}, add a custom MCP connector using OAuth with automatic registration and this address.</li></ol>
+      <ol><li>${p === 'grok'
+        ? 'Open <a href="https://grok.com/connectors" target="_blank" rel="noopener noreferrer">Grok Connectors</a> and choose <b>Add a custom connector</b> (or <b>New Connector</b> → <b>Custom</b>). In <b>Add MCP Server</b>, name it <b>LaForge</b> and paste this address.'
+        : 'In ' + name(p) + ', add a custom MCP connector using OAuth with automatic registration and this address.'}</li></ol>
       <div class="ctrl-address"><code>${Control.endpoint}/mcp</code>${btn('copy', 'Copy URL')}</div>
+      ${p === 'grok' ? '<p>Use OAuth with PKCE. If Grok asks for a client ID, enter <code>laforge-control-grok</code>. Leave the client secret blank.</p>' : ''}
       <ol start="2"><li>In the LaForge approval window, choose this inbox. Return here and refresh.</li>
       <li>In the conversation you want to use, enable the connector and ask it to fetch your message and reply.</li></ol>
       <small>Connector access depends on your provider plan and workspace settings.</small></div>`;
@@ -121,7 +128,7 @@ const ControlView = (() => {
         ${!id && links.length ? `<div class="ctrl-list">${links.map((l, i) => row('open-' + i, l.provider, l.title, name(l.provider) + ' · ' + (l.thread ? 'This window' : l.connected ? 'Connected' : 'Setup needed'))).join('')}</div>
         <div class="ctrl-actions">${btn('new', 'Add a connection', true)}${btn('reload', 'Refresh')}</div>` :
         `<p>Send a message to a shared inbox${desk ? ' or continue a local Codex thread' : ''}. You review the text before sharing it.</p>
-        <div class="ctrl-list">${row('claude', 'claude', 'Claude', 'Shared MCP inbox')}${row('chatgpt', 'chatgpt', 'ChatGPT', 'Shared MCP inbox')}${desk ? row('codex', 'codex', 'Codex', 'Choose a thread on this computer') : ''}</div>
+        <div class="ctrl-list">${inboxes.map(p => row(p, p, name(p), 'Shared MCP inbox')).join('')}${desk ? row('codex', 'codex', 'Codex', 'Choose a thread on this computer') : ''}</div>
         ${desk ? '' : '<small>Direct Codex threads are available in the desktop app.</small>'}
         ${!id && Control.owner() ? btn('reload', 'Refresh') : ''}`}`);
       // Resolve the exact row shown even if a later refresh changes order.
@@ -150,8 +157,8 @@ const ControlView = (() => {
         <p>Allow ${name(provider)} to fetch waiting text and return a reply in one inbox. Any chat using this connector could retrieve the waiting message. Your other chats, files and tools stay private.</p>
         ${links.length ? `<div class="ctrl-card"><label for="ctrl-pick">Choose the inbox you created</label>
         <select id="ctrl-pick"><option value="">Select an inbox</option>${links.map((l,i) => `<option value="${i}">${esc(l.title)} · ${esc(l.id.slice(0,8))}${l.connected ? ' · Replace connection' : ''}</option>`).join('')}</select>
-        <small>Replacing a connection cancels its waiting message. You can unlink this inbox in Control.</small></div>` :
-        '<p>Create an inbox in Control first, then restart this connection from the other app.</p>'}
+        <small>Replacing a connection cancels its waiting message. You can unlink this inbox in Relay.</small></div>` :
+        '<p>Create an inbox in Relay first, then restart this connection from the other app.</p>'}
         <div class="ctrl-actions">${btn('deny','Decline')}${links.length ? btn('approve','Allow access',true) : home}</div>`);
       if (links.length) {
         const ok = q('[data-ctrl="approve"]');
@@ -209,7 +216,7 @@ const ControlView = (() => {
         ${connected ? '' : setup(link.provider)}
         ${log ? `<div class="ctrl-log" tabindex="0" aria-label="Recent messages">${log}</div>` : ''}
         ${pending ? `<div class="ctrl-note"><p role="status">${pending.status === 'pending' ? 'Waiting for ' + provider + ' to fetch your message.' : provider + ' fetched your message. Waiting for a reply.'}</p>
-          <p>In ${provider}, ask the chat to use <code>control_fetch</code> and return its answer with <code>control_reply</code>.</p>
+          <p>Enable the LaForge connector in your chosen ${provider} chat, then paste the copied prompt there.</p>
           <div class="ctrl-actions">${btn('cancel', 'Cancel message')}${btn('instructions','Copy prompt')}</div></div>` : connected ? `
         <div class="ctrl-card">
           <label for="ctrl-text">${origin && Control.selection() ? 'Selected text from NICE' : 'Message for ' + provider}</label>
@@ -258,7 +265,7 @@ const ControlView = (() => {
       if (!id) { choose(); if (offline) error('Inboxes could not load. Try Refresh.'); return; }
       link = Control.links().find(l => l.id === id);
       if (!link) {
-        page(home + '<h2>Connection unavailable</h2>' + (!Control.owner() && !id.startsWith('local-') ? signIn : '<p>Refresh Control or choose the thread again.</p>'));
+        page(home + '<h2>Connection unavailable</h2>' + (!Control.owner() && !id.startsWith('local-') ? signIn : '<p>Refresh Relay or choose the thread again.</p>'));
         return;
       }
       let messages;
@@ -306,7 +313,7 @@ const ControlView = (() => {
     }
 
     async function action(key, b) {
-      if (key === 'signin') return AuthModal.open('Sign in to use Control', {show:true});
+      if (key === 'signin') return AuthModal.open('Sign in to use Relay', {show:true});
       if (key === 'clear') { draft = ''; origin = null; Control.clear(); return choose(); }
       if (key === 'choose') return choose();
       if (key === 'new') return go('new');
@@ -317,7 +324,7 @@ const ControlView = (() => {
         return;
       }
       if (key === 'approve' || key === 'deny') return decide(key, b.dataset.link);
-      if (key === 'claude' || key === 'chatgpt') return create(key);
+      if (inboxes.includes(key)) return create(key);
       if (key === 'codex' || key === 'more') return listThreads(key === 'more');
       if (key === 'close') { await Control.closeLocal(); if (live()) choose(); return; }
       if (key === 'thread') return go(Control.linkLocal(b.thread).id);
@@ -348,7 +355,7 @@ const ControlView = (() => {
       try { await fn(); }
       catch (e) {
         if (live()) {
-          if (q('[data-loading]')) page(home + '<h2>Control unavailable</h2>' + btn('reload','Try again'));
+          if (q('[data-loading]')) page(home + '<h2>Relay unavailable</h2>' + btn('reload','Try again'));
           error(e?.message || 'Could not complete that action. Try again.');
         }
       } finally { busy = false; }
@@ -367,7 +374,10 @@ const ControlView = (() => {
       run(async () => {
         const title = q('#ctrl-title').value.trim();
         if (!title) throw Error('Enter a name for this inbox.');
-        const {link} = await call('create',{provider:q('[data-provider]').dataset.provider,title});
+        if (/\p{Cc}/u.test(title)) throw Error('Remove control characters from the inbox name.');
+        const provider = q('[data-provider]').dataset.provider;
+        const { link } = await call('create', { provider, title });
+        if (!link?.id || link.provider !== provider) throw Error('Could not verify the new inbox. Refresh Relay and try again.');
         if (live()) go(link.id);
       });
     }, {signal});
@@ -381,7 +391,7 @@ const ControlView = (() => {
       clearTimeout(timer);
       if (sending) desk.stop(link.thread).catch(() => {});
     }, {once:true});
-    page('<p data-loading role="status">Loading Control…</p>');
+    page('<p data-loading role="status">Loading Relay…</p>');
     run(load);
   }
 

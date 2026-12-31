@@ -1042,7 +1042,7 @@ test.describe('Dashboard', () => {
     await expect(page.locator('#side-ships .side-ship-more[data-folder="f3"]')).toBeFocused();
     expect(await page.evaluate(() => window.__pwned)).toBeUndefined();
     await navigateTo(page, '#/', 'Chat');
-    await expect(page.locator('#side-ships .side-group-hdr h2')).toHaveText(['Projects', 'Chats', 'Control']);
+    await expect(page.locator('#side-ships .side-group-hdr h2')).toHaveText(['Projects', 'Chats', 'Relay']);
     await expect(page.locator('#side-ships .side-folder')).toHaveCount(0);
     await page.evaluate(() => { delete window.NiceDesktop; });
   });
@@ -1057,9 +1057,9 @@ test.describe('Dashboard', () => {
     await expect(page.locator('.nc-greeting')).toHaveText(/^Good (morning|afternoon|evening)/);
     await expect(page.locator('#nc-input')).toHaveAttribute('placeholder', 'Ask NICE…');
     await expect(page.locator('#nice-ai')).toBeHidden();
-    // The switch: NICE on, and the sidebar lists Projects, Chats and Control.
+    // The switch: NICE on, and the sidebar lists Projects, Chats and Relay.
     await expect(page.locator('.app-mode-btn[data-mode="nice"]')).toHaveClass(/\bis-on\b/);
-    await expect(page.locator('#side-ships .side-group-hdr h2')).toHaveText(['Projects', 'Chats', 'Control']);
+    await expect(page.locator('#side-ships .side-group-hdr h2')).toHaveText(['Projects', 'Chats', 'Relay']);
     await expect(page.locator('#side-ships .side-empty')).toHaveText(['No projects yet', 'No chats yet']);
     // A new project opens its page with its name ready to type in place.
     await page.locator('#side-ships .side-group-add[data-new="project"]').click();
@@ -1132,7 +1132,7 @@ test.describe('Dashboard', () => {
     // Settings keeps the mode it was opened from.
     await navigateTo(page, '#/settings', 'Settings');
     await expect(page.locator('.app-mode-btn[data-mode="nice"]')).toHaveClass(/\bis-on\b/);
-    await expect(page.locator('#side-ships .side-group-hdr h2')).toHaveText(['Projects', 'Chats', 'Control']);
+    await expect(page.locator('#side-ships .side-group-hdr h2')).toHaveText(['Projects', 'Chats', 'Relay']);
     await page.evaluate(() => { Theme.set('nice'); });
     expect(errors).toEqual([]);
   });

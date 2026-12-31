@@ -1277,7 +1277,7 @@ const NICE = (() => {
 
   let control;
   async function _refreshControl() {
-    try { await control?.ready?.(); await Control.refresh(); } catch { /* the Control screen offers retry */ }
+    try { await control?.ready?.(); await Control.refresh(); } catch { /* the Relay screen offers retry */ }
   }
 
   async function shareControl(chatId, messageId) {
@@ -1285,13 +1285,13 @@ const NICE = (() => {
     try {
       await control?.ready?.();
       if (user === State.get('user')?.id && location.hash === here) Control.share(chatId, messageId);
-    } catch { Notify.send({ title: 'Could not load Control', message: 'Try again.', type: 'error' }); }
+    } catch { Notify.send({ title: 'Could not load Relay', message: 'Try again.', type: 'error' }); }
   }
 
   function _controlHTML() {
     const links = typeof Control === 'undefined' ? [] : Control.links();
     return `<section class="side-group${_folded('control') ? '' : ' is-open'}" aria-labelledby="side-group-control">
-      ${_groupHdr('control', 'Control', { add: { kind: 'control', label: 'Add a Control connection' } })}
+      ${_groupHdr('control', 'Relay', { add: { kind: 'control', label: 'Add a Relay connection' } })}
       <div class="side-group-list" id="side-group-control-list"${_folded('control') ? ' hidden' : ''}>
         ${links.map(l => `<a class="side-link ctrl-side" href="#/control/${encodeURIComponent(l.id)}">
           <span>${Control.names[l.provider]}</span><span>${Utils.esc(l.title)}</span></a>`).join('')}
@@ -2136,7 +2136,7 @@ const NICE = (() => {
     Router.on('/voice', whole(lazy('VoiceView', 'Voice', () => typeof VoiceView !== 'undefined' ? VoiceView : null))); // A spoken conversation with it
     Router.on('/code', CodeView);
     if (typeof RemoteView !== 'undefined') Router.on('/remote', RemoteView); // Remote: pair a phone, or work a paired computer
-    control = lazy('ControlView', 'Control', () => typeof ControlView !== 'undefined' ? ControlView : null);
+    control = lazy('ControlView', 'Relay', () => typeof ControlView !== 'undefined' ? ControlView : null);
     Router.on('/control', control);
     Router.on('/control/:id', control);
     Router.on('/control/approve/:ticket', control);

@@ -1,7 +1,8 @@
 // Only link metadata belongs in the sidebar. Keep the selected reply and
 // the mapping to local Codex threads in this window, outside chat sync.
 const Control = (() => {
-  const names = { claude: 'Claude', chatgpt: 'ChatGPT', codex: 'Codex' };
+  const names = { claude: 'Claude', chatgpt: 'ChatGPT', grok: 'Grok', codex: 'Codex' };
+  const inboxes = ['claude', 'chatgpt', 'grok'];
   const endpoint = 'https://api.laforgeos.com/functions/v1/control';
   const owner = () => State.get('user')?.id || null;
   const desktop = () => window.NiceDesktop?.codex;
@@ -41,7 +42,7 @@ const Control = (() => {
     const pending = SB.functions.invoke('control', { body: { action: 'list', owner: owner() } }).then(({ data, error }) => {
       if (start !== generation || request !== pending) return;
       if (error || !Array.isArray(data?.links)) throw Error('Could not load inboxes. Refresh to try again.');
-      cloud = data.links.filter(l => ['claude', 'chatgpt'].includes(l.provider));
+      cloud = data.links.filter(l => inboxes.includes(l.provider));
       changed();
     }).finally(() => { if (request === pending) request = null; });
     request = pending;
@@ -80,7 +81,7 @@ const Control = (() => {
 
   init();
   return {
-    names, endpoint, owner, desktop, current: () => generation, refresh, share, linkLocal, forget,
+    names, inboxes, endpoint, owner, desktop, current: () => generation, refresh, share, linkLocal, forget,
     links: () => [...cloud, ...local], selection: () => selection,
     clear: () => { selection = null; },
     remember(link, message, chat) {
