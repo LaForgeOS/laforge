@@ -20,6 +20,8 @@ function start(phone) {
     <a href="#/voice" class="side-voice" id="voice"></a>
     <button class="side-group-toggle" id="fold">Projects</button>
     <button class="side-group-add" data-new="project" id="add-project">+</button>
+    <button class="side-group-add" data-new="control" id="add-control">+</button>
+    <a href="#/control/thread" class="side-link" id="control-link">Codex</a>
     <button class="side-group-add" data-new="chat" id="add-chat">+</button>
     <a href="#/chat/1" class="side-link" id="chat"><span id="chat-name">Milk</span></a><button class="side-ship-more" id="more"></button>
     <a href="#/code?folder=1" class="side-link side-folder"><span id="folder-name">site</span></a>
@@ -42,7 +44,7 @@ describe('picking something in the sidebar', () => {
   });
 
   for (const phone of [false, true]) {
-    for (const id of ['chat-name', 'folder-name', 'open-folder', 'voice', 'add-chat', 'settings', 'me']) {
+    for (const id of ['chat-name', 'folder-name', 'open-folder', 'voice', 'add-chat', 'add-control', 'control-link', 'settings', 'me']) {
       it(`${id} ${phone ? 'closes the drawer' : 'keeps the docked sidebar open'}`, () => {
         start(phone);
         click(id);

@@ -46,6 +46,8 @@ describe('What a log keeps of the page\'s address', () => {
   it('is the route without what follows it, and never a sign-in\'s keys', () => {
     const says = (hash) => Utils.loggedPath(hash);
     expect(says('#/project/p1')).toBe('/project/p1');
+    expect(says('#/control/approve/private-ticket')).toBe('/control');
+    expect(says('#/control/local-private-thread')).toBe('/control');
     expect(says('#/docs?s=voice')).toBe('/docs');
     expect(says('#/shared/' + CHAT)).toBe('/shared');
     expect(says('#access_token=secret&refresh_token=more')).toBe('/');

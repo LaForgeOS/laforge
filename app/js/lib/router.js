@@ -226,8 +226,9 @@ const Router = (() => {
      its page is still the one showing. */
   function _draw(view, params, p, back) {
     const fail = (err) => {
-      console.error('[NICE] View render error on %s:', p, err);
-      if (_currentView === view) _showError(p, err);
+      const label = Utils.loggedPath('#' + p);
+      console.error('[NICE] View render error on %s:', label, err);
+      if (_currentView === view) _showError(label, err);
     };
     try {
       const out = view.render ? view.render(_el, params) : null;
@@ -311,7 +312,7 @@ const Router = (() => {
     // Only links: a side-link button (New chat, Search) is never the page.
     document.querySelectorAll('a.side-link[href]').forEach(a => {
       const href = a.getAttribute('href').replace('#', '');
-      _setCurrent(a, href === p || (p.startsWith(href + '/') && href !== '/'));
+      _setCurrent(a, href === p || (!a.hasAttribute('data-exact') && p.startsWith(href + '/') && href !== '/'));
     });
 
     // Home has no nav item; NICE in the sidebar header links there. It gets aria-current

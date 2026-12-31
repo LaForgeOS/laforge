@@ -11,6 +11,7 @@ const AppProtocol = require('./app-protocol');
 const AppLink = require('./app-link');
 const { Workspace, CodeHostError, serializeError, runTag } = require('./code-host');
 const { createLlmHost } = require('./llm-host');
+const { createCodexHost } = require('./codex-host');
 const { createBrowser } = require('./browser-host');
 const { createRecentFolders } = require('./recent-folders');
 const { createPtyHost } = require('./pty-host');
@@ -336,6 +337,7 @@ function createWindow() {
     terminals.killAll(contentsId);
     _closeBrowser(contentsId);
     _closeComputer(contentsId);
+    _closeCodex(contentsId);
     macSignIn?.cancel();
   });
 
@@ -404,6 +406,8 @@ function createWindow() {
     if (process.platform !== 'darwin') { _asksFirst(e); return; }
     e.preventDefault();
     _closeComputer(contentsId);
+    if (codexHosts.has(contentsId)) _codexRevoked(contents);
+    _closeCodex(contentsId);
     // Hidden while full screen, a window leaves its black Space behind.
     if (win.isFullScreen()) {
       win.once('leave-full-screen', () => win.hide());
@@ -424,6 +428,7 @@ function createWindow() {
     terminals.killAll(contentsId);
     _closeBrowser(contentsId);
     _closeComputer(contentsId);
+    _closeCodex(contentsId);
     mainWindow = null;
     // Computer control's bar is a window too: left behind, hidden, it
     // would keep the app from quitting on Windows once this one is closed.
@@ -509,6 +514,41 @@ function _workspace(event) {
   if (!ws) throw Object.assign(new Error('No folder is open. Open one first.'), { code: 'ENOWORKSPACE' });
   return ws;
 }
+
+// Scope native Codex consent to this app page. A preview frame or Code's
+// browser can neither initiate requests nor inherit an approved thread.
+const codexHosts = new Map();
+function _codexRevoked(contents) {
+  if (!contents.isDestroyed()) contents.send('codex:closed');
+}
+function _closeCodex(id) {
+  codexHosts.get(id)?.close();
+  codexHosts.delete(id);
+}
+function codex(event) {
+  const win = mainWindow;
+  if (!win || win.isDestroyed() || win.webContents !== event.sender || !win.isVisible()) {
+    throw new CodeHostError('EFORBIDDEN', 'Open LaForge to use Control.');
+  }
+  const id = event.sender.id;
+  if (!codexHosts.has(id)) {
+    codexHosts.set(id, createCodexHost({
+      revoked: () => _codexRevoked(win.webContents),
+      confirm: async ({ message, detail, button, signal }) => {
+        const result = await _messageBox(win, {
+          type: 'question', message, detail, buttons: ['Cancel', button], defaultId: 0, cancelId: 0, signal,
+        });
+        return !signal.aborted && result.response === 1 && !win.isDestroyed() && win.isVisible();
+      },
+    }));
+  }
+  return codexHosts.get(id);
+}
+handle('codex:list', (event, cursor) => codex(event).list(cursor));
+handle('codex:read', (event, id) => codex(event).read(id));
+handle('codex:send', (event, id, text) => codex(event).send(id, text));
+handle('codex:stop', (event, id) => codexHosts.get(event.sender.id)?.stop(id) || false);
+handle('codex:close', (event, id) => id == null ? _closeCodex(event.sender.id) : codexHosts.get(event.sender.id)?.close(id));
 
 // The window's workspace for a call that works in its folder. A folder
 // renamed, moved or deleted while it is open here would fail each call in
@@ -1272,6 +1312,7 @@ app.whenReady().then(() => {
 app.on('before-quit', (e) => {
   if (_asksFirst(e)) return;
   _quitting = true;
+  for (const id of codexHosts.keys()) _closeCodex(id);
   macSignIn?.cancel();
   _killEverything();
 });

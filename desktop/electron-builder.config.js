@@ -75,6 +75,7 @@ module.exports = {
     'app-link.js',
     'mac-sign-in.js',
     'code-host.js',
+    'codex-host.js',
     'llm-host.js',
     'browser-host.js',
     'recent-folders.js',

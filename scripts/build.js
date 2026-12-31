@@ -22,6 +22,7 @@ const BUNDLE = 'js/nice.bundle.min.js';
 // calls into belong here. Desktop sign-in uses the original scripts, so
 // the Connectors handler is still available on every desktop route.
 const LAZY = {
+  ControlView: ['js/lib/control.js', 'js/views/control.js'],
   ConnectionsView: ['js/views/integrations.js', 'js/views/connections.js'],
   VaultView: ['js/views/vault.js'],
   SettingsView: ['js/views/settings.js'],
