@@ -15,7 +15,6 @@ const ControlView = (() => {
     : `<svg aria-hidden="true" class="ctrl-logo ctrl-${p}"><use href="#icon-brand-${p === 'claude' ? 'anthropic' : 'openai'}"/></svg>`;
   const btn = (key, text, primary = false) =>
     `<button type="button" data-ctrl="${key}" class="btn btn-sm${primary ? ' btn-primary' : ''}">${text}</button>`;
-  const home = '<a class="ctrl-back" href="#/control">All connections</a>';
   const row = (key, p, name, detail) =>
     `<button type="button" class="ctrl-row" data-ctrl="${key}">${icon(p)}<span><b>${esc(name)}</b><small>${esc(detail)}</small></span>${Utils.icon('chevron-right')}</button>`;
 
@@ -95,6 +94,11 @@ const ControlView = (() => {
     let requestId = null, previous = '', responses = [];
     const live = () => !signal.aborted;
     const desk = Control.desktop();
+    // At the empty list, opening a provider keeps the same hash. A link
+    // to that hash cannot take the user back to the list.
+    const home = id || ticket
+      ? '<a class="ctrl-back" href="#/control">All connections</a>'
+      : '<button type="button" class="ctrl-back" data-ctrl="choose">All connections</button>';
     const q = selector => el.querySelector(selector);
     const page = (html, focus) => {
       if (!live()) return;

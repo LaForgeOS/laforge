@@ -88,6 +88,29 @@ test('Relay opens below Chats, creates a named ChatGPT inbox and clears on an ac
   await expect(page.locator('.control-view')).not.toContainText('Design <draft>');
 });
 
+test('All connections returns to the Relay list after each provider when signed out', async ({ page, baseURL }) => {
+  await page.route('**/*', route => new URL(route.request().url()).origin === new URL(baseURL).origin
+    ? route.continue() : route.abort());
+  await page.goto('./#/control/new');
+  for (const provider of ['claude', 'chatgpt', 'grok']) {
+    await button(page, provider).click();
+    await expect(page.locator('.control-view [data-ctrl="signin"]')).toBeVisible();
+    await page.getByText('All connections', { exact:true }).click();
+    await expect(page.locator('.ctrl-row b')).toHaveText(['Claude', 'ChatGPT', 'Grok']);
+  }
+});
+
+test('a signed-in user can switch providers without creating an inbox', async ({ page, baseURL }) => {
+  const { log } = await setup(page, baseURL, []);
+  await go(page, '');
+  await button(page, 'grok').click();
+  await page.locator('#ctrl-title').fill('Unused name');
+  await page.getByRole('button', { name:'All connections' }).click();
+  await button(page, 'claude').click();
+  await expect(page.locator('#ctrl-title')).toHaveValue('');
+  expect(log.some(r => r.action === 'create')).toBe(false);
+});
+
 test('Grok setup uses a custom connector and waits for authorization before sending', async ({ page, baseURL }) => {
   const { log } = await setup(page, baseURL, []);
   await go(page,'/new');
