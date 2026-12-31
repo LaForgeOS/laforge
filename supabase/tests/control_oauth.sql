@@ -8,6 +8,7 @@ declare
   inbox uuid := gen_random_uuid();
   wrong uuid := gen_random_uuid();
   foreign_inbox uuid := gen_random_uuid();
+  grok_inbox uuid;
   start_request jsonb := '{"provider":"claude","challenge":"abcdefghijklmnopqrstuvwxyz1234567890abcdefg","ticket":"browser","state":"opaque"}';
   review jsonb := jsonb_build_object('ticket','browser','user_id',a);
   ok jsonb := review || jsonb_build_object('link_id',inbox,'code','code1');
@@ -24,7 +25,31 @@ begin
   insert into auth.users(id) values(a),(b);
   insert into public.control_links(id,user_id,provider,title)
     values(inbox,a,'claude','One'),(wrong,a,'chatgpt','Two'),(foreign_inbox,b,'claude','Three');
+  begin
+    insert into public.control_links(user_id,provider,title) values(a,'unsupported','Invalid');
+    raise exception 'Unknown inbox provider accepted';
+  exception when check_violation then null;
+  end;
   set local role service_role;
+  -- Grok is a separate public client. The same owner cannot cross-wire
+  -- providers at consent, code exchange, token rotation or revocation.
+  grok_inbox := (public.control_inbox('create',a,'{"provider":"grok","title":"Four"}') #>> '{link,id}')::uuid;
+  assert grok_inbox is not null;
+  assert public.control_oauth('start',start_request || '{"provider":"grok"}') = 'true'::jsonb;
+  assert public.control_oauth('authorization',review) = '{"provider":"grok"}'::jsonb;
+  assert public.control_oauth('approve',ok) is null;
+  assert public.control_oauth('approve',ok || jsonb_build_object('link_id',wrong)) is null;
+  assert public.control_oauth('approve',ok || jsonb_build_object('link_id',grok_inbox))
+      = '{"provider":"grok","state":"opaque"}'::jsonb;
+  assert public.control_oauth('exchange',redeem) is null;
+  assert public.control_oauth('exchange',redeem || '{"provider":"grok"}') = '3600'::jsonb;
+  assert public.control_oauth('refresh',rotate || '{"provider":"chatgpt"}') is null;
+  assert public.control_oauth('refresh',rotate || '{"provider":"grok"}') = '3600'::jsonb;
+  perform public.control_oauth('revoke','{"provider":"claude","digest":"access2"}');
+  assert public.control_inbox('authenticate',p_access_hash=>'access2') = '{"ok":true}'::jsonb;
+  perform public.control_oauth('revoke','{"provider":"grok","digest":"access2"}');
+  assert public.control_inbox('authenticate',p_access_hash=>'access2') = '{"error":"unauthorized"}'::jsonb;
+
   assert public.control_oauth('start',start_request) = 'true'::jsonb;
   assert public.control_oauth('approve',ok) is null;
   assert public.control_oauth('authorization',review) = '{"provider":"claude"}'::jsonb;
