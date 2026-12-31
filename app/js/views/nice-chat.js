@@ -1473,7 +1473,7 @@ const NiceChatView = (() => {
     const feedback = !pane && said ? _feedbackActions(chat, m) : '';
     const more = pane || m.status === 'pending' ? '' : `<button type="button" class="nc-msg-act nc-msg-more" data-act="details" data-id="${_attr(m.id)}" aria-haspopup="dialog" aria-label="Details: model, tokens and cost" title="Details">${Utils.icon('more', 'icon-sm')}</button>`;
     const control = said && !pane && !chat.temporary && typeof NICE !== 'undefined' && NICE.shareControl
-      ? `<button type="button" class="nc-msg-act" data-act="control" data-id="${_attr(m.id)}" title="Review this reply in Control">${Utils.icon('share', 'icon-xs')}<span>Control</span></button>` : '';
+      ? `<button type="button" class="nc-msg-act" data-act="control" data-id="${_attr(m.id)}" title="Review this reply in Relay">${Utils.icon('share', 'icon-xs')}<span>Relay</span></button>` : '';
     const acts = copy || more ? `<div class="nc-msg-acts nc-reply-acts">${copy}${read}${control}${feedback}${more}</div>` : '';
     const used = pane ? [] : _usedRows(m);
     const state = m.status === 'pending' ? ' is-pending' + (used.some(u => u.state === 'live') ? ' is-asking' : '') : '';
