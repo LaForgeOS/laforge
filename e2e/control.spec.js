@@ -197,6 +197,32 @@ test('Grok status checks preserve setup details and focus restores the draft wit
   expect(calls).toHaveLength(1);
 });
 
+test('a slow connection check leaves Copy URL and Unlink available', async ({ page, baseURL }) => {
+  const f = await setup(page, baseURL, [{ ...grok, connected:false }]);
+  await go(page,'/' + id);
+  await expect(button(page,'check')).toBeVisible();
+  const held = Promise.withResolvers();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable:true, value:{ writeText: async () => {} } });
+  });
+  await page.route(/\/functions\/v1\/control$/, async route => {
+    const req = route.request();
+    if (req.method() === 'POST' && req.postDataJSON().action === 'list') await held.promise;
+    return route.fallback();
+  });
+  try {
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(button(page,'check')).toBeDisabled();
+    await button(page,'copy').click();
+    await expect(button(page,'copy')).toHaveText('Copied', { timeout:1500 });
+    await button(page,'unlink').click();
+    await expect(page.locator('.confirm-box')).toBeVisible();
+    await page.locator('[data-answer="no"]').click();
+    expect(f.log.some(r => r.action === 'unlink')).toBe(false);
+  } finally { held.resolve(); }
+  await expect(button(page,'check')).toBeEnabled();
+});
+
 test('an older server cannot silently create a different inbox for Grok', async ({ page, baseURL }) => {
   const { log } = await setup(page, baseURL, [], { legacy:true });
   await go(page,'/new');

@@ -333,24 +333,26 @@ const ControlView = (() => {
       schedule(delay);
     }
 
-    async function load(checking = false) {
+    async function load(checkButton) {
       if (ticket) return consent();
       if (id === 'new') { choose(); return; }
+      // A setup check can finish while the user is confirming an unlink.
+      // Only update the same setup screen when no user action is underway.
+      const current = () => live() && (!checkButton || (!busy && checkButton === q('[data-ctrl="check"]')));
       let offline = false;
       if (!id?.startsWith('local-')) {
         try { await Control.refresh(); }
-        catch (err) { if (checking) throw err; offline = true; }
+        catch (err) { if (checkButton) throw err; offline = true; }
       }
-      if (!live()) return;
+      if (!current()) return;
       if (!id) { choose(); if (offline) error('Inboxes could not load. Try Refresh.'); return; }
       link = Control.links().find(l => l.id === id);
       if (!link) {
         page(home + '<h2>Connection unavailable</h2>' + (!Control.owner() && !id.startsWith('local-') ? signIn : '<p>Refresh Relay or choose the thread again.</p>'));
         return;
       }
-      if (checking && !link.connected) {
-        q('.ctrl-check-result').textContent = 'Still waiting. Select Allow access in the LaForge pop-up to finish setup.';
-        return;
+      if (checkButton && !link.connected) {
+        return 'Still waiting. Select Allow access in the LaForge pop-up to finish setup.';
       }
       let messages;
       if (link.thread) {
@@ -360,16 +362,19 @@ const ControlView = (() => {
           throw e;
         }
       } else messages = (await call('read',{linkId:id})).messages;
-      if (live()) paint(messages);
+      if (current()) paint(messages);
     }
 
     async function checkStatus(button) {
+      if (!live() || busy || button.disabled) return;
+      error('');
+      const result = q('.ctrl-check-result');
       button.disabled = true;
-      q('.ctrl-check-result').textContent = 'Checking connection…';
-      try { await load(true); }
+      result.textContent = 'Checking connection…';
+      try { result.textContent = await load(button) || ''; }
       catch (e) {
-        if (live() && q('.ctrl-check-result')) q('.ctrl-check-result').textContent = '';
-        throw e;
+        result.textContent = '';
+        if (live() && !busy && button.isConnected) error(e.message);
       } finally { button.disabled = false; }
     }
 
@@ -414,7 +419,6 @@ const ControlView = (() => {
       if (key === 'choose') return choose();
       if (key === 'new') return go('new');
       if (key === 'reload') return load();
-      if (key === 'check') return checkStatus(b);
       if (key === 'copy' || key === 'instructions') {
         try { await navigator.clipboard.writeText(key === 'copy' ? endpoint + '/mcp' : instructions); }
         catch { throw Error(key === 'copy' ? 'Select the server URL and copy it manually.' : 'Choose Show prompt and copy the text manually.'); }
@@ -469,7 +473,8 @@ const ControlView = (() => {
       if (key === 'stop' && sending) {
         b.disabled = true;
         desk.stop(link.thread).catch(() => error('Could not interrupt the turn. Check Codex.'));
-      } else run(() => action(key,b));
+      } else if (key === 'check') checkStatus(b);
+      else run(() => action(key,b));
     }, {signal});
     el.addEventListener('submit', e => {
       e.preventDefault();
@@ -490,7 +495,7 @@ const ControlView = (() => {
     window.addEventListener('focus', () => {
       resume();
       const button = q('[data-ctrl="check"]');
-      if (button) run(() => checkStatus(button));
+      if (button) checkStatus(button);
     }, {signal});
     document.addEventListener('nice:control-codex-closed', () => {
       if (link?.thread || q('#ctrl-threads')) {
