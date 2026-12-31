@@ -69,6 +69,20 @@ contextBridge.exposeInMainWorld('NiceDesktop', {
    *  Resolves true once connected; rejects with { code: 'EOTHERACCOUNT' | 'EEXPIRED' | 'ECLAIM' | 'EINVAL' }. */
   connectorClaim: (service, claim, token) => call('desktop:connector-claim', service, claim, token),
 
+  // Control can only send text to a thread the user already chose to read.
+  codex: {
+    list: (cursor = null) => call('codex:list', cursor),
+    read: id => call('codex:read', id),
+    send: (id, text) => call('codex:send', id, text),
+    stop: id => call('codex:stop', id),
+    close: id => call('codex:close', id),
+    onClose: fn => {
+      const listener = () => fn();
+      ipcRenderer.on('codex:closed', listener);
+      return () => ipcRenderer.removeListener('codex:closed', listener);
+    },
+  },
+
   // Code: one folder the user picked, its files and a shell. Every call
   // resolves to its value or rejects with { code, message }.
   code: {

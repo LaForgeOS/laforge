@@ -63,3 +63,12 @@ describe('the pages of a sign-in to an app', () => {
     expect(await asPage(get('/functions/v1/google-oauth/callback?code=a'), moved)).toBe(moved);
   });
 });
+
+describe('Control OAuth discovery', () => {
+  it.each([['oauth-protected-resource','/mcp'], ['oauth-authorization-server','']])('routes %s only for Control', (key, suffix) => {
+    const path = '/.well-known/' + key + '/functions/v1/control' + suffix;
+    const send = p => upstreamRequest(new Request('https://api.laforgeos.com' + p)).url;
+    expect(send(path)).toBe(UPSTREAM + '/functions/v1/control/.well-known/' + key);
+    expect(send(path + '/another')).toBe(UPSTREAM + path + '/another');
+  });
+});

@@ -390,6 +390,7 @@ const Utils = (() => {
   // chat's address holds the whole chat, and a sign-in's its keys.
   function loggedPath(hash = window.location.hash) {
     const p = (/^#(\/[^?]*)/.exec(hash || '') || [])[1] || '/';
+    if (p.startsWith('/control/')) return '/control';
     return p.startsWith('/shared/') ? '/shared' : p;
   }
 

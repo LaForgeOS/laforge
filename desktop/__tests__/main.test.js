@@ -152,6 +152,31 @@ describe('the main process', () => {
   let t;
   beforeEach(() => { if (t) t.restore(); t = null; });
 
+  it('restricts Control to the visible app frame and revokes Codex consent on reload and close', async () => {
+    const close = vi.fn(), list = vi.fn(async () => ({ threads: [] }));
+    const createCodexHost = vi.fn(() => ({ close, list }));
+    t = startApp({ platform: 'darwin', modules: { './codex-host': { createCodexHost } } });
+    await t.ready();
+    const win = t.main()[0], sender = win.webContents;
+    win.show();
+    for (const op of ['list', 'read', 'send', 'stop', 'close']) {
+      const frame = { sender, senderFrame: { url: sender.mainFrame.url } };
+      expect((await t.handlers.get('codex:' + op)(frame)).ok).toBe(false);
+    }
+    expect(createCodexHost).not.toHaveBeenCalled();
+    expect((await t.invoke('codex:list')).ok).toBe(true);
+    sender.emit('did-navigate');
+    expect(close).toHaveBeenCalledOnce();
+    expect((await t.invoke('codex:list')).ok).toBe(true);
+    expect(createCodexHost).toHaveBeenCalledTimes(2);
+    win.close();
+    expect(close).toHaveBeenCalledTimes(2);
+    expect(sender.sent).toContainEqual(['codex:closed']);
+    expect((await t.invoke('codex:list')).ok).toBe(false);
+    expect(list).toHaveBeenCalledTimes(2);
+    t.restore();
+  });
+
   it('limits Google sign-in to the Mac app page and cancels it on reload and quit', async () => {
     const start = vi.fn(async () => 'test-code'), cancel = vi.fn();
     const createMacSignIn = vi.fn(() => ({ start, cancel }));

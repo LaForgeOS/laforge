@@ -52,6 +52,8 @@ const LazyViews = (() => {
     let shown = null;     // the screen this stand-in last drew, to tear down
     const stand = {
       title,
+      // A sidebar can request the same script before this screen opens.
+      ready() { return get() ? Promise.resolve() : load(name); },
       render(el, params) {
         const draw = ++draws;
         const now = get();

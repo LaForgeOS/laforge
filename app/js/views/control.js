@@ -1,0 +1,389 @@
+// A remote inbox is shared with one authorized MCP client. It cannot pick a
+// conversation in that client. Only the desktop adapter can resume a thread.
+const ControlView = (() => {
+  const title = 'Control';
+  const { esc } = Utils;
+  const { names, endpoint } = Control;
+  const go = id => Router.navigate('#/control' + (id ? '/' + encodeURIComponent(id) : ''));
+  const callbacks = {
+    claude: 'https://claude.ai/api/mcp/auth_callback',
+    chatgpt: 'https://chatgpt.com/connector_platform_oauth_redirect',
+  };
+  const icon = p => p === 'codex' ? Utils.icon('code', 'ctrl-logo')
+    : `<svg aria-hidden="true" class="ctrl-logo ctrl-${p}"><use href="#icon-brand-${p === 'claude' ? 'anthropic' : 'openai'}"/></svg>`;
+  const btn = (key, text, primary = false) =>
+    `<button type="button" data-ctrl="${key}" class="btn btn-sm${primary ? ' btn-primary' : ''}">${text}</button>`;
+  const home = '<a class="ctrl-back" href="#/control">All connections</a>';
+  const row = (key, p, name, detail) =>
+    `<button type="button" class="ctrl-row" data-ctrl="${key}">${icon(p)}<span><b>${esc(name)}</b><small>${esc(detail)}</small></span>${Utils.icon('chevron-right')}</button>`;
+
+  async function call(action, fields = {}, retry = true) {
+    const user = Control.owner(), start = Control.current();
+    const denied = 'Sign in to LaForge to use this inbox.';
+    if (!user) throw Error(denied);
+    const body = { ...fields, action, owner: user };
+    const valid = () => {
+      if (start !== Control.current() || Control.owner() !== user) throw Error('Account changed. Reopen Control.');
+    };
+    let result, code;
+    if (['authorization', 'approve', 'deny'].includes(action)) {
+      // The browser that began the connection must present its HttpOnly binding
+      // cookie. Never forward the LaForge session to a provider or a supplied URL.
+      const session = await SB.auth.getSession();
+      valid();
+      if (!session?.access_token || session.user?.id !== user) throw Error(denied);
+      const res = await fetch(endpoint, {
+        method: 'POST', redirect: 'error', credentials: 'include', cache: 'no-store',
+        headers: { Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body), signal: AbortSignal.timeout(20000),
+      });
+      if (retry && res.status === 403 && typeof TwoStep !== 'undefined' && await TwoStep.asked({ context:res })) {
+        valid();
+        return call(action, fields, false);
+      }
+      const data = await res.json();
+      if (res.ok) result = data;
+      else code = data?.code;
+    } else {
+      const { data, error } = await SB.functions.invoke('control', { body });
+      if (!error) result = data;
+      else {
+        try { code = (await error.context.json()).code; } catch { /* offline */ }
+      }
+    }
+    valid();
+    if (result && !result.error) return result;
+    const errors = {
+      unauthenticated: denied, account_changed: denied,
+      mfa_required: 'Complete two-step verification, then try again.',
+      too_many_links: 'Unlink an unused inbox before adding another.',
+      not_found: 'This link is no longer available. Refresh Control.',
+      disconnected: 'Reconnect this inbox in the other app first.',
+      busy: 'A message is already waiting. Refresh the inbox.',
+      conflict: 'This message changed. Refresh the inbox before trying again.',
+      invalid: 'Check the inbox name or message and try again.',
+    };
+    throw Error(errors[code] || (fields.ticket ? 'This connection request could not be verified. Start again in the other app.' : 'Control could not reach the inbox. Check your connection and try again.'));
+  }
+
+  let session = null;
+  function destroy() {
+    session?.abort();
+    session = null;
+  }
+
+  function render(el, params) {
+    let uid = Control.owner();
+    function start() {
+      destroy();
+      session = new AbortController();
+      mount(el, params, session.signal);
+    }
+    State.onScoped('user', () => {
+      if (uid !== Control.owner()) { uid = Control.owner(); start(); }
+    });
+    start();
+  }
+
+  function mount(el, { id, ticket }, signal) {
+    let link, timer, sending = false, busy = false, cursor = null;
+    let draft = Control.selection()?.text || '', origin = Control.selection()?.chatId;
+    let requestId = null, previous = '', responses = [];
+    const live = () => !signal.aborted;
+    const desk = Control.desktop();
+    const q = selector => el.querySelector(selector);
+    const page = (html, focus) => {
+      if (!live()) return;
+      clearTimeout(timer);
+      el.innerHTML = `<section class="control-view">${html}<p role="alert" class="ctrl-error"></p></section>`;
+      if (focus) q(focus)?.focus();
+    };
+    const error = message => {
+      if (live() && q('.ctrl-error')) q('.ctrl-error').textContent = message;
+    };
+    const signIn = '<p>Sign in to LaForge to use a shared inbox.</p>' + btn('signin', 'Sign in', true);
+    const confirm = options => Confirm.ask({ ...options, signal });
+    const selected = () => draft ? `<div class="ctrl-note">A reply from NICE is ready to review. No files or other messages will be included. ${btn('clear', 'Discard selection')}</div>` : '';
+    const name = p => names[p];
+    const instructions = 'Use the LaForge Control connector to fetch my waiting message with control_fetch. Answer it and return your answer with control_reply using the same messageId. Only share your answer.';
+    const setup = p => `<div class="ctrl-note"><b>Connect from ${name(p)}</b>
+      <ol><li>In ${name(p)}, add a custom MCP connector using OAuth with automatic registration and this address.</li></ol>
+      <div class="ctrl-address"><code>${Control.endpoint}/mcp</code>${btn('copy', 'Copy URL')}</div>
+      <ol start="2"><li>In the LaForge approval window, choose this inbox. Return here and refresh.</li>
+      <li>In the conversation you want to use, enable the connector and ask it to fetch your message and reply.</li></ol>
+      <small>Connector access depends on your provider plan and workspace settings.</small></div>`;
+
+    function choose() {
+      const links = Control.links();
+      page(`${id === 'new' ? home : ''}
+        <h2>${id === 'new' ? 'Add a connection' : draft ? 'Where should this go?' : 'Connections'}</h2>
+        ${selected()}
+        ${!id && links.length ? `<div class="ctrl-list">${links.map((l, i) => row('open-' + i, l.provider, l.title, name(l.provider) + ' · ' + (l.thread ? 'This window' : l.connected ? 'Connected' : 'Setup needed'))).join('')}</div>
+        <div class="ctrl-actions">${btn('new', 'Add a connection', true)}${btn('reload', 'Refresh')}</div>` :
+        `<p>Send a message to a shared inbox${desk ? ' or continue a local Codex thread' : ''}. You review the text before sharing it.</p>
+        <div class="ctrl-list">${row('claude', 'claude', 'Claude', 'Shared MCP inbox')}${row('chatgpt', 'chatgpt', 'ChatGPT', 'Shared MCP inbox')}${desk ? row('codex', 'codex', 'Codex', 'Choose a thread on this computer') : ''}</div>
+        ${desk ? '' : '<small>Direct Codex threads are available in the desktop app.</small>'}
+        ${!id && Control.owner() ? btn('reload', 'Refresh') : ''}`}`);
+      // Resolve the exact row shown even if a later refresh changes order.
+      q('.control-view').querySelectorAll('[data-ctrl^="open-"]').forEach((b, i) => { b.dataset.link = links[i].id; });
+    }
+
+    function create(p) {
+      page(`${home}<h2>${icon(p)} ${name(p)}</h2>
+        <p>This inbox holds only the messages you share. Any conversation authorized to use this connector can fetch them. You choose the conversation in ${name(p)}.</p>
+        ${Control.owner() ? `<form class="ctrl-card"><label for="ctrl-title">Inbox name</label>
+          <input id="ctrl-title" type="text" placeholder="Game design" maxlength="80" autocomplete="off" required>
+          <small>Messages are kept for up to 30 days, with up to 100 per inbox. Unlinking deletes the inbox and revokes access.</small>
+          <div class="ctrl-actions">${btn('choose','Back')}<button class="btn btn-sm btn-primary" type="submit" data-provider="${p}">Create inbox</button></div></form>` : signIn}`, '#ctrl-title');
+    }
+
+    async function consent() {
+      if (!Control.owner()) { page('<h2>Connect an inbox</h2>' + signIn); return; }
+      if (!/^[a-zA-Z0-9_-]{43}$/.test(ticket)) throw Error('Invalid connection request.');
+      const { provider } = await call('authorization', { ticket });
+      if (!live()) return;
+      if (!Object.hasOwn(callbacks, provider)) throw Error('Unknown provider.');
+      await Control.refresh();
+      if (!live()) return;
+      const links = Control.links().filter(l => l.provider === provider);
+      page(`<h2>${icon(provider)} Connect ${name(provider)}?</h2>
+        <p>Allow ${name(provider)} to fetch waiting text and return a reply in one inbox. Any chat using this connector could retrieve the waiting message. Your other chats, files and tools stay private.</p>
+        ${links.length ? `<div class="ctrl-card"><label for="ctrl-pick">Choose the inbox you created</label>
+        <select id="ctrl-pick"><option value="">Select an inbox</option>${links.map((l,i) => `<option value="${i}">${esc(l.title)} · ${esc(l.id.slice(0,8))}${l.connected ? ' · Replace connection' : ''}</option>`).join('')}</select>
+        <small>Replacing a connection cancels its waiting message. You can unlink this inbox in Control.</small></div>` :
+        '<p>Create an inbox in Control first, then restart this connection from the other app.</p>'}
+        <div class="ctrl-actions">${btn('deny','Decline')}${links.length ? btn('approve','Allow access',true) : home}</div>`);
+      if (links.length) {
+        const ok = q('[data-ctrl="approve"]');
+        ok.disabled = true;
+        q('#ctrl-pick').onchange = e => {
+          const chosen = links[e.target.value];
+          ok.disabled = !chosen;
+          ok.dataset.link = chosen?.id || '';
+        };
+      }
+      q('.control-view').dataset.provider = provider;
+    }
+
+    async function decide(action, linkId) {
+      const p = q('.control-view').dataset.provider;
+      if (action === 'approve' && !linkId) return;
+      const { redirect } = await call(action, { ticket, linkId });
+      if (!live()) return;
+      const target = new URL(redirect);
+      if (target.origin + target.pathname !== callbacks[p] || target.username || target.password || target.hash ||
+          target.searchParams.get('iss') !== Control.endpoint) throw Error('Invalid provider callback. Return to the provider to reconnect.');
+      location.replace(target.href);
+    }
+
+    async function listThreads(more) {
+      const { threads, nextCursor } = await desk.list(more ? cursor : null);
+      if (!live()) return;
+      cursor = nextCursor;
+      if (!more) page(`${home}<h2>Choose a Codex thread</h2><p>Experimental · Recent messages stay on this computer unless you share them. Choose an idle thread. Sending a turn may use your Codex quota.</p>
+        <div class="ctrl-list" id="ctrl-threads"></div><div class="ctrl-actions">${btn('more','Load more')}${btn('close','Disconnect all Codex threads')}</div>`);
+      const list = q('#ctrl-threads');
+      for (const t of threads) {
+        list.insertAdjacentHTML('beforeend', row('thread','codex',t.title || 'Codex thread',t.id.slice(0,8)));
+        list.lastElementChild.thread = t;
+      }
+      q('[data-ctrl="more"]').hidden = !cursor;
+      if (!list.childElementCount && !cursor) list.textContent = 'No saved Codex threads on this computer.';
+    }
+
+    function paint(messages) {
+      const local = !!link.thread, provider = name(link.provider);
+      const pending = !local && messages.find(m => ['pending','fetched'].includes(m.status));
+      const connected = local || link.connected;
+      responses = [];
+      function answer(text, messageId) {
+        const chat = messageId ? Control.source(link.id, messageId) : origin;
+        const i = responses.push({ text, chat }) - 1;
+        return `<div class="ctrl-answer"><b>${provider}</b><p dir="auto">${esc(text)}</p>${btn('draft-' + i,'Use in NICE draft')}</div>`;
+      }
+      const prompt = text => `<div class="ctrl-question"><b>${local ? 'You' : 'Shared from NICE'}</b><p dir="auto">${esc(text)}</p></div>`;
+      const log = messages.map(m => local ? (m.role === 'user' ? prompt(m.text) : answer(m.text)) :
+        m.status === 'cancelled' ? '<small>Cancelled</small>' : prompt(m.text) + (m.reply ? answer(m.reply,m.id) : '')).join('');
+      page(`${home}<div class="ctrl-head"><h2>${icon(link.provider)}<span>${esc(link.title)}</span></h2>${btn('unlink','Unlink')}</div>
+        <div class="ctrl-meta"><span>${provider} · ${local ? 'Local thread · Read-only workspace' : 'Inbox ' + link.id.slice(0,8) + ' · ' + (connected ? 'Connected' : 'Setup needed')}</span>${btn('reload','Refresh')}</div>
+        ${connected ? '' : setup(link.provider)}
+        ${log ? `<div class="ctrl-log" tabindex="0" aria-label="Recent messages">${log}</div>` : ''}
+        ${pending ? `<div class="ctrl-note"><p role="status">${pending.status === 'pending' ? 'Waiting for ' + provider + ' to fetch your message.' : provider + ' fetched your message. Waiting for a reply.'}</p>
+          <p>In ${provider}, ask the chat to use <code>control_fetch</code> and return its answer with <code>control_reply</code>.</p>
+          <div class="ctrl-actions">${btn('cancel', 'Cancel message')}${btn('instructions','Copy prompt')}</div></div>` : connected ? `
+        <div class="ctrl-card">
+          <label for="ctrl-text">${origin && Control.selection() ? 'Selected text from NICE' : 'Message for ' + provider}</label>
+          <textarea rows="3" id="ctrl-text" maxlength="8000" dir="auto" placeholder="Ask ${provider} a question…"></textarea>
+          <small>${local ? 'Sending adds a turn to this Codex thread and may use your quota.' : 'Any chat using this connector can fetch this text. Files and chat history stay private.'}</small>
+          <div class="ctrl-actions">${btn('review','Review message',true)}</div>
+        </div>` : ''}`);
+      const logEl = q('.ctrl-log');
+      if (logEl) logEl.scrollTop = logEl.scrollHeight;
+      if (pending) {
+        q('[data-ctrl="cancel"]').dataset.message = pending.id;
+        timer = setTimeout(() => poll(pending), 5000);
+      }
+      if (q('#ctrl-text')) {
+        q('#ctrl-text').value = draft;
+        if (draft.length > 8000) error('This reply is longer than 8,000 characters. Select a shorter excerpt before sharing.');
+        q('#ctrl-text').oninput = e => { draft = e.target.value; if (draft.length <= 8000) error(''); };
+      }
+    }
+
+    async function poll(pending, delay = 5000) {
+      const control = q('[data-ctrl="cancel"]');
+      const current = () => live() && control && control === q('[data-ctrl="cancel"]');
+      const later = () => { timer = setTimeout(() => poll(pending, Math.min(delay * 1.5, 30000)), delay); };
+      if (!current()) return;
+      if (document.hidden || busy) return later();
+      try {
+        const { status } = await call('status', { linkId:link.id, messageId:pending.id });
+        if (!current()) return;
+        if (busy || status === pending.status) return later();
+        await run(load);
+      } catch {
+        if (current()) error('Could not check for a reply. Refresh to try again.');
+      }
+    }
+
+    async function load() {
+      if (ticket) return consent();
+      if (id === 'new') { choose(); return; }
+      let offline = false;
+      if (!id?.startsWith('local-')) {
+        try { await Control.refresh(); }
+        catch { offline = true; }
+      }
+      if (!live()) return;
+      if (!id) { choose(); if (offline) error('Inboxes could not load. Try Refresh.'); return; }
+      link = Control.links().find(l => l.id === id);
+      if (!link) {
+        page(home + '<h2>Connection unavailable</h2>' + (!Control.owner() && !id.startsWith('local-') ? signIn : '<p>Refresh Control or choose the thread again.</p>'));
+        return;
+      }
+      let messages;
+      if (link.thread) {
+        try { messages = await desk.read(link.thread); }
+        catch (e) {
+          if (live()) page(home + '<h2>Thread unavailable</h2><div class="ctrl-actions">' + btn('unlink','Unlink') + btn('reload','Try again') + '</div>');
+          throw e;
+        }
+      } else messages = (await call('read',{linkId:id})).messages;
+      if (live()) paint(messages);
+    }
+
+    async function send() {
+      const text = q('#ctrl-text').value;
+      if (!text.trim() || text.length > 8000) throw Error('Enter between 1 and 8,000 characters.');
+      const local = !!link.thread;
+      if (!await confirm({ title: local ? 'Continue this Codex thread?' : 'Share with ' + name(link.provider) + '?',
+        message: link.title + '\n\n' + text, confirm: local ? 'Continue' : 'Share text' }) || !live()) return;
+      const card = q('.ctrl-card');
+      if (local) {
+        sending = true;
+        card.innerHTML = '<p role="status">Waiting for Codex…</p>' + btn('stop','Stop');
+        try {
+          const response = await desk.send(link.thread, text);
+          if (!live()) return;
+          draft = ''; Control.clear();
+          const turns = await desk.read(link.thread).catch(() => []);
+          if (live()) paint(turns.at(-1)?.text === response.text ? turns : [...turns, {role:'assistant',text:response.text}]);
+        } catch (e) {
+          if (live()) {
+            card.innerHTML = '<p>Check the thread before sending again.</p>' + btn('reload','Refresh thread');
+            throw e;
+          }
+        } finally { sending = false; }
+      } else {
+        if (previous !== text) { previous = text; requestId = crypto.randomUUID(); }
+        const result = await call('send', { linkId:id, text, requestId });
+        if (!live()) return;
+        Control.remember(id, result.message.id, origin);
+        draft = ''; previous = ''; Control.clear();
+        paint([result.message]);
+        await load();
+      }
+    }
+
+    async function action(key, b) {
+      if (key === 'signin') return AuthModal.open('Sign in to use Control', {show:true});
+      if (key === 'clear') { draft = ''; origin = null; Control.clear(); return choose(); }
+      if (key === 'choose') return choose();
+      if (key === 'new') return go('new');
+      if (key === 'reload') return load();
+      if (key === 'copy' || key === 'instructions') {
+        await navigator.clipboard.writeText(key === 'copy' ? Control.endpoint + '/mcp' : instructions);
+        b.textContent = 'Copied';
+        return;
+      }
+      if (key === 'approve' || key === 'deny') return decide(key, b.dataset.link);
+      if (key === 'claude' || key === 'chatgpt') return create(key);
+      if (key === 'codex' || key === 'more') return listThreads(key === 'more');
+      if (key === 'close') { await Control.closeLocal(); if (live()) choose(); return; }
+      if (key === 'thread') return go(Control.linkLocal(b.thread).id);
+      if (key.startsWith('open-')) return go(b.dataset.link);
+      if (key.startsWith('draft-')) {
+        const answer = responses[Number(key.slice(6))];
+        if (answer && !NiceChatView.draftFromControl(answer.chat,name(link.provider),answer.text)) error('A NICE draft already exists. Send or clear it first.');
+        return;
+      }
+      if (key === 'review') return send();
+      if (key === 'unlink') {
+        if (!await confirm({ title: 'Unlink ' + link.title + '?', message: link.thread ? 'Close local Codex access. The original thread will remain in Codex.' :
+          'Delete this inbox and its messages and revoke the connector’s access. The other app may retain text it already fetched.', danger: true, confirm: 'Unlink' }) || !live()) return;
+        if (!link.thread) await call('unlink',{linkId:id});
+        if (live()) { Control.forget(link); Control.clear(); go(); }
+      }
+      if (key === 'cancel') {
+        if (!await confirm({title:'Cancel this message?',message:'The other chat may already have read it. No further reply will be accepted.', confirm:'Cancel message',cancel:'Keep waiting'}) || !live()) return;
+        await call('cancel',{linkId:id,messageId:b.dataset.message});
+        if (live()) await load();
+      }
+    }
+
+    async function run(fn) {
+      if (busy || !live()) return;
+      busy = true;
+      error('');
+      try { await fn(); }
+      catch (e) {
+        if (live()) {
+          if (q('[data-loading]')) page(home + '<h2>Control unavailable</h2>' + btn('reload','Try again'));
+          error(e?.message || 'Could not complete that action. Try again.');
+        }
+      } finally { busy = false; }
+    }
+    el.addEventListener('click', e => {
+      const b = e.target.closest('[data-ctrl]');
+      if (!b) return;
+      const key = b.dataset.ctrl;
+      if (key === 'stop' && sending) {
+        b.disabled = true;
+        desk.stop(link.thread).catch(() => error('Could not interrupt the turn. Check Codex.'));
+      } else run(() => action(key,b));
+    }, {signal});
+    el.addEventListener('submit', e => {
+      e.preventDefault();
+      run(async () => {
+        const title = q('#ctrl-title').value.trim();
+        if (!title) throw Error('Enter a name for this inbox.');
+        const {link} = await call('create',{provider:q('[data-provider]').dataset.provider,title});
+        if (live()) go(link.id);
+      });
+    }, {signal});
+    document.addEventListener('nice:control-codex-closed', () => {
+      if (link?.thread || q('#ctrl-threads')) {
+        if (!id) choose();
+        else { destroy(); go(); }
+      } else if (!id && q('[data-ctrl^="open-"]')) choose();
+    }, {signal});
+    signal.addEventListener('abort', () => {
+      clearTimeout(timer);
+      if (sending) desk.stop(link.thread).catch(() => {});
+    }, {once:true});
+    page('<p data-loading role="status">Loading Control…</p>');
+    run(load);
+  }
+
+  return { title, render, destroy };
+})();

@@ -842,7 +842,7 @@ const NICE = (() => {
     sidebar.addEventListener('click', (e) => {
       if (e.metaKey || e.ctrlKey || e.shiftKey) return;
       const phone = _isMobile();
-      if (!e.target.closest('.side-link, .side-voice, .side-popover-item, .side-menu-id, .side-group-add[data-new="chat"]' + (phone ? ', .app-mode-btn' : ''))) return;
+      if (!e.target.closest('.side-link, .side-voice, .side-popover-item, .side-menu-id, .side-group-add[data-new="chat"], .side-group-add[data-new="control"]' + (phone ? ', .app-mode-btn' : ''))) return;
       if (phone) sidebar.classList.remove('open');
       else if (sidebar.contains(document.activeElement)) Router.focusPage();
     });
@@ -1155,7 +1155,7 @@ const NICE = (() => {
   // were opened from.
   const _onCodeRoute = () => /^#\/code(\?|$)/.test(location.hash);
   const _mobileRemote = () => typeof RemoteView !== 'undefined' && typeof NativeApp !== 'undefined' && NativeApp.isApp();
-  const _NICE_ROUTE = /^#\/(project\/|chat\/|(nice|voice)(\?|$)|$|\?)|^#?$/;
+  const _NICE_ROUTE = /^#\/(control(?:\/|$)|project\/|chat\/|(nice|voice)(\?|$)|$|\?)|^#?$/;
   let _lastMode = 'nice';
   function _modeOf() {
     const h = location.hash || '';
@@ -1186,7 +1186,7 @@ const NICE = (() => {
   function _folded(id) {
     try {
       const f = JSON.parse(localStorage.getItem(Utils.KEYS.sideFolded) || '{}');
-      return id in f ? !!f[id] : id === 'archived';
+      return id in f ? !!f[id] : id === 'archived' || id === 'control';
     } catch { return id === 'archived'; }
   }
   function _setFolded(id, on) {
@@ -1275,6 +1275,30 @@ const NICE = (() => {
       </div>${voice}</div>`;
   }
 
+  let control;
+  async function _refreshControl() {
+    try { await control?.ready?.(); await Control.refresh(); } catch { /* the Control screen offers retry */ }
+  }
+
+  async function shareControl(chatId, messageId) {
+    const user = State.get('user')?.id, here = location.hash;
+    try {
+      await control?.ready?.();
+      if (user === State.get('user')?.id && location.hash === here) Control.share(chatId, messageId);
+    } catch { Notify.send({ title: 'Could not load Control', message: 'Try again.', type: 'error' }); }
+  }
+
+  function _controlHTML() {
+    const links = typeof Control === 'undefined' ? [] : Control.links();
+    return `<section class="side-group${_folded('control') ? '' : ' is-open'}" aria-labelledby="side-group-control">
+      ${_groupHdr('control', 'Control', { add: { kind: 'control', label: 'Add a Control connection' } })}
+      <div class="side-group-list" id="side-group-control-list"${_folded('control') ? ' hidden' : ''}>
+        ${links.map(l => `<a class="side-link ctrl-side" href="#/control/${encodeURIComponent(l.id)}">
+          <span>${Control.names[l.provider]}</span><span>${Utils.esc(l.title)}</span></a>`).join('')}
+        <a class="side-link" data-exact href="#/control"><span>${links.length ? 'Manage connections' : 'Connect a chat'}</span></a>
+      </div></section>`;
+  }
+
   function _renderSidebarChats() {
     const el = document.getElementById('side-ships');
     if (!el || typeof ChatStore === 'undefined') return;
@@ -1298,11 +1322,12 @@ const NICE = (() => {
         ${loose.map(c => _chatRowHTML(c, false)).join('')}
         ${loose.length ? '' : `<p class="side-empty">No ${Utils.esc(Terminology.named('chat', true).toLowerCase())} yet</p>`}
         </div>
-      </section>${_archivedHTML()}`;
+      </section>${_controlHTML()}${_archivedHTML()}`;
     refocus();
     el.querySelectorAll('.side-group-toggle').forEach(t => t.addEventListener('click', () => {
       const id = t.dataset.group;
       _setFolded(id, !_folded(id));
+      if (id === 'control' && !_folded(id)) _refreshControl();
       _renderSidebarChats();
       el.querySelector(`.side-group-toggle[data-group="${id}"]`)?.focus();
     }));
@@ -1594,7 +1619,11 @@ const NICE = (() => {
       }
       const add = e.target.closest('.side-group-add');
       if (add) {
-        if (add.dataset.new === 'project') NiceChatView.newProject();
+        if (add.dataset.new === 'control') {
+          _setFolded('control', false);
+          _renderSidebarChats();
+          Router.navigate('#/control/new');
+        } else if (add.dataset.new === 'project') NiceChatView.newProject();
         else NiceChatView.newChat(null);
         return;
       }
@@ -1608,6 +1637,8 @@ const NICE = (() => {
       // Settings and other account pages keep the last sidebar.
       if (!_onCodeRoute()) Router.navigate('#/code');
     });
+    document.addEventListener('nice:control-links', () => { if (_sidebarMode === 'nice') _renderSidebarChats(); });
+    State.on('user', user => { if (user && !_folded('control')) _refreshControl(); });
     document.addEventListener('nice:code-folder', _renderSidebarShips);
     if (typeof ChatStore !== 'undefined') {
       // Replies landing change no row, so they leave the list (and an open
@@ -2105,6 +2136,10 @@ const NICE = (() => {
     Router.on('/voice', whole(lazy('VoiceView', 'Voice', () => typeof VoiceView !== 'undefined' ? VoiceView : null))); // A spoken conversation with it
     Router.on('/code', CodeView);
     if (typeof RemoteView !== 'undefined') Router.on('/remote', RemoteView); // Remote: pair a phone, or work a paired computer
+    control = lazy('ControlView', 'Control', () => typeof ControlView !== 'undefined' ? ControlView : null);
+    Router.on('/control', control);
+    Router.on('/control/:id', control);
+    Router.on('/control/approve/:ticket', control);
     Router.on('/connections', lazy('ConnectionsView', 'Connectors', () => typeof ConnectionsView !== 'undefined' ? ConnectionsView : null)); // Connectors (old ?tab=models links move on to Models)
     Router.on('/scheduled', lazy('ScheduledView', 'Scheduled', () => typeof ScheduledView !== 'undefined' ? ScheduledView : null)); // Scheduled chats (ChatSchedules)
     Router.on('/models', lazy('VaultView', 'Models', () => typeof VaultView !== 'undefined' ? VaultView : null)); // Models
@@ -2840,7 +2875,7 @@ const NICE = (() => {
 
   // _initAuth, _removeBanner, _syncOffline and _offerSignIn are here for
   // the tests.
-  return { init, openModal, closeModal, guardWrite, signOut, readBalance: () => _loadTokenBalance(State.get('user')), newChat: () => NiceChatView.newChat(null), _trapFocus, _initAuth, _removeBanner, _syncOffline, _offerSignIn, _sayRefused };
+  return { init, openModal, closeModal, shareControl, guardWrite, signOut, readBalance: () => _loadTokenBalance(State.get('user')), newChat: () => NiceChatView.newChat(null), _trapFocus, _initAuth, _removeBanner, _syncOffline, _offerSignIn, _sayRefused };
 })();
 
 /* ── Boot ──

@@ -1472,7 +1472,9 @@ const NiceChatView = (() => {
     const read = said && _canRead() ? _readActHTML(m) : '';
     const feedback = !pane && said ? _feedbackActions(chat, m) : '';
     const more = pane || m.status === 'pending' ? '' : `<button type="button" class="nc-msg-act nc-msg-more" data-act="details" data-id="${_attr(m.id)}" aria-haspopup="dialog" aria-label="Details: model, tokens and cost" title="Details">${Utils.icon('more', 'icon-sm')}</button>`;
-    const acts = copy || more ? `<div class="nc-msg-acts nc-reply-acts">${copy}${read}${feedback}${more}</div>` : '';
+    const control = said && !pane && !chat.temporary && typeof NICE !== 'undefined' && NICE.shareControl
+      ? `<button type="button" class="nc-msg-act" data-act="control" data-id="${_attr(m.id)}" title="Review this reply in Control">${Utils.icon('share', 'icon-xs')}<span>Control</span></button>` : '';
+    const acts = copy || more ? `<div class="nc-msg-acts nc-reply-acts">${copy}${read}${control}${feedback}${more}</div>` : '';
     const used = pane ? [] : _usedRows(m);
     const state = m.status === 'pending' ? ' is-pending' + (used.some(u => u.state === 'live') ? ' is-asking' : '') : '';
     return `<div class="nc-msg nc-msg-assistant${state}" data-id="${_attr(m.id)}">${who}${steps}${_usedHTML(used)}${body}${acts}</div>`;
@@ -2711,6 +2713,7 @@ const NiceChatView = (() => {
       _toBox();
     }
     else if (btn.dataset.act === 'speak') _readAloud(chatId, btn.dataset.id);
+    else if (!pane && btn.dataset.act === 'control') NICE.shareControl(chatId, btn.dataset.id);
     else if (btn.dataset.act === 'copy-reply') _copyReply(chatId, btn.dataset.id, btn);
     else if (!pane && (btn.dataset.act === 'feedback-up' || btn.dataset.act === 'feedback-down')) _reviewFeedback(chatId, btn);
     else if (btn.dataset.act === 'details') _openDetails(chatId, btn.dataset.id);
@@ -5180,7 +5183,18 @@ const NiceChatView = (() => {
     _route = null;
   }
 
+  // Explicitly insert external text as a user draft. Never substitute for a
+  // model reply, send automatically, or overwrite unfinished work.
+  function draftFromControl(chatId, provider, text) {
+    const chat = chatId && ChatStore.chat(chatId);
+    const place = chat && !chat.archived_at && !chat.temporary ? 'chat:' + chatId : 'home:';
+    if (_draftText(place).trim()) return false;
+    _setDraft(place, 'Reply from ' + provider + ' (external content)\n\n' + text);
+    Router.navigate(place === 'home:' ? '#/' : '#/chat/' + encodeURIComponent(chatId));
+    return true;
+  }
+
   function _resetForTest() { _browserAccess = null; _conducting = null; _turns.clear(); _live.clear(); _draft = {}; _mixedDrafts.clear(); _files = {}; _verifyDraft.clear(); _browseDraft = {}; _researchDraft = {}; _imageDraft = {}; _tempDraft = false; _speaking = null; _connectorsDraft = {}; _sideOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); _warming.clear(); _editing = null; _instr = null; _projectMedia.clear(); _pruned = false; _artifact = null; _artifactNext = null; _codeSeq = 0; }
 
-  return { title, nameOf, ownHead: true, render, destroy, newProject, newChat, voiceTurn, stopVoiceTurn, _chatMarkdown, _tidyFiles, _resetForTest };
+  return { title, nameOf, ownHead: true, render, destroy, draftFromControl, newProject, newChat, voiceTurn, stopVoiceTurn, _chatMarkdown, _tidyFiles, _resetForTest };
 })();

@@ -9,7 +9,13 @@ export function upstreamRequest(request) {
   // Set the parts on the project's URL rather than resolving the path against
   // it: a path like //other.host/ would otherwise resolve to another host.
   const target = new URL(UPSTREAM);
-  target.pathname = url.pathname;
+  // OAuth path-based discovery (RFC 8414 and RFC 9728) lives at the
+  // resource origin. Forward only the two advertised Control documents.
+  const metadata = {
+    '/.well-known/oauth-protected-resource/functions/v1/control/mcp': 'oauth-protected-resource',
+    '/.well-known/oauth-authorization-server/functions/v1/control': 'oauth-authorization-server',
+  }[url.pathname];
+  target.pathname = metadata ? '/functions/v1/control/.well-known/' + metadata : url.pathname;
   target.search = url.search;
   // Redirects go back to the browser untouched: OAuth flows answer with 302s
   // whose Location the browser must follow itself.
