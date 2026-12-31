@@ -1294,7 +1294,7 @@ const NICE = (() => {
       ${_groupHdr('control', 'Relay', { add: { kind: 'control', label: 'Add a Relay connection' } })}
       <div class="side-group-list" id="side-group-control-list"${_folded('control') ? ' hidden' : ''}>
         ${links.map(l => `<a class="side-link ctrl-side" href="#/control/${encodeURIComponent(l.id)}">
-          <span>${Control.names[l.provider]}</span><span>${Utils.esc(l.title)}</span></a>`).join('')}
+          ${Control.mark(l.provider)}<span class="ctrl-side-name">${Control.names[l.provider]}</span><span>${Utils.esc(l.title)}</span></a>`).join('')}
         <a class="side-link" data-exact href="#/control"><span>${links.length ? 'Manage connections' : 'Connect a chat'}</span></a>
       </div></section>`;
   }

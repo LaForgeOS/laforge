@@ -21,10 +21,11 @@ async function checkSetup(page) {
   expect(await faults(page, 'Setup')).toEqual([]);
 }
 
-async function setup(page, baseURL, initial = [link], { provider = 'claude', legacy = false } = {}) {
+async function setup(page, baseURL, initial = [link], { provider = 'claude', legacy = false, waiting = false } = {}) {
   const { calls } = await openChat(page, baseURL, ['Selected reply only']);
   const log = [];
-  let links = initial, messages = [], redirect = 'https://example.invalid/incorrect';
+  let links = initial, messages = waiting ? [{ id, text:'Approved excerpt', status:'pending' }] : [];
+  let redirect = 'https://example.invalid/incorrect';
   await page.evaluate(() => {
     SB.auth.getSession = async () => ({ access_token:'fixture', user:State.get('user') });
   });
@@ -131,6 +132,71 @@ test('Grok setup uses a custom connector and waits for authorization before send
   await checkSetup(page);
 });
 
+for (const [provider, name, href] of [
+  ['claude', 'Claude', 'https://claude.ai/customize/connectors'],
+  ['chatgpt', 'ChatGPT', 'https://chatgpt.com/plugins'],
+  ['grok', 'Grok', 'https://grok.com/connectors'],
+]) {
+  test(name + ' setup links directly to provider settings and toggles details', async ({ page, baseURL }) => {
+    const { log } = await setup(page, baseURL, [{ ...link, provider, title:name + ' review', connected:false }]);
+    await go(page,'/' + id);
+    const note = page.locator('.ctrl-note');
+    const open = note.getByRole('link', { name:'Open ' + name, exact:true });
+    await expect(open).toBeVisible();
+    await expect(open).toHaveAttribute('href', href);
+    await expect(open).toHaveAttribute('target', '_blank');
+    await expect(open).toHaveAttribute('rel', 'noopener noreferrer');
+    const show = note.getByText('Show setup details', { exact:true });
+    const hide = note.getByText('Hide setup details', { exact:true });
+    await expect(show).toBeVisible();
+    await expect(hide).toBeHidden();
+    await show.click();
+    await expect(hide).toBeVisible();
+    await expect(show).toBeHidden();
+    await hide.click();
+    await expect(show).toBeVisible();
+    await expect(hide).toBeHidden();
+    await expect(page.locator('#ctrl-text')).toHaveCount(0);
+    expect(log.some(r => r.action === 'send')).toBe(false);
+  });
+}
+
+test('Grok status checks preserve setup details and focus restores the draft without sharing', async ({ page, baseURL }) => {
+  const pending = { ...grok, connected:false };
+  const { log, calls } = await setup(page, baseURL, [pending]);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable:true, value:{ writeText: async text => { window.copied = text; } } });
+  });
+  await send(page,'Do not share this prompt');
+  await page.locator('[data-act="control"]').click();
+  await expect(page.locator('.control-view')).toContainText('Where should this go?');
+  await button(page,'open-0').click();
+  await expect(button(page,'copy')).toHaveText('Copy URL');
+  await button(page,'copy').click();
+  await expect(button(page,'copy')).toHaveText('Copied');
+  expect(await page.evaluate(() => window.copied)).toBe(control + '/mcp');
+  await page.getByText('Show setup details', { exact:true }).click();
+  const details = page.getByText('Hide setup details', { exact:true });
+  await expect(details).toBeVisible();
+  const before = log.filter(r => r.action === 'list').length;
+  await expect(button(page,'check')).toHaveText('Check status');
+  await button(page,'check').click();
+  await expect(page.locator('.ctrl-check-result')).toHaveText(/^Still waiting\b/);
+  expect(log.filter(r => r.action === 'list').length).toBeGreaterThan(before);
+  await expect(details).toBeVisible();
+  await expect(page.locator('#ctrl-text')).toHaveCount(0);
+  expect(log.some(r => r.action === 'send')).toBe(false);
+
+  pending.connected = true;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.locator('.ctrl-meta')).toContainText('Connected');
+  await expect(button(page,'check')).toHaveCount(0);
+  await expect(page.locator('#ctrl-text')).toBeVisible();
+  await expect(page.locator('#ctrl-text')).toHaveValue('Selected reply only');
+  expect(log.some(r => r.action === 'send')).toBe(false);
+  expect(calls).toHaveLength(1);
+});
+
 test('an older server cannot silently create a different inbox for Grok', async ({ page, baseURL }) => {
   const { log } = await setup(page, baseURL, [], { legacy:true });
   await go(page,'/new');
@@ -180,15 +246,20 @@ for (const [name, inbox] of [['Claude',link], ['Grok',grok]]) {
     await expect(button(page,'cancel')).toBeVisible();
     expect(f.log.filter(r => r.action === 'send')).toEqual([{ owner:'program-e2e', linkId:id,
       requestId:expect.stringMatching(/^[a-f0-9-]{36}$/), text:'Approved excerpt', action:'send' }]);
+    const openChatLink = page.locator('.ctrl-note').getByRole('link', { name:'Open ' + name });
+    await expect(openChatLink).toHaveAttribute('href', name === 'Claude' ? 'https://claude.ai' : 'https://grok.com');
+    await page.getByText('Show prompt', { exact:true }).click();
     await button(page,'instructions').click();
     await expect(button(page,'instructions')).toHaveText('Copied');
     const prompt = await page.evaluate(() => window.copied);
+    await expect(page.locator('.ctrl-details p')).toHaveText(prompt);
     expect(prompt).toMatch(/control_fetch.*control_reply.*messageId/);
     expect(prompt).not.toMatch(/Approved excerpt|Selected reply only|Do not share/);
     f.fetch();
     await expect(page.locator('.ctrl-note')).toContainText('fetched your message');
+    await expect(button(page,'instructions')).toHaveCount(0);
     f.answer();
-    await button(page,'reload').click();
+    if (name === 'Claude') await button(page,'reload').click();
     await expect(page.locator('.ctrl-answer p')).toHaveText(fixture);
     await expect(page.locator('.ctrl-answer img')).toHaveCount(0);
     await button(page,'draft-0').click();
@@ -196,6 +267,170 @@ for (const [name, inbox] of [['Claude',link], ['Grok',grok]]) {
     expect(f.calls).toHaveLength(1);
   });
 }
+
+async function waitingInbox(page, baseURL) {
+  await page.clock.install();
+  const f = await setup(page, baseURL, [grok], { waiting:true });
+  await go(page,'/' + id);
+  await expect(button(page,'cancel')).toBeVisible();
+  return f;
+}
+
+async function visibility(page, hidden) {
+  await page.evaluate(hidden => {
+    Object.defineProperty(document, 'hidden', { configurable:true, value:hidden });
+    Object.defineProperty(document, 'visibilityState', { configurable:true, value:hidden ? 'hidden' : 'visible' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+}
+
+test('Relay can use the prompt and receive an answer after sharing even if the inbox list stalls', async ({ page, baseURL }) => {
+  await page.clock.install();
+  const f = await setup(page, baseURL, [grok]);
+  await go(page,'/' + id);
+  await page.locator('#ctrl-text').fill('Reviewed message');
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable:true, value:{ writeText: async () => {} } });
+  });
+  const held = Promise.withResolvers();
+  await page.route(/\/functions\/v1\/control$/, async route => {
+    const req = route.request();
+    if (req.method() === 'POST' && req.postDataJSON().action === 'list') await held.promise;
+    return route.fallback();
+  });
+  try {
+    await button(page,'review').click();
+    await page.locator('[data-answer="yes"]').click();
+    await button(page,'instructions').click();
+    await expect(button(page,'instructions')).toHaveText('Copied', { timeout:1500 });
+    f.answer();
+    await page.clock.fastForward(5100);
+    await expect(page.locator('.ctrl-answer p')).toHaveText(fixture, { timeout:2500 });
+    expect(f.log.filter(r => r.action === 'send')).toHaveLength(1);
+    expect(f.calls).toHaveLength(0);
+  } finally { held.resolve(); }
+});
+
+test('Relay checks a waiting reply on return even after a long hidden interval', async ({ page, baseURL }) => {
+  const f = await waitingInbox(page, baseURL);
+  await visibility(page, true);
+  await page.clock.fastForward(60000);
+  expect(f.log.filter(r => r.action === 'status')).toHaveLength(0);
+  f.answer();
+  await visibility(page, false);
+  await expect(page.locator('.ctrl-answer p')).toHaveText(fixture, { timeout:2500 });
+  await page.clock.fastForward(60000);
+  expect(f.log.filter(r => r.action === 'status')).toHaveLength(1);
+  expect(f.calls).toHaveLength(0);
+});
+
+test('desktop Relay can receive a reply while the window stays hidden', async ({ page, baseURL }) => {
+  const f = await waitingInbox(page, baseURL);
+  await page.evaluate(() => { window.NiceDesktop = { isDesktop:true }; });
+  await visibility(page, true);
+  f.answer();
+  await page.clock.fastForward(30000);
+  await expect(page.locator('.ctrl-answer p')).toHaveText(fixture, { timeout:2500 });
+  expect(f.log.filter(r => r.action === 'status')).toHaveLength(1);
+});
+
+for (const action of ['status', 'read']) {
+  test('Relay retries a failed ' + action + ' without refreshing or sending again', async ({ page, baseURL }) => {
+    const f = await waitingInbox(page, baseURL);
+    let failed = false;
+    await page.route(/\/functions\/v1\/control$/, route => {
+      const req = route.request();
+      if (!failed && req.method() === 'POST' && req.postDataJSON().action === action) {
+        failed = true;
+        return route.abort();
+      }
+      return route.fallback();
+    });
+    f.answer();
+    await page.clock.fastForward(5100);
+    await expect(page.locator('.ctrl-note')).toContainText('Retrying', { timeout:2500 });
+    expect(failed).toBe(true);
+    if (action === 'read') await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    else await page.clock.fastForward(30000);
+    await expect(page.locator('.ctrl-answer p')).toHaveText(fixture, { timeout:2500 });
+    await expect(page.locator('.ctrl-error')).toBeEmpty();
+    expect(f.log.some(r => r.action === 'send')).toBe(false);
+    expect(f.calls).toHaveLength(0);
+  });
+}
+
+test('Relay coalesces wake events and ignores a late answer after an account change', async ({ page, baseURL }) => {
+  const f = await waitingInbox(page, baseURL);
+  const held = Promise.withResolvers();
+  let reads = 0;
+  await page.route(/\/functions\/v1\/control$/, async route => {
+    const req = route.request();
+    if (req.method() === 'POST' && req.postDataJSON().action === 'read') {
+      reads++;
+      await held.promise;
+    }
+    return route.fallback();
+  });
+  f.answer();
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  try {
+    await expect.poll(() => reads, { timeout:2500 }).toBe(1);
+    await visibility(page, false);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await page.clock.fastForward(6000);
+    await page.evaluate(() => State.set('user', { id:'second', email:'second@example.invalid' }));
+    await expect(page.locator('.control-view')).toContainText('Connection unavailable');
+  } finally { held.resolve(); }
+  await page.clock.fastForward(60000);
+  await expect(page.locator('.ctrl-answer')).toHaveCount(0);
+  expect(f.log.filter(r => r.action === 'status')).toHaveLength(1);
+  expect(reads).toBe(1);
+});
+
+test('Relay stops checking a removed inbox, including on reconnect', async ({ page, baseURL }) => {
+  const f = await waitingInbox(page, baseURL);
+  let checks = 0;
+  await page.route(/\/functions\/v1\/control$/, route => {
+    const req = route.request();
+    if (req.method() !== 'POST' || req.postDataJSON().action !== 'status') return route.fallback();
+    checks++;
+    return route.fulfill({ status:404, headers:{ 'Access-Control-Allow-Origin':new URL(baseURL).origin },
+      json:{ code:'not_found', error:'No such inbox.' } });
+  });
+  await page.clock.fastForward(5100);
+  await expect(page.locator('.ctrl-error')).toContainText('no longer available');
+  await expect(page.locator('.ctrl-note')).not.toContainText('Retrying');
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await page.clock.fastForward(60000);
+  expect(checks).toBe(1);
+  expect(f.log.filter(r => r.action === 'read')).toHaveLength(1);
+});
+
+test('Relay stops checking after leaving a waiting inbox and reads the reply on return', async ({ page, baseURL }) => {
+  const f = await waitingInbox(page, baseURL);
+  await go(page,'');
+  await expect(button(page,'open-0')).toBeVisible();
+  f.answer();
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.clock.fastForward(60000);
+  await expect(page.locator('.ctrl-answer')).toHaveCount(0);
+  await button(page,'open-0').click();
+  await expect(page.locator('.ctrl-answer p')).toHaveText(fixture);
+  expect(f.log.filter(r => r.action === 'status')).toHaveLength(0);
+});
+
+test('Relay waits for the cancel decision and resumes if the user keeps waiting', async ({ page, baseURL }) => {
+  const f = await waitingInbox(page, baseURL);
+  await button(page,'cancel').click();
+  await expect(page.locator('.confirm-box')).toBeVisible();
+  f.answer();
+  await page.clock.fastForward(6000);
+  expect(f.log.some(r => r.action === 'status')).toBe(false);
+  await page.locator('[data-answer="no"]').click();
+  await page.clock.fastForward(1500);
+  await expect(page.locator('.ctrl-answer p')).toHaveText(fixture);
+  expect(f.log.some(r => r.action === 'cancel')).toBe(false);
+});
 
 test('cancel and unlink require confirmation and revoke the displayed link', async ({ page, baseURL }) => {
   const f = await setup(page, baseURL);

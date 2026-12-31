@@ -22,11 +22,13 @@ The app talks to LaForge's hosted backend (sign-in, the model proxy, connections
 
 Open **Relay** between **Chats** and **Archived**, then select **+**. To start with an existing NICE answer, use **Relay** under the reply. Edit the text and review it before sending. Files and the surrounding chat stay out of the handoff. Temporary chats omit this action.
 
-- **Claude, ChatGPT and Grok** each use a shared MCP inbox. Name the inbox and copy the MCP address. Add it as a custom connector in the other app using OAuth with automatic registration. Approve that specific inbox in LaForge, then return to Relay and refresh. The provider must be enabled on the LaForge server and your workspace must allow custom connectors.
+- **Claude, ChatGPT and Grok** each use a shared MCP inbox. Choose **Connect**, name your inbox and select **Copy URL**. Open the provider from Relay and add LaForge as a custom connector using OAuth with automatic registration. Approve the matching inbox in LaForge. Relay checks the connection when you return. You can also select **Check status** or **Show setup details**. The provider must be enabled on the LaForge server and your workspace must allow custom connectors.
   - In [Grok Connectors](https://grok.com/connectors), choose **Add a custom connector** (or **New Connector** → **Custom**). Name it **LaForge**, paste the server URL and leave the headers blank. Grok registers automatically. If prompted, use the public client ID `laforge-control-grok` with PKCE and leave the client secret blank. In a Grok chat, choose **+** → **Connectors** → **LaForge** before pasting the prompt.
 - **Codex** uses the installed, signed-in Codex CLI on desktop. Approve listing local threads, select an idle thread, then approve reading its recent messages. A follow-up adds a real turn, can use quota and asks for confirmation. The workspace is read-only. Stop interrupts the current turn. Unlink leaves the original thread in Codex.
 
 For a shared inbox, click **Copy prompt** and paste it in the Claude, ChatGPT or Grok conversation you want to answer. Any conversation authorized to use that connector can fetch the pending text. The connector offers `control_fetch` and `control_reply`. It cannot browse other LaForge chats or select an existing chat in the other app.
+
+Keep the Relay inbox open to see the reply automatically. The desktop app keeps checking while minimized. Browser tabs resume when visible. Relay retries temporary connection failures and checks again when you return or reconnect. If you leave the inbox, reopen it to see the latest messages.
 
 **Use in NICE draft** brings an answer back as text. Review it before sending. LaForge keeps an existing draft intact. A shared inbox holds one waiting message and up to 100 exchanges for up to 30 days. Cancel clears the pending text and blocks further replies. Unlink deletes the inbox and revokes access. Other apps may retain text they already received.
 

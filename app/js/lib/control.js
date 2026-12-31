@@ -3,6 +3,12 @@
 const Control = (() => {
   const names = { claude: 'Claude', chatgpt: 'ChatGPT', grok: 'Grok', codex: 'Codex' };
   const inboxes = ['claude', 'chatgpt', 'grok'];
+  function mark(provider) {
+    const glyph = provider === 'codex' ? Utils.icon('code', 'ctrl-logo')
+      : provider === 'grok' ? 'xAI'
+      : `<svg class="ctrl-logo"><use href="#icon-brand-${provider === 'claude' ? 'anthropic' : 'openai'}"/></svg>`;
+    return `<span aria-hidden="true" class="ctrl-mark ctrl-${provider}">${glyph}</span>`;
+  }
   const endpoint = 'https://api.laforgeos.com/functions/v1/control';
   const owner = () => State.get('user')?.id || null;
   const desktop = () => window.NiceDesktop?.codex;
@@ -81,7 +87,7 @@ const Control = (() => {
 
   init();
   return {
-    names, inboxes, endpoint, owner, desktop, current: () => generation, refresh, share, linkLocal, forget,
+    names, inboxes, mark, endpoint, owner, desktop, current: () => generation, refresh, share, linkLocal, forget,
     links: () => [...cloud, ...local], selection: () => selection,
     clear: () => { selection = null; },
     remember(link, message, chat) {
