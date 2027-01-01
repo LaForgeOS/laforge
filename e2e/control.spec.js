@@ -310,6 +310,50 @@ async function visibility(page, hidden) {
   }, hidden);
 }
 
+test('Codex keeps the whole exchange when a reply arrives while minimized', async ({ page, baseURL }) => {
+  const { log, calls } = await setup(page, baseURL, []);
+  await page.evaluate(() => {
+    const turns = [{ role:'user', text:'First question' }, { role:'assistant', text:'Same answer' }];
+    window.codexSends = [];
+    window.NiceDesktop = { isDesktop:true, codex:{
+      list: async () => ({ threads:[{ id:'qa', title:'QA thread' }] }),
+      read: async () => {
+        if (document.hidden) throw Error('Open LaForge to use Relay.');
+        return turns.slice();
+      },
+      send: (thread, text) => new Promise(resolve => {
+        window.codexSends.push({ thread, text });
+        window.finishTurn = () => {
+          turns.push({ role:'user', text }, { role:'assistant', text:'Same answer' });
+          resolve({ text:'Same answer' });
+        };
+      }),
+    } };
+  });
+  await go(page,'/new');
+  await button(page,'codex').click();
+  await button(page,'thread').click();
+  const history = page.locator('.ctrl-log p');
+  await expect(history).toHaveText(['First question', 'Same answer']);
+  await page.locator('#ctrl-text').fill('Second question');
+  await button(page,'review').click();
+  await page.locator('[data-answer="yes"]').click();
+  await expect(button(page,'stop')).toBeVisible();
+  await visibility(page, true);
+  await expect(page.locator('.ctrl-answer p')).toHaveText(['Same answer']);
+  await page.evaluate(() => window.finishTurn());
+  const expected = ['First question', 'Same answer', 'Second question', 'Same answer'];
+  await expect(history).toHaveText(expected, { timeout:2500 });
+  await visibility(page, false);
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(history).toHaveText(expected);
+  await expect(button(page,'draft-1')).toBeVisible();
+  await expect(page.locator('#ctrl-text')).toHaveValue('');
+  expect(await page.evaluate(() => window.codexSends)).toEqual([{ thread:'qa', text:'Second question' }]);
+  expect(log.some(r => r.action === 'send')).toBe(false);
+  expect(calls).toHaveLength(0);
+});
+
 test('Relay can use the prompt and receive an answer after sharing even if the inbox list stalls', async ({ page, baseURL }) => {
   await page.clock.install();
   const f = await setup(page, baseURL, [grok]);

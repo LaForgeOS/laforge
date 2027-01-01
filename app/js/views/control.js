@@ -106,7 +106,7 @@ const ControlView = (() => {
   function mount(el, { id, ticket }, signal) {
     let link, timer, wakeReply, sending = false, busy = false, cursor = null;
     let draft = Control.selection()?.text || '', origin = Control.selection()?.chatId;
-    let requestId = null, previous = '', responses = [], inboxMessages = [];
+    let requestId = null, previous = '', responses = [], displayedMessages = [];
     const live = () => !signal.aborted;
     const desk = Control.desktop();
     // At the empty list, opening a provider keeps the same hash. A link
@@ -237,7 +237,7 @@ const ControlView = (() => {
 
     function paint(messages) {
       const local = !!link.thread, provider = name(link.provider);
-      if (!local) inboxMessages = messages;
+      displayedMessages = messages;
       const pending = !local && messages.find(m => ['pending','fetched'].includes(m.status));
       const connected = local || link.connected;
       responses = [];
@@ -392,8 +392,10 @@ const ControlView = (() => {
           const response = await desk.send(link.thread, text);
           if (!live()) return;
           draft = ''; Control.clear();
-          const turns = await desk.read(link.thread).catch(() => []);
-          if (live()) paint(turns.at(-1)?.text === response.text ? turns : [...turns, {role:'assistant',text:response.text}]);
+          // A minimized window can't start another Codex read. The completed
+          // turn already gives us both messages, even for repeated answers.
+          // Keep the same recent-message limit as the desktop thread reader.
+          paint([...displayedMessages, { role:'user', text }, { role:'assistant', text:response.text }].slice(-20));
         } catch (e) {
           if (live()) {
             card.innerHTML = '<p>Check the thread before sending again.</p>' + btn('reload','Refresh thread');
@@ -408,7 +410,7 @@ const ControlView = (() => {
         draft = ''; previous = ''; Control.clear();
         // The send response is authoritative. Keep the prompt usable even if
         // the network stalls, and retain the inbox's last 100 exchanges.
-        const previousMessages = inboxMessages.filter(m => m.id !== result.message.id);
+        const previousMessages = displayedMessages.filter(m => m.id !== result.message.id);
         paint([...previousMessages, result.message].slice(-100));
       }
     }
