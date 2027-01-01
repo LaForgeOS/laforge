@@ -73,7 +73,7 @@ describe('a picture that changes gets a new address', () => {
       expect(out.match(/\/assets\/[\w./-]+\.(svg|png|jpg|webp)(?!\?v=)\b/g), f).toBeNull();
     }
     for (const file of seen) expect(existsSync(join(root, 'site', file)) || existsSync(join(root, file)), file).toBe(true);
-    expect([...seen]).toEqual(expect.arrayContaining(['assets/laforge-lockup-light.png', 'assets/laforge-share.png', 'assets/app-logos-2.svg']));
+    expect([...seen]).toEqual(expect.arrayContaining(['assets/LaForge-wordmark-white.svg', 'assets/LaForge-mark-white.svg', 'assets/laforge-share.png', 'assets/app-logos-2.svg']));
   });
 
   it('and the build does it', () => {

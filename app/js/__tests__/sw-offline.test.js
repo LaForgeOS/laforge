@@ -106,7 +106,7 @@ describe('with the network gone', () => {
 
   it('serves the page and its files from what was kept at install', async () => {
     expect((await sw.get('/app/', 'navigate')).body).toBe(HTML);
-    const logo = '/assets/laforge/laforge-lockup-light.png';
+    const logo = '/assets/laforge/LaForge-wordmark-black.svg';
     expect((await sw.get(logo)).body).toBe('// ' + logo);
     for (const u of sw.api.shellAssets(HTML)) expect((await sw.get(u)).body).toBe('// ' + u.split('?')[0]);
   });

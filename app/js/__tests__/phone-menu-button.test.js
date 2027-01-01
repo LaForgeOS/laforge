@@ -22,6 +22,14 @@ describe('the phone menu button', () => {
     expect(css).toMatch(/\n\.mobile-bar-nice-logo \{\s*height:36px; width:36px;/);
   });
 
+  it('uses the framed cube outlines with theme-aware ink', () => {
+    const art = readFileSync(resolve(__dirname, '../../../assets/laforge/LaForge-mark-white.svg'), 'utf-8');
+    const symbol = html.match(/<symbol id="icon-laforge"[^>]*>[\s\S]*?<\/symbol>/)[0];
+    expect(symbol).toContain('fill="currentColor"');
+    const paths = svg => svg.match(/<path [^>]+>/g);
+    expect(paths(symbol)).toEqual(paths(art));
+  });
+
   it('is a 44px tap target with no pill behind the mark', () => {
     const rule = css.match(/\n\.mobile-bar-btn-nice \{([^}]*)\}/)[1];
     expect(rule).toMatch(/width:44px/);

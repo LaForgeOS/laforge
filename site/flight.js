@@ -489,9 +489,18 @@ void main(){vec2 c=v*.5+.5;gl_FragColor=texture2D(logos,vec2((tone.r+.02+.96*c.x
     [0, 1].forEach(a => [0, 1].forEach(b => [[[X[0], Y[a], Z[b]], [X[1], Y[a], Z[b]]], [[X[a], Y[0], Z[b]], [X[a], Y[1], Z[b]]], [[X[a], Y[b], Z[0]], [X[a], Y[b], Z[1]]]].forEach(([p, q]) =>
       row(p, q, Math.max(2, Math.round(many(n) * Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) / whole)), (x, y, z) => put(x, y, z, 1, at, strong, size, tint)))));
   };
-  const MARK = [[[-86.6, -50], [0, -100], [28.87, -83.33], [-57.74, -33.33], [-57.74, 66.67], [-86.6, 50]],
-    [[57.74, -66.67], [86.6, -50], [86.6, 50], [0, 100], [-28.87, 83.33], [-28.87, 50], [0, 66.67], [43.3, 41.67], [43.3, 8.33], [0, 33.33], [-28.87, 16.67], [-28.87, -16.67], [0, 0], [43.3, -25], [14.43, -41.67]]];
+  // Contours of LaForge-mark-white.svg, in the mark's own coordinates.
+  // The outer and inner hexagons bound the frame. The other two form the glyph.
+  const MARK = [
+    [[0, -100], [86.6025, -50], [86.6025, 50], [0, 100], [-86.6025, 50], [-86.6025, -50]],
+    [[0, -88.7511], [76.8607, -44.3756], [76.8607, 44.3756], [0, 88.7511], [-76.8607, 44.3756], [-76.8607, -44.3756]],
+    [[-67.1189, -38.7511], [0, -77.5022], [22.373, -64.5852], [-44.7459, -25.834], [-44.7459, 51.6682], [-67.1189, 38.7511]],
+    [[44.7459, -51.6682], [67.1189, -38.7511], [67.1189, 38.7511], [0, 77.5022], [-22.373, 64.5852], [-22.373, 38.7511], [0, 51.6682], [33.5595, 32.2926], [33.5595, 6.4585], [0, 25.834], [-22.373, 12.9171], [-22.373, -12.9171], [0, 0], [33.5595, -19.3756], [11.1865, -32.2926]]
+  ];
   const inside = (shape, x, y) => { let odd = false; for (let a = 0, b = shape.length - 1; a < shape.length; b = a++) { const [ax, ay] = shape[a], [bx, by] = shape[b]; if (ay > y !== by > y && x < (bx - ax) * (y - ay) / (by - ay) + ax) odd = !odd; } return odd; };
+
+  const inMark = (x, y) => inside(MARK[0], x, y) &&
+    (!inside(MARK[1], x, y) || inside(MARK[2], x, y) || inside(MARK[3], x, y));
 
   // A ring to ride on. It leaves room round whatever rides there, so no line
   // runs through it: they go round at the same pace, `riders` of them, the
@@ -612,7 +621,7 @@ void main(){vec2 c=v*.5+.5;gl_FragColor=texture2D(logos,vec2((tone.r+.02+.96*c.x
     },
     mark: put => {
       const deep = (x, y) => 0.62 * Math.sin(Math.atan2(y, x) * 3 + 0.6) + (roll() - 0.5) * 0.5, area = many(24000);
-      for (let n = 0; n < area;) { const x = roll() * 200 - 100, y = roll() * 200 - 100; if (MARK.some(shape => inside(shape, x, y))) { put(x / 100, y / 100, deep(x, y), 1, 0, 0.36, 3.8, 0); n++; } }
+      for (let n = 0; n < area;) { const x = roll() * 200 - 100, y = roll() * 200 - 100; if (inMark(x, y)) { put(x / 100, y / 100, deep(x, y), 1, 0, 0.36, 3.8, 0); n++; } }
       const whole = MARK.flatMap(shape => shape.map((p, k) => [p, shape[(k + 1) % shape.length]])), length = whole.reduce((sum, [p, q]) => sum + Math.hypot(p[0] - q[0], p[1] - q[1]), 0);
       whole.forEach(([p, q]) => row(p, q, Math.round(many(13000) * Math.hypot(p[0] - q[0], p[1] - q[1]) / length), (x, y) => put(x / 100, y / 100, deep(x, y), 1, 0, 0.95, 3.6, 0)));
       motes(put, 9000);
@@ -882,7 +891,7 @@ void main(){vec2 c=v*.5+.5;gl_FragColor=texture2D(logos,vec2((tone.r+.02+.96*c.x
       o.seat = [box.x, box.y - box.h - high * 0.58, high * 0.5, 0]; o.more = [2.3 * from * from - 0.9 * past + leanX * 0.34 + Math.sin(now * 0.0004) * 0.035, leanY * 0.2 + 0.5 * from, 0, 0];
       pool([o.seat[0], o.seat[1], -40], high * 0.95, TINTS[LILAC], 0.26 * live);
       // It goes along the mark's own edge.
-      const shape = MARK[1], run = a % 1 * shape.length, k = Math.floor(run), [x0, y0] = shape[k], [x1, y1] = shape[(k + 1) % shape.length]; return [o.seat[0] + mix(x0, x1, run - k) / 100 * o.seat[2], o.seat[1] + mix(y0, y1, run - k) / 100 * o.seat[2], 0];
+      const shape = MARK[0], run = a % 1 * shape.length, k = Math.floor(run), [x0, y0] = shape[k], [x1, y1] = shape[(k + 1) % shape.length]; return [o.seat[0] + mix(x0, x1, run - k) / 100 * o.seat[2], o.seat[1] + mix(y0, y1, run - k) / 100 * o.seat[2], 0];
     },
     embers(o, stop, down, now, gap, live) {
       // An iPhone shows a dark strip under the end of the page, so there the coals lie a little higher and go dark toward it.

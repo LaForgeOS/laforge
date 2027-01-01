@@ -85,11 +85,12 @@ main, .foot { width: var(--page); margin: 0 auto; }
 html, body { overflow-x: clip; }
 
 
-/* ── Header: the lockup, six links and two buttons ─────────────────── */
+/* ── Header: the wordmark, six links and two buttons ─────────────────── */
 .top { position: sticky; top: 0; z-index: 50; height: var(--head); background: var(--bg); }
 .top-in { width: var(--page); height: 100%; margin: 0 auto; display: flex; align-items: center; gap: 28px; }
-.brand { flex: none; }
-.brand img { width: 113px; }
+.brand-symbols { position: absolute; }
+.brand { flex: none; display: flex; align-items: center; min-height: 44px; }
+.brand img { width: 104px; }
 .menu { flex: 1; }
 .menu-list { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; gap: 2px; }
 .menu-link { padding: 6px 10px; color: var(--mist); font-size: 14.5px; letter-spacing: 0; text-decoration: none; transition: color .15s; }
@@ -321,8 +322,7 @@ main > section + section { margin-top: var(--gap); }
 .foot-col a { text-decoration: none; color: var(--text); transition: color .15s; }
 .foot-col a:hover { color: var(--mist); }
 .foot-base { margin-top: 72px; padding-top: 28px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: 16px 14px; color: var(--mist); }
-/* The mark is black on a device in light mode, and this page never is. */
-.foot-base img { width: 22px; filter: brightness(0) invert(1); opacity: .9; }
+.foot-base img { opacity: .9; }
 .foot-legal { list-style: none; margin: 0 0 0 auto; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 24px; }
 .foot-legal a { display: inline-block; padding-block: 4px; color: var(--mist); text-decoration: none; transition: color .15s; }
 .foot-legal a:hover { color: var(--text); }
@@ -372,7 +372,7 @@ main > section + section { margin-top: var(--gap); }
 @media (max-width: 620px) {
   body { font-size: 16px; }
   .top-in { gap: 12px; }
-  .brand img { width: 100px; }
+  .brand img { width: 96px; }
   .pill-quiet { display: none; }
   .pill, .menu-toggle { padding: 0 14px; }
   .lead { font-size: 18px; }
@@ -496,7 +496,6 @@ main [tabindex="-1"]:focus, .panel:focus { outline: none; }
   .top.nav-open .menu-actions { display: grid; gap: 10px; margin-top: auto; padding-top: 40px; }
   .top.nav-open .menu-actions .btn { justify-content: center; }
 }
-@media (max-width: 620px) { .brand img { width: 108px; } }
 @media (prefers-reduced-motion: reduce) { .menu-toggle span { transition: none; } }
 
 /* The hero has no mark of its own, since the header shows it; the room above the headline is the arch's. */
