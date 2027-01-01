@@ -1,4 +1,9 @@
-# LaForge
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/laforge/LaForge-wordmark-white.svg">
+    <img src="assets/laforge/LaForge-wordmark-black.svg" width="184" alt="LaForge">
+  </picture>
+</h1>
 
 LaForge is an open-source workspace for working with AI models: **NICE**, a chat where many models work on your projects, and **Code**, a coding assistant that can also work in a folder on your computer. Use your own models: API keys for the major providers, or your own server (Ollama, LM Studio, llama.cpp, or anything that speaks OpenAI's API) on your computer, your network or the cloud. LaForge's hosted models are there too, for when you'd rather not set anything up.
 

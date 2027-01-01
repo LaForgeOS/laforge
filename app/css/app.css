@@ -2031,12 +2031,12 @@ html:not([data-theme]) .app-main,
   font:400 14px/1.35 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
   letter-spacing:-.015em; text-align:center; color:var(--text-muted);
 }
-/* Use the same transparent wordmark on light and dark surfaces. */
+/* Use the outlined Outfit wordmark in the same space on light and dark surfaces. */
 .auth-logo {
-  width:min(224px, 90%); aspect-ratio:1352 / 360;
+  width:min(184px, 90%); aspect-ratio:3802.08 / 1237.28;
   background-color:var(--text); background-color:light-dark(#0a0a0a, #fafafa);
-  -webkit-mask:url('/assets/laforge/laforge-lockup-light.png') center / contain no-repeat;
-  mask:url('/assets/laforge/laforge-lockup-light.png') center / contain no-repeat;
+  -webkit-mask:url('/assets/laforge/LaForge-wordmark-black.svg') center / contain no-repeat;
+  mask:url('/assets/laforge/LaForge-wordmark-black.svg') center / contain no-repeat;
 }
 /* Leave room for the longer sign-up form on a short phone. */
 @media (max-height:780px) {
@@ -2044,7 +2044,7 @@ html:not([data-theme]) .app-main,
     .auth-card:has(.auth-brand) { gap:10px; }
     .auth-card:has(.auth-brand) .auth-core { min-height:0; container:auth-art / size; }
     .auth-brand { margin:0; gap:3px; font-size:13px; }
-    .auth-logo { width:min(196px, 90%); }
+    .auth-logo { width:min(160px, 90%); }
     .auth-card:has(.auth-brand) + .auth-foot { padding-top:8px; }
   }
   @container auth-art (max-height:44px) {

@@ -714,7 +714,7 @@ async function expectSignInBrand(page) {
   const logo = brand.getByRole('img', { name: 'LaForge' });
   await expect(logo).toBeVisible();
   await expect(brand).toHaveText('The open-source AI workspace');
-  await expect(logo).toHaveCSS('mask-image', /laforge-lockup-light\.png/);
+  await expect(logo).toHaveCSS('mask-image', /LaForge-wordmark-black\.svg/);
   const [box, tabs] = await Promise.all([brand.boundingBox(), page.locator('.auth-tabs').boundingBox()]);
   expect(box.y + box.height).toBeLessThan(tabs.y);
   expect(Math.abs(box.x + box.width / 2 - tabs.x - tabs.width / 2)).toBeLessThan(1);
@@ -732,7 +732,7 @@ async function expectSignInBrand(page) {
 test.describe('Sign-in window', () => {
   test.use({ signInWindow: true });
   test('uses the same current wordmark online and offline', async ({ request }) => {
-    const logo = '/assets/laforge/laforge-lockup-light.png';
+    const logo = '/assets/laforge/LaForge-wordmark-black.svg';
     const image = await request.get(logo);
     expect(image.ok()).toBe(true);
     const tag = createHash('sha256').update(await image.body()).digest('hex').slice(0, 12);
@@ -741,7 +741,7 @@ test.describe('Sign-in window', () => {
     const address = built ? logo + '?v=' + tag : logo;
     const css = await (await request.get('./css/app.css')).text();
     const worker = await (await request.get('./sw.js')).text();
-    const references = css.match(/\/assets\/laforge\/laforge-lockup-light\.png[^"')\s]*/g);
+    const references = css.match(/\/assets\/laforge\/LaForge-wordmark-black\.svg[^"')\s]*/g);
     expect(new Set(references)).toEqual(new Set([address]));
     expect(worker).toContain("'" + address + "'");
   });

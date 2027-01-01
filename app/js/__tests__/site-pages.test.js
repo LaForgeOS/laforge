@@ -19,6 +19,34 @@ const PAGES = ['index', 'download', 'open-source', 'accessibility', 'privacy', '
 /** The app's own lists of models, for what the site says about them. */
 const load = (file, name) => (0, eval)('(() => { ' + readFileSync(resolve(ROOT, 'app/js/lib', file), 'utf-8') + `\nreturn ${name}; })()`);
 
+describe('the LaForge artwork', () => {
+  it.each(PAGES)('uses the wordmark for home and the compact mark in the footer on %s', page => {
+    const html = doc(read(page + '.html'));
+    const brand = html.querySelector('a.brand[href="/"][aria-label="LaForge home"] img');
+    expect(brand.getAttribute('src')).toBe('/assets/LaForge-wordmark-white.svg');
+    expect(brand.alt).toBe('LaForge');
+    const cube = html.querySelector('.foot-base img');
+    expect(cube.getAttribute('src')).toBe('/assets/LaForge-mark-white.svg');
+    expect(cube.alt).toBe('');
+  });
+
+  it('keeps the Office preview and the flight aligned with the framed cube', () => {
+    const paths = (svg) => [...svg.querySelectorAll('path')].map(p => p.getAttribute('d'));
+    const original = paths(doc(read('assets/LaForge-mark-white.svg')));
+    expect(paths(doc(read('index.html')).querySelector('#icon-laforge'))).toEqual(original);
+    const contours = original.flatMap(d => d.match(/M[^Z]+/g)).map(part =>
+      part.slice(1).split('L').map(pair => pair.split(' ').map(Number)));
+    const flight = read('flight.js');
+    const mark = JSON.parse(flight.match(/const MARK = ([^;]+);/)[1]);
+    expect(mark).toEqual(contours);
+    const contains = (0, eval)('(() => { ' + flight.slice(flight.indexOf('const MARK ='), flight.indexOf('const orbit =')) + 'return inMark; })()');
+    expect(contains(82, 0)).toBe(true);  // Frame
+    expect(contains(72, 0)).toBe(false); // Inner gap
+    expect(contains(60, 0)).toBe(true);  // Glyph
+    expect(contains(0, 40)).toBe(false);
+  });
+});
+
 describe('the menu', () => {
   it('is the same on every page', () => {
     const [first, ...rest] = PAGES.map(p => doc(read(p + '.html')).querySelector('#menu'));

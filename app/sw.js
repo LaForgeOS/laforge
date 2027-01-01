@@ -8,7 +8,7 @@
 ═══════════════════════════════════════════════════════════════════ */
 
 // AUTO-STAMPED by CI — do not edit manually. Bumped on each deploy.
-const CACHE_VERSION = 48;
+const CACHE_VERSION = 49;
 const CACHE_NAME = `nice-v${CACHE_VERSION}`;
 const DATA_CACHE = `nice-v${CACHE_VERSION}-data`;
 // A deploy is stamped with the time it was built (build-site.js), and so is
@@ -23,7 +23,7 @@ const PRECACHE_ASSETS = [
   '/app/manifest.json',
   '/app/icons/icon-192.png',
   '/app/icons/icon-512.png',
-  '/assets/laforge/laforge-lockup-light.png',
+  '/assets/laforge/LaForge-wordmark-black.svg',
 ];
 
 // The page's own scripts and stylesheets, read from the page itself so the
