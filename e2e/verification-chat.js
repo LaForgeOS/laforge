@@ -1,3 +1,24 @@
+// The shell exists while IndexedDB is still restoring chats. Wait for the
+// first view and signed-out session so startup cannot replace the test user.
+// On reload the chat has no composer until its owner is set again.
+export async function enterChat(page, user, { model, chatId } = {}) {
+  await page.waitForFunction(() => typeof NiceChatView !== 'undefined'
+    && Router.drawn() === NiceChatView && State.get('user') === null, null, { timeout: 30000 });
+  const id = await page.evaluate(({ user, model, chatId }) => {
+    State.set('user', user);
+    State.set('guestMode', false);
+    const id = chatId ?? ChatStore.createChat({ model }).id;
+    Router.navigate('#/chat/' + id);
+    return id;
+  }, { user, model, chatId });
+  await page.waitForFunction(({ id, owner }) => {
+    return State.get('user')?.id === owner && Router.path() === '/chat/' + id
+      && Router.drawn() === NiceChatView && !!document.querySelector('.nc-head')
+      && !!document.querySelector('#nc-input');
+  }, { id, owner: user.id });
+  return id;
+}
+
 export async function openChat(page, baseURL, replies, model = 'gemini-2-5-flash') {
   const calls = [];
   const local = new URL(baseURL).origin;
@@ -24,15 +45,7 @@ export async function openChat(page, baseURL, replies, model = 'gemini-2-5-flash
     });
   });
   await page.goto('./#/');
-  await page.waitForFunction(() => typeof NiceChatView !== 'undefined' && !!document.querySelector('#app-view'));
-  const id = await page.evaluate(selected => {
-    State.set('user', { id: 'program-e2e', email: 'program@e2e.test' });
-    State.set('guestMode', false);
-    const chat = ChatStore.createChat({ model: selected });
-    Router.navigate('#/chat/' + chat.id);
-    return chat.id;
-  }, model);
-  await page.waitForFunction(() => !!Router.drawn() && !!document.querySelector('.nc-head') && !!document.querySelector('#nc-input'));
+  const id = await enterChat(page, { id: 'program-e2e', email: 'program@e2e.test' }, { model });
   return { calls, messages: () => page.evaluate(chatId => ChatStore.messages(chatId), id) };
 }
 

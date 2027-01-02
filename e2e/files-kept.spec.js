@@ -1,5 +1,6 @@
 import { test, expect } from './test.js';
 import { chromiumOnly } from './devices.js';
+import { enterChat } from './verification-chat.js';
 import { readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 
@@ -29,19 +30,17 @@ test('files sent with a message go again after a reload', async ({ page }) => {
     const ev = (d) => `event: message\ndata: ${JSON.stringify(d)}\n\n`;
     return route.fulfill({ status: 200, headers: { ...cors, 'Content-Type': 'text/event-stream' }, body: ev({ type: 'content_block_delta', delta: { type: 'text_delta', text: 'Noted.' } }) + ev({ type: 'message_delta', delta: { stop_reason: 'end_turn' } }) + ev({ type: 'message_stop' }) });
   });
-  const ready = () => page.waitForFunction(() => typeof NiceChatView !== 'undefined' && !!document.querySelector('#app-view'), null, { timeout: 30000 });
-  const signIn = () => page.evaluate(() => { State.set('user', { id: 'files-e2e', email: 'files@e2e.test' }); State.set('guestMode', false); });
+  const user = { id: 'files-e2e', email: 'files@e2e.test' };
   await page.goto('./#/');
-  await ready();
-  await signIn();
-  const id = await page.evaluate(() => { const c = ChatStore.createChat(); Router.navigate('#/chat/' + c.id); return c.id; });
-  // The page swapped in (the router fades the last one out first).
-  await page.waitForFunction(() => !!Router.drawn() && !!document.querySelector('.nc-head') && !!document.querySelector('#nc-input'));
+  const id = await enterChat(page, user);
   await page.setInputFiles('#nc-file', [
     { name: 'dot.png', mimeType: 'image/png', buffer: PNG },
     { name: 'sales.csv', mimeType: 'text/csv', buffer: Buffer.from('region,total\nNorth,120\nSouth,80\n') },
   ]);
   await expect(page.locator('#nc-files .nc-file')).toHaveCount(2);
+  // The chips appear immediately, but Send refuses files still being read.
+  await expect(page.locator('#nc-files .nc-file:not(.is-reading) .nc-file-name'))
+    .toHaveText(['dot.png', 'sales.csv']);
   await page.fill('#nc-input', 'Which region sold more?');
   await page.press('#nc-input', 'Enter');
   await expect.poll(() => bodies.length).toBe(1);
@@ -54,12 +53,10 @@ test('files sent with a message go again after a reload', async ({ page }) => {
     r.onsuccess = () => { const q = r.result.transaction('files').objectStore('files').getAll(); q.onsuccess = () => resolve(q.result.map(x => x.files.map(f => f.name).join(','))); };
     r.onerror = () => resolve([]);
   }))).toEqual(['dot.png,sales.csv']);
-  expect(await page.evaluate(() => localStorage.getItem(Utils.KEYS.chats('files-e2e')))).not.toContain('data:image');
+  expect(await page.evaluate(uid => localStorage.getItem(Utils.KEYS.chats(uid)), user.id)).not.toContain('data:image');
 
   await page.reload();
-  await ready();
-  await signIn();
-  await page.evaluate((cid) => Router.navigate('#/chat/' + cid), id);
+  await enterChat(page, user, { chatId: id });
   await page.waitForSelector('.nc-msg-user');
   await page.fill('#nc-input', 'And by how much?');
   await page.press('#nc-input', 'Enter');
