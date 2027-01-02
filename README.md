@@ -128,6 +128,10 @@ These three tools show the command and folder for approval each time. Only run c
 
 ## Running it
 
+**In GitHub Codespaces**, open **Code → Codespaces** on your branch and create a 2-core codespace. Setup installs the web dependencies. Run `npm run dev`, open **Ports**, confirm port **3000** is **Private**, and open its forwarded address in a browser. The development server serves the repository, so keep the port private and secrets out of the workspace. The preview uses the live service for sign-in. You can run `npm test` and `npm run build:site` without signing in to LaForge.
+
+Commit and push the changes you want to keep. Stop the codespace when you finish and reopen it from [Your codespaces](https://github.com/codespaces) on another computer. Stopping ends compute usage. Storage continues until deletion.
+
 You need Node 24. For the browser tests, run `npx playwright install` once. To build Mac Google sign-in and computer control from source, install Xcode's command line tools first (`xcode-select --install`).
 
 ```bash

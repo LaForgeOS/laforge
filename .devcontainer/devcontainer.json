@@ -1,0 +1,16 @@
+{
+  "name": "LaForge web",
+  "image": "mcr.microsoft.com/devcontainers/universal:linux",
+  "postCreateCommand": "npm ci --ignore-scripts --no-audit --no-fund",
+  "waitFor": "postCreateCommand",
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": {
+      "label": "LaForge preview",
+      "onAutoForward": "notify"
+    }
+  },
+  "otherPortsAttributes": {
+    "onAutoForward": "ignore"
+  }
+}

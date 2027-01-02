@@ -24,7 +24,8 @@ const MIME = {
   '.webmanifest': 'application/manifest+json',
 };
 
-const RELOAD_SCRIPT = `<script>(function(){var ws=new WebSocket('ws://'+location.host);ws.onmessage=function(e){if(e.data==='reload')location.reload();};})()</script>`;
+// Codespaces serves the preview over HTTPS, even when this server speaks HTTP.
+const RELOAD_SCRIPT = `<script>(function(){var ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host);ws.onmessage=function(e){if(e.data==='reload')location.reload();};})()</script>`;
 
 // HTTP server
 const server = http.createServer((req, res) => {
